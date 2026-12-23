@@ -1,17 +1,11 @@
-import { useEffect, useMemo, useRef } from "react";
-import { useProject } from "../store/project";
+import { useEffect, useRef } from "react";
 import { sliderRun } from "./actions";
 import { fmt } from "./plotData";
-import { sliderFor, snap, type SliderSpec } from "./sliders";
+import { useSliderSpecs } from "./hooks";
+import { snap } from "./sliders";
 import { useResults } from "./state";
 
 const DEBOUNCE_MS = 350;
-
-export function useSliderSpecs(): SliderSpec[] {
-  const vars = useProject((s) => s.vars);
-  return useMemo(() => [...vars.values()].map(sliderFor).filter((x): x is SliderSpec => !!x)
-    .sort((a, b) => a.label.localeCompare(b.label)), [vars]);
-}
 
 export function Sliders() {
   const specs = useSliderSpecs();

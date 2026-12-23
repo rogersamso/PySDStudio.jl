@@ -1,23 +1,11 @@
 // Run button (Ctrl+Enter anywhere): starts a run of the open model; spinner while
 // any run is queued/running (from `run` events); popover with the error of a failed run.
-// Exported for the toolbar: `import { RunButton } from "../results/RunButton"`.
+// Exported for the toolbar: `import { RunButton } from "../results/RunButton"`
+// (startRun in ./actions starts a run without the button).
 import { useCallback, useEffect } from "react";
-import { api } from "../api/client";
 import { useProject } from "../store/project";
+import { startRun } from "./actions";
 import { runButtonState, useResults } from "./state";
-
-/** Start a run of the model (as the Run button does). Returns the run id. */
-export async function startRun(opts: { name?: string; params?: Record<string, number> } = {}): Promise<string | null> {
-  const { dispatch } = useResults.getState();
-  try {
-    const { id } = await api.run({ name: opts.name, params: opts.params });
-    dispatch({ type: "started", id, bySlider: false });
-    return id;
-  } catch (e) {
-    useProject.getState().setError(`Run failed to start: ${(e as Error).message}`);
-    return null;
-  }
-}
 
 export function RunButton({ compact = false }: { compact?: boolean }) {
   const runs = useProject((s) => s.runs);

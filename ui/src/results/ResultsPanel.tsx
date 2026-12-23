@@ -4,11 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { RunVariables, Series } from "../doc/types";
 import { useProject } from "../store/project";
-import { settleReplacements } from "./actions";
+import { runLabel, settleReplacements } from "./actions";
 import { buildPlotData } from "./plotData";
 import { Plot } from "./Plot";
 import { RunButton } from "./RunButton";
-import { runLabel, RunsList } from "./RunsList";
+import { RunsList } from "./RunsList";
 import { getSeries } from "./series";
 import { Sliders } from "./Sliders";
 import { newestDone, useResults } from "./state";
@@ -40,15 +40,16 @@ function useMultiSeries(runIds: string[], ids: string[]) {
   useEffect(() => {
     const rids = doneKey ? doneKey.split(",") : [];
     const vids = idKey ? idKey.split(",") : [];
-    if (!rids.length || !vids.length) { setState({ key: `${doneKey}|${idKey}`, data: {} }); return; }
+    if (!rids.length || !vids.length) return;
     let alive = true;
     Promise.all(rids.map((r) => getSeries(r, vids).then((s) => [r, s] as const))).then(
       (pairs) => alive && setState({ key: `${doneKey}|${idKey}`, data: Object.fromEntries(pairs) }),
       (e: Error) => alive && useProject.getState().setError(`Could not read results: ${e.message}`));
     return () => { alive = false; };
   }, [doneKey, idKey]);
-  return state.data;
+  return state.key === `${doneKey}|${idKey}` ? state.data : EMPTY;
 }
+const EMPTY: Record<string, Series> = {};
 
 export function ResultsPanel() {
   const project = useProject((s) => s.project);
@@ -74,13 +75,14 @@ export function ResultsPanel() {
   const runIds = useMemo(() => [active, ...compare.filter((c) => c !== active)].filter((x): x is string => !!x), [active, compare]);
   const seriesByRun = useMultiSeries(runIds, shown);
 
-  const [info, setInfo] = useState<RunVariables | null>(null);
+  const [infoState, setInfo] = useState<{ id: string; info: RunVariables | null } | null>(null);
   useEffect(() => {
-    if (!active) { setInfo(null); return; }
+    if (!active) return;
     let alive = true;
-    api.runInfo(active).then((r) => alive && setInfo(r), () => alive && setInfo(null));
+    api.runInfo(active).then((r) => alive && setInfo({ id: active, info: r }), () => alive && setInfo({ id: active, info: null }));
     return () => { alive = false; };
   }, [active]);
+  const info = infoState && infoState.id === active ? infoState.info : null;
 
   const plotData = useMemo(() => buildPlotData({
     runs: runIds.filter((id) => seriesByRun[id]).map((id) => {

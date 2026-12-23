@@ -1,12 +1,7 @@
 import { api } from "../api/client";
-import type { RunRecord } from "../doc/types";
 import { useProject } from "../store/project";
-import { deleteRun } from "./actions";
+import { deleteRun, runLabel } from "./actions";
 import { useResults } from "./state";
-
-export function runLabel(r: RunRecord, localNames: Record<string, string>): string {
-  return localNames[r.id] ?? r.name;
-}
 
 export function RunsList({ active }: { active: string | null }) {
   const runs = useProject((s) => s.runs);

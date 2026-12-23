@@ -1,5 +1,6 @@
 // Run actions shared by the results components.
 import { api } from "../api/client";
+import type { RunRecord } from "../doc/types";
 import { useProject } from "../store/project";
 import { invalidateRun } from "./series";
 import { changedParams, type SliderSpec } from "./sliders";
@@ -49,4 +50,22 @@ export function settleReplacements(): void {
       if (!useResults.getState().kept.includes(old)) void deleteRun(old);
     }
   }
+}
+
+/** Start a run of the model (as the Run button does). Returns the run id. */
+export async function startRun(opts: { name?: string; params?: Record<string, number> } = {}): Promise<string | null> {
+  const { dispatch } = useResults.getState();
+  try {
+    const { id } = await api.run({ name: opts.name, params: opts.params });
+    dispatch({ type: "started", id, bySlider: false });
+    return id;
+  } catch (e) {
+    useProject.getState().setError(`Run failed to start: ${(e as Error).message}`);
+    return null;
+  }
+}
+
+/** A run's name as shown here (renamed locally, or the engine's). */
+export function runLabel(r: RunRecord, localNames: Record<string, string>): string {
+  return localNames[r.id] ?? r.name;
 }
