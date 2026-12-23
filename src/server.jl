@@ -1,1 +1,287 @@
-# server.jl — see docs/design.md
+# The HTTP server: routes of the engine core, auth, SSE, the UI's files;
+# `studio()` starts it all.
+
+const PKGDIR = dirname(@__DIR__)
+const UI_DIST = joinpath(PKGDIR, "ui", "dist")
+const _MIME = Dict(".html" => "text/html; charset=utf-8", ".js" => "text/javascript; charset=utf-8",
+                   ".mjs" => "text/javascript; charset=utf-8", ".css" => "text/css; charset=utf-8",
+                   ".svg" => "image/svg+xml", ".png" => "image/png", ".ico" => "image/x-icon",
+                   ".json" => "application/json", ".woff2" => "font/woff2", ".wasm" => "application/wasm",
+                   ".map" => "application/json")
+
+json_response(x; status::Integer = 200) =
+    HTTP.Response(status, ["Content-Type" => "application/json", "Cache-Control" => "no-store"], JSON3.write(x))
+_error_response(status, msg, details = nothing) =
+    json_response(details === nothing ? Dict("error" => msg) : Dict("error" => msg, "details" => details); status)
+
+# ---------------------------------------------------------------------------
+# the request handler
+
+"""
+    handle(s::Session, req::HTTP.Request) -> HTTP.Response
+
+Answer a request: `/api/…` through [`ROUTES`](@ref) (after the token), other
+paths from `ui/dist`.
+"""
+function handle(s::Session, req::HTTP.Request)
+    uri = HTTP.URIs.URI(req.target)
+    path = uri.path
+    startswith(path, "/api/") || path == "/api" || return _static(path)
+    _authorized(s, req, path) || return _error_response(401, "missing or wrong token")
+    f, params = match_route(req.method, path)
+    f === nothing && return _error_response(params === :method ? 405 : 404, "no route $(req.method) $path")
+    try
+        x = f(req, params, s)
+        return x isa HTTP.Response ? x : json_response(x)
+    catch e
+        e isa ApiError && return _error_response(e.status, e.msg, e.details)
+        e isa ArgumentError && return _error_response(400, e.msg)
+        @error "request failed: $(req.method) $path" exception = (e, catch_backtrace())
+        return _error_response(500, sprint(showerror, e))
+    end
+end
+
+function _authorized(s::Session, req, path)
+    isempty(s.token) && return true
+    h = HTTP.header(req, "Authorization", "")
+    h == "Bearer $(s.token)" && return true
+    if path == "/api/events" || endswith(path, "/export")
+        return get(query_params(req), "token", "") == s.token
+    end
+    return false
+end
+
+function _static(path)
+    isdir(UI_DIST) || return HTTP.Response(404, ["Content-Type" => "text/plain"],
+                                           "PySDStudio: the UI isn't built (cd ui && npm run build)")
+    rel = HTTP.URIs.unescapeuri(lstrip(path, '/'))
+    occursin("..", rel) && return HTTP.Response(404)
+    f = joinpath(UI_DIST, rel)
+    isfile(f) || (f = joinpath(UI_DIST, "index.html"))       # the app's own routes
+    isfile(f) || return HTTP.Response(404)
+    cache = startswith(rel, "assets/") ? "public, max-age=31536000, immutable" : "no-cache"
+    return HTTP.Response(200, ["Content-Type" => get(_MIME, lowercase(splitext(f)[2]), "application/octet-stream"),
+                               "Cache-Control" => cache], read(f))
+end
+
+# ---------------------------------------------------------------------------
+# events: SSE
+
+const KEEPALIVE_SECONDS = Ref(15.0)
+
+function _events(s::Session)
+    resp = HTTP.sse_stream(200)
+    stream = resp.body
+    _sse_comment(stream, "connected")
+    lock(() -> push!(s.clients, stream), s.lock)
+    @async begin
+        while isopen(stream)
+            sleep(KEEPALIVE_SECONDS[])
+            try
+                _sse_comment(stream, "keepalive")
+            catch
+                break
+            end
+        end
+        lock(() -> filter!(c -> c !== stream, s.clients), s.lock)
+    end
+    return resp
+end
+
+# an SSE comment line (`: text`), which EventSource ignores
+_sse_comment(stream::HTTP.SSEStream, text) =
+    lock(() -> write(stream.buffer, ": $text\n\n"), stream.lock)
+
+# ---------------------------------------------------------------------------
+# the engine core's routes
+
+_project_answer(s) = s.project
+
+route!("GET", "/api/health") do req, params, s
+    Dict("ok" => true, "version" => string(pkgversion(PySDStudio)), "pysd" => string(pkgversion(PySD)))
+end
+
+route!("GET", "/api/project") do req, params, s
+    lock(() -> s.project, s.lock)
+end
+
+route!("POST", "/api/project/new") do req, params, s
+    b = json_body(req)
+    name = get(b, "name", "model")
+    (name isa AbstractString && Base.isidentifier(name)) || throw(ApiError(400, "the name must be a valid Julia name"))
+    set_project!(s, empty_project(name); by = client_id(req))
+end
+
+route!("POST", "/api/project/open") do req, params, s
+    b = json_body(req)
+    path = get(b, "path", nothing)
+    path isa AbstractString || throw(ApiError(400, "give the path of a project folder or its main .jl"))
+    path = expanduser(path)
+    ispath(path) || throw(ApiError(404, "no such file or folder: $path"))
+    p = try
+        read_project(path)
+    catch e
+        e isa ApiError && rethrow()
+        throw(ApiError(400, "can't open $path: " * first(sprint(showerror, e), 2000)))
+    end
+    set_project!(s, p; by = client_id(req))
+end
+
+route!("POST", "/api/project/save") do req, params, s
+    b = json_body(req)
+    save_project!(s, get(b, "path", nothing); by = client_id(req))
+end
+
+route!("GET", "/api/project/code") do req, params, s
+    Dict("files" => generate_code(lock(() -> s.project, s.lock)))
+end
+
+route!("POST", "/api/ops") do req, params, s
+    b = json_body(req)
+    ops = get(b, "ops", nothing)
+    ops isa AbstractVector || throw(ApiError(400, "give ops: an array of operations"))
+    apply_ops!(s, ops; by = client_id(req))
+end
+
+route!((req, params, s) -> undo!(s; by = client_id(req)), "POST", "/api/undo")
+route!((req, params, s) -> redo!(s; by = client_id(req)), "POST", "/api/redo")
+
+route!((req, params, s) -> _events(s), "GET", "/api/events")
+
+route!("POST", "/api/expr/deps") do req, params, s
+    b = json_body(req)
+    expr = get(b, "expr", "")
+    expr isa AbstractString || throw(ApiError(400, "expr must be a string"))
+    p = lock(() -> s.project, s.lock)
+    comps = p["doc"]["components"]
+    comp = get(b, "component", nothing)
+    comp === nothing && (comp = isempty(comps) ? "" : comps[1]["id"])
+    ctx = name_context(p["doc"], comp)
+    ex = try_parse(expr)
+    ex === nothing && return Dict("deps" => String[], "unknown" => String[],
+                                  "error" => isempty(strip(expr)) ? "empty expression" : _parse_error(expr))
+    deps, unknown = expr_deps(ex, ctx)
+    Dict("deps" => deps, "unknown" => unknown)
+end
+
+function _parse_error(s)
+    try
+        Meta.parse(s; raise = true)
+        return "can't read the expression"
+    catch e
+        return e isa Meta.ParseError ? e.msg : sprint(showerror, e)
+    end
+end
+
+route!("GET", "/api/fs/list") do req, params, s
+    q = query_params(req)
+    home = realpath(homedir())
+    path = get(q, "path", "")
+    path = isempty(path) ? home : expanduser(path)
+    isdir(path) || throw(ApiError(404, "no such folder: $path"))
+    rp = realpath(path)
+    (rp == home || startswith(rp, home * "/")) || throw(ApiError(403, "only folders in your home"))
+    entries = Any[]
+    for n in readdir(rp)
+        startswith(n, '.') && continue
+        f = joinpath(rp, n)
+        dir = try
+            isdir(f)
+        catch
+            false
+        end
+        push!(entries, Dict("name" => n, "dir" => dir))
+    end
+    sort!(entries; by = e -> (!e["dir"], lowercase(e["name"])))
+    Dict("path" => rp, "entries" => entries)
+end
+
+"""
+    save_project!(s::Session, path = nothing; by = "?") -> Dict
+
+Write the open project into `path` (default: its own folder), mark it clean
+and emit an `ops` event with patch `{dirty: false}`. Returns `{path, files}`.
+"""
+function save_project!(s::Session, path = nothing; by::AbstractString = "?")
+    res = lock(s.lock) do
+        p = s.project
+        dir = path === nothing ? p["path"] : expanduser(String(path))
+        dir === nothing && throw(ApiError(400, "the project has no folder yet: give a path"))
+        dir = abspath(dir)
+        files = write_project(p, dir)
+        q = copy(p)
+        q["path"] = dir
+        q["dirty"] = false
+        q["version"] = p["version"] + 1
+        s.project = q
+        (dir, files, q["version"])
+    end
+    dir, files, version = res
+    emit!(s, "ops", Dict("ops" => Any[], "version" => version, "by" => by, "patch" => Dict("dirty" => false)))
+    return Dict("path" => dir, "files" => files)
+end
+
+# ---------------------------------------------------------------------------
+# starting
+
+"""
+    studio(; port = 8765, open = true, path = nothing, host = "127.0.0.1", wait = !isinteractive())
+
+Start PySDStudio: the engine on `host:port` with a new token, written with
+its URL and the process id to `~/.pysdstudio/server.json` (mode 600), and
+open the browser (`open`) at the UI. `path` opens a project folder (or its main
+`.jl`) first. In a script (`wait`) it serves until interrupted; in the REPL it
+returns the server (`close(server)` stops it).
+
+```julia
+using PySDStudio
+studio(path = "models/teacup")
+```
+"""
+function studio(; port::Integer = 8765, open::Bool = true, path = nothing, host::AbstractString = "127.0.0.1",
+                wait::Bool = !isinteractive(), token::AbstractString = randstring(RandomDevice(), 40),
+                info_file::Union{Nothing,AbstractString} = joinpath(homedir(), ".pysdstudio", "server.json"))
+    s = session()
+    s.token = token
+    if path !== nothing
+        set_project!(s, read_project(expanduser(path)))
+    end
+    s.server === nothing || (try close(s.server) catch end)
+    server = HTTP.serve!(req -> handle(s, req), host, port; listenany = port == 0)
+    s.server = server
+    realport = HTTP.port(server)
+    url = "http://$host:$realport"
+    info_file === nothing || _write_info(info_file, url, token)
+    println("PySDStudio: $url")
+    println("  token: $token")
+    open && _open_browser("$url/#token=$token")
+    if wait
+        try
+            Base.wait(server)
+        catch e
+            e isa InterruptException || rethrow()
+            close(server)
+        end
+    end
+    return server
+end
+
+function _write_info(file, url, token)
+    mkpath(dirname(file))
+    tmp = file * ".tmp"
+    Base.open(tmp, "w") do io
+        chmod(tmp, 0o600)
+        JSON3.write(io, Dict("url" => url, "token" => token, "pid" => getpid()))
+    end
+    mv(tmp, file; force = true)
+    chmod(file, 0o600)
+end
+
+function _open_browser(url)
+    cmd = Sys.isapple() ? `open $url` : Sys.iswindows() ? `cmd /c start "" $url` : `xdg-open $url`
+    try
+        run(pipeline(cmd; stdout = devnull, stderr = devnull); wait = false)
+    catch e
+        @warn "couldn't open the browser: open $url" exception = e
+    end
+end
