@@ -139,7 +139,7 @@ function VariableInspector({ v }: { v: Variable }) {
                 <button className="link-btn" onClick={() => upd({ equation: "0" })}>add one for the rest</button></div>
             ) : (
               <EquationEditor value={v.equation ?? ""} component={v.component} varId={v.id} acceptRefs ariaLabel="equation"
-                placeholder={v.parts?.length ? "equation for the rest (optional)" : "equation, e.g. a * b"} onCommit={(equation) => upd({ equation: equation || (v.parts?.length ? CLEAR : "") })} />
+                placeholder={v.parts?.length ? "equation for the rest (optional)" : v.input ? "usually given by the model that connects it" : "equation, e.g. a * b"} onCommit={(equation) => upd({ equation: equation || (v.parts?.length ? CLEAR : "") })} />
             )}
             {v.kind === "initial" && <small className="muted">Computed once, at the start (no (t)).</small>}
           </>
