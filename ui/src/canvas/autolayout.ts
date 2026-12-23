@@ -195,7 +195,7 @@ export async function planPlacement(p: Project, vars: Map<string, Variable>, ext
     let x0 = 0, y0 = 0;
     const boxes = [...scene.regionBoxes.values()].filter((b) => !fresh.some((f) => f.key === b.key) && L.regions[b.key]);
     const occupied = boxes.length > 0;
-    if (occupied) x0 = Math.max(...boxes.map((b) => b.x + b.w)) + 140, y0 = Math.min(...boxes.map((b) => b.y));
+    if (occupied) { x0 = Math.max(...boxes.map((b) => b.x + b.w)) + 320; y0 = Math.min(...boxes.map((b) => b.y)); }
     const order = p.doc.components.map((c) => c.id);
     fresh.sort((a, b) => (order.indexOf(a.key) + 1 || 1e9) - (order.indexOf(b.key) + 1 || 1e9) || a.key.localeCompare(b.key));
     const cols = Math.max(1, Math.ceil(Math.sqrt(fresh.length)));

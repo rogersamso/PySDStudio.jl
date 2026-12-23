@@ -2,7 +2,7 @@
 // Same nodes and edges as the map, editable through the same operations; positions stay local.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Background, ReactFlow, ReactFlowProvider, useReactFlow, useReactFlowStoreApi,
+  Background, ReactFlow, ReactFlowProvider, useReactFlow,
   type EdgeChangeset, type NodeChangeset, type OnSelectionChangeParams,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
@@ -232,7 +232,6 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
   const vars = useProject((s) => s.vars);
   const selection = useProject((s) => s.selection);
   const rf = useReactFlow<MapNode, MapEdge>();
-  const storeApi = useReactFlowStoreApi<MapNode, MapEdge>();
   const builder = useRef(new SceneBuilder());
   const L = project.layout;
   const members = useMemo(() => lensMembers(graph, vars, query, (v) => regionOf(v, L)), [graph, vars, query, L]);
@@ -317,7 +316,6 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
     };
     window.addEventListener("pointerup", up);
   };
-  void storeApi;
 
   return (
     <div className={`sf-lens-flow tool-${tool}`} onPointerDownCapture={onPointerDown}>

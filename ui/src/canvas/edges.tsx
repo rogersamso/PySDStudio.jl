@@ -5,7 +5,7 @@ import type { Point } from "../doc/types";
 import { useProject } from "../store/project";
 import { countRender } from "./perf";
 import {
-  bendFromPoint, clipToRect, directionAt, linkGeometry, pipeRoute, polylinePath, type Rect,
+  bendFromPoint, linkGeometry, pipeRoute, polylinePath, type Rect,
 } from "./geometry";
 
 export interface PipeData extends Record<string, unknown> { flow: string; points?: Point[] }
@@ -41,7 +41,6 @@ export const PipeEdgeView = memo(function PipeEdgeView({ id, source, target, dat
   const shaft = pts.slice(0, -1).concat({ x: end.x - Math.cos(ang) * 9, y: end.y - Math.sin(ang) * 9 });
   const d = polylinePath(shaft);
   const head = arrowHead(end, ang, 10, 8);
-  void directionAt;
   return (
     <g className={"sf-pipe" + (selected ? " selected" : "")} data-flow={data!.flow}>
       <path id={id} className="sf-pipe-outer" d={d} />
@@ -105,8 +104,6 @@ export const AggEdgeView = memo(function AggEdgeView({ source, target, data }: E
   const t = rectOf(useInternalNode(target));
   if (!s || !t) return null;
   const g = linkGeometry(s, t, 0.12);
-  const a = clipToRect(s, t);
-  void a;
   const head = arrowHead(g.end, g.angle, 16, 7);
   return (
     <g className="sf-agg">

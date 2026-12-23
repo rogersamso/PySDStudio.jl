@@ -190,7 +190,6 @@ function circuitsFrom(g: Graph, start: string, sub: Set<string>, cap: number, fo
 
 /** Every elementary cycle (Johnson's algorithm), at most `cap`. Each cycle lists its nodes once. */
 export function allCycles(g: Graph, cap = 1000): string[][] {
-  const order = new Map(g.nodes.map((n, i) => [n, i]));
   const found: string[][] = [];
   const remaining = new Set(g.nodes);
   for (const s of g.nodes) {
@@ -199,7 +198,6 @@ export function allCycles(g: Graph, cap = 1000): string[][] {
     const comp = sccs(g, remaining).find((c) => c.includes(s));
     if (comp && (comp.length > 1)) circuitsFrom(g, s, new Set(comp), cap, found);
     remaining.delete(s);
-    void order;
   }
   return found;
 }

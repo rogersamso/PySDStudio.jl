@@ -4,7 +4,7 @@ import type { Op } from "../doc/types";
 import { useProject } from "../store/project";
 import { useTool, type Tool } from "./tools";
 import { editKey, useCanvas } from "./state";
-import { cloudKey, linkKey } from "./model";
+import { cloudKey } from "./model";
 import type { SceneBuilder } from "./build";
 
 const KEYS: Record<string, Tool> = {
@@ -49,7 +49,6 @@ export function deleteOps(ids: string[]): Op[] {
     const [a, b] = k.split("->");
     if (gone.has(a) || gone.has(b)) links[k] = null;
   }
-  void linkKey;
   const set = { flows, clouds, links, regions };
   if (Object.values(set).some((m) => Object.keys(m).length)) ops.push({ op: "layout", set });
   return ops;
