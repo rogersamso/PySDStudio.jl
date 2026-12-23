@@ -86,7 +86,7 @@ describe("scene builder", () => {
     const b = new SceneBuilder();
     const opts = {
       project: p, vars: varsOf(p), pos: (id: string) => (id.startsWith("cloud:") ? p.layout.clouds[id.slice(6)] : p.layout.nodes[id]),
-      selection: new Set<string>(), collapsed: false, withRegions: true,
+      selection: new Set<string>(), level: null, withRegions: true,
     };
     const r = b.build(opts);
     const types = r.nodes.map((n) => n.type).sort();
@@ -108,7 +108,7 @@ describe("scene builder", () => {
     const b = new SceneBuilder();
     const r = b.build({
       project: p, vars: varsOf(p), pos: (id) => p.layout.nodes[id] ?? (id.startsWith("cloud:") ? p.layout.clouds[id.slice(6)] : undefined),
-      selection: new Set(), collapsed: true, withRegions: true,
+      selection: new Set(), level: 0, withRegions: true,
     });
     expect(r.nodes.every((n) => n.type === "region")).toBe(true);
     expect(r.edges.length).toBeGreaterThan(0);

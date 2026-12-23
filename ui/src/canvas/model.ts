@@ -44,10 +44,11 @@ export function infoLinksInto(v: Variable, vars: Map<string, Variable>): InfoLin
 }
 
 /** All region keys: every component, plus any region in the layout ("view:…"). */
+/** Leaf region keys (components, views); module regions ("group:…") are in hierarchy.ts. */
 export function regionKeys(p: Project): string[] {
   const keys = new Set<string>(p.doc.components.map((c) => c.id));
-  for (const k of Object.keys(p.layout.regions)) keys.add(k);
-  for (const n of Object.values(p.layout.nodes)) if (n.region) keys.add(n.region);
+  for (const k of Object.keys(p.layout.regions)) if (!k.startsWith("group:")) keys.add(k);
+  for (const n of Object.values(p.layout.nodes)) if (n.region && !n.region.startsWith("group:")) keys.add(n.region);
   return [...keys];
 }
 
@@ -56,6 +57,7 @@ export function regionTitle(p: Project, key: string): string {
   if (r?.title) return r.title;
   const c = p.doc.components.find((c) => c.id === key);
   if (c) return c.title ?? c.name ?? c.id;
+  if (key.startsWith("group:")) { const path = key.slice(6); return path.slice(path.lastIndexOf("/") + 1); }
   return key.startsWith("view:") ? key.slice(5) : key;
 }
 

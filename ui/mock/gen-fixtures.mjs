@@ -2,7 +2,8 @@
 //   node mock/gen-fixtures.mjs
 // writes test/fixtures/synthetic-2000.project.json (2,000 variables, 15 components, no layout:
 // the UI lays it out) and test/fixtures/arrays.project.json (a translated-model-like project:
-// one component, imported views as regions with sketch positions, arrays, memory operators).
+// one component, imported views as regions with sketch positions, arrays, memory operators), and
+// test/fixtures/modules-2000.project.json (8 modules, 20 submodules, 80 components, no layout).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -185,6 +186,72 @@ function arrays() {
   return project("arrays", doc, layout);
 }
 
+// ---- modules: 8 modules → ~20 submodules → 80 components, 2,000 variables, no layout ----------
+function modules() {
+  const r = rng(99);
+  const pick = (xs) => xs[Math.floor(r() * xs.length)];
+  const tree = {
+    Climate: ["Carbon cycle", "Temperature", "Sea level"], Energy: ["Supply", "Demand", "Prices"],
+    Economy: ["Production", "Labour"], Population: ["Demography", "Health"], Land: ["Agriculture", "Forests"],
+    Water: ["Resources", "Use", "Quality"], Materials: ["Mining", "Recycling"], Society: ["Education", "Wellbeing", "Policy"],
+  };
+  const components = [];
+  for (const [mod, subs] of Object.entries(tree)) for (const sub of subs) {
+    const n = 80 / 20;
+    for (let i = 0; i < n; i++) {
+      const id = `${mod}_${sub}_${i + 1}`.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      components.push({ id, name: null, title: `${sub} ${i + 1}`, group: `${mod}/${sub}`, metadata: {} });
+    }
+  }
+  const vars = [];
+  const per = Math.floor(2000 / components.length);
+  const byComp = new Map();
+  components.forEach((c, ci) => {
+    const n = ci === components.length - 1 ? 2000 - per * (components.length - 1) : per;
+    const local = [];
+    const mk = (kind, extra) => {
+      const id = `${c.id}_${kind}_${local.filter((v) => v.kind === kind).length + 1}`;
+      const v = { id, name: id, component: c.id, kind, dims: [], unit: "", ...extra };
+      local.push(v); return v;
+    };
+    const stocks = Array.from({ length: 2 }, () => mk("stock", { initialValue: String(Math.round(r() * 100)), inflows: [], outflows: [], unit: "unit" }));
+    const params = Array.from({ length: 5 }, () => mk("parameter", { value: String(Math.round(r() * 50) / 100) }));
+    const flows = Array.from({ length: 3 }, (_, i) => {
+      const f = mk("flow", { equation: "0", unit: "unit/yr" });
+      const a = stocks[i % 2], b = stocks[(i + 1) % 2];
+      if (i < 2) a.outflows.push(f.id); else b.inflows.push(f.id);
+      if (i === 0) b.inflows.push(f.id);
+      return f;
+    });
+    const auxs = [];
+    while (local.length < n) {
+      const pool = [...stocks, ...params, ...auxs.slice(-6)];
+      const a = mk("auxiliary", { equation: Array.from({ length: 1 + Math.floor(r() * 2) }, () => pick(pool).id).join(" * ") });
+      if (r() < 0.05) { a.equation = `smooth(${pick(stocks).id}, 2)`; a.extra = { operators: ["smooth"] }; }
+      auxs.push(a);
+    }
+    flows.forEach((f, i) => { f.equation = `${stocks[i % 2].id} * ${pick(params).id}`; });
+    byComp.set(c.id, { auxs, stocks });
+    vars.push(...local);
+  });
+  // links between components: mostly inside the submodule, some inside the module, a few across
+  for (const c of components) {
+    const { auxs } = byComp.get(c.id);
+    for (let k = 0; k < 3; k++) {
+      const roll = r();
+      const same = components.filter((d) => d !== c && (roll < 0.6 ? d.group === c.group : roll < 0.9 ? d.group.split("/")[0] === c.group.split("/")[0] : true));
+      const d = pick(same.length ? same : components);
+      pick(auxs).equation += ` + ${pick(byComp.get(d.id).stocks).id}`;
+    }
+  }
+  const doc = {
+    time: { start: 0, stop: 50, dt: 0.5, saveat: 1, unit: "yr" }, numerics: "julia",
+    dimensions: [], units: [], inputs: [], components, variables: finish(vars), code: [],
+  };
+  return project("modules", doc, emptyLayout());
+}
+
+fs.writeFileSync(path.join(outDir, "modules-2000.project.json"), JSON.stringify(modules()));
 fs.writeFileSync(path.join(outDir, "synthetic-2000.project.json"), JSON.stringify(synthetic()));
 fs.writeFileSync(path.join(outDir, "arrays.project.json"), JSON.stringify(arrays(), null, 1));
-console.log("wrote synthetic-2000.project.json and arrays.project.json in", outDir);
+console.log("wrote synthetic-2000, modules-2000 and arrays fixtures in", outDir);

@@ -130,25 +130,40 @@
 .sf-link.hl, .react-flow__edge:hover .sf-link.cross { opacity: 1; }
 .sf-bend-handle { fill: var(--panel); stroke: var(--link-hl); stroke-width: 2; cursor: grab; pointer-events: all; }
 
-/* regions: soft islands */
+/* regions: soft islands; modules are larger islands with a title band, a deeper tint per depth */
 .react-flow__node.sf-region-node:not(.collapsed) { pointer-events: none !important; }
-.sf-island { width: 100%; height: 100%; border-radius: 26px; background: var(--island); }
+.sf-island {
+  width: 100%; height: 100%; border-radius: 26px;
+  background: color-mix(in srgb, var(--island-title) calc(var(--d, 0) * 3.5%), var(--island));
+}
+.sf-island.module { border: calc(1px * min(var(--inv-zoom), 6)) solid color-mix(in srgb, var(--island-title) 10%, transparent); border-radius: calc(32px * min(var(--inv-zoom), 3)); background: color-mix(in srgb, var(--island-title) calc(var(--d, 0) * 3.5%), var(--module)); }
 .sf-island.selected { box-shadow: 0 0 0 2px var(--island-sel); }
 .sf-island-title {
   position: absolute; top: 14px; left: 22px; pointer-events: all; cursor: grab; white-space: nowrap;
   font-size: max(12.5px, calc(12.5px * min(var(--inv-zoom), 2.2))); font-weight: 700; letter-spacing: .12em;
   font-variant: small-caps; text-transform: lowercase; color: var(--island-title);
 }
+.sf-island-band {
+  /* the module's title sits on its top edge, outside, so it never covers the children; scales with zoom */
+  position: absolute; left: 0; bottom: 100%; pointer-events: all; cursor: grab; padding: 0 0 calc(4px * var(--inv-zoom)) calc(18px * min(var(--inv-zoom), 3));
+}
+.sf-island-band .sf-island-title {
+  position: static; display: block; pointer-events: none; color: var(--island-title);
+  font-size: calc(15px * var(--inv-zoom)); letter-spacing: .14em; opacity: calc(1 - var(--d, 0) * 0.12);
+}
 .sf-island-card {
   width: 100%; height: 100%; border-radius: calc(26px * min(var(--inv-zoom), 6)); display: flex; align-items: center; justify-content: center;
-  background: var(--island); overflow: hidden; cursor: pointer;
+  background: color-mix(in srgb, var(--island-title) calc(var(--d, 0) * 3.5%), var(--island)); overflow: hidden; cursor: pointer;
 }
+.sf-island-card.module { background: color-mix(in srgb, var(--island-title) calc(var(--d, 0) * 3.5% + 5%), var(--module)); }
 .sf-island-card.selected { box-shadow: 0 0 0 calc(3px * var(--inv-zoom)) var(--island-sel); }
 .sf-card-inner { text-align: center; padding: 4%; max-width: 100%; }
+.sf-card-kind { font-size: calc(10px * var(--inv-zoom)); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin-bottom: calc(2px * var(--inv-zoom)); }
 .sf-card-title {
   font-size: calc(17px * var(--inv-zoom)); font-weight: 700; line-height: 1.15; letter-spacing: .1em;
   font-variant: small-caps; text-transform: lowercase; color: var(--island-title); overflow-wrap: anywhere;
 }
+.sf-island-card.module .sf-card-title { font-size: calc(20px * var(--inv-zoom)); }
 .sf-card-counts {
   margin-top: calc(6px * var(--inv-zoom)); display: flex; gap: calc(10px * var(--inv-zoom)); justify-content: center; flex-wrap: wrap;
   font-size: calc(11.5px * var(--inv-zoom)); color: var(--muted);

@@ -128,6 +128,15 @@ function apply(op, patch) {
       if (L.regions[op.id]) { delete L.regions[op.id]; pl("regions", op.id, null); }
       break;
     }
+    case "groupByTitlePrefix": { // canvas agent: same rule as the import (design §3.4), roughly
+      for (const c of d.components) {
+        const m = /^(.+?)\s*[-:.]\s*(.+)$/.exec(c.title ?? "");
+        if (!m || c.group) continue;
+        const pre = m[1] === m[1].toUpperCase() ? m[1][0] + m[1].slice(1).toLowerCase() : m[1];
+        c.group = pre; c.title = m[2]; (patch.components ??= {})[c.id] = c;
+      }
+      break;
+    }
     case "moveToComponent": for (const id of op.ids) { const v = varById(id); if (v) { v.component = op.component; pv(v); } } break;
     case "deleteInput": d.inputs = d.inputs.filter((x) => x.name !== op.name); (patch.inputs ??= {})[op.name] = null; break;
     case "setUnit": d.units = d.units.filter((x) => x.symbol !== op.unit.symbol).concat(op.unit); (patch.units ??= {})[op.unit.symbol] = op.unit; break;

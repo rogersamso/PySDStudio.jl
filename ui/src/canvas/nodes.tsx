@@ -22,6 +22,10 @@ export interface RegionData extends Record<string, unknown> {
   stocks: number; flows: number; vars: number;
   color?: string;
   isComponent: boolean;
+  isModule?: boolean;
+  depth?: number;
+  components?: number;
+  submodules?: number;
 }
 export type VarNode = Node<VarData, "stock" | "flow" | "var">;
 export type CloudNode = Node<CloudData, "cloud">;
@@ -222,26 +226,34 @@ export const CloudNodeView = memo(function CloudNodeView({ selected }: NodeProps
 
 export const RegionNodeView = memo(function RegionNodeView({ data, selected }: NodeProps<RegionNode>) {
   countRender("RegionNodeView");
-  const style = data.color ? ({ "--island": data.color } as CSSProperties) : undefined;
+  const style = { "--d": data.depth ?? 0, ...(data.color ? { "--island": data.color } : {}) } as CSSProperties;
+  const mod = data.isModule ? " module" : "";
   if (data.collapsed) {
     return (
-      <div className={"sf-island-card" + (selected ? " selected" : "")} style={style}>
+      <div className={"sf-island-card" + mod + (selected ? " selected" : "")} style={style}>
         <Anchors />
         <div className="sf-card-inner">
+          {data.isModule && <div className="sf-card-kind">{data.depth ? "submodule" : "module"}</div>}
           <div className="sf-card-title">{data.title}</div>
           <div className="sf-card-counts">
+            {data.isModule && !!data.submodules && <span><b>{data.submodules}</b> submodules</span>}
+            {data.isModule && <span><b>{data.components}</b> components</span>}
             <span><b>{data.stocks}</b> stocks</span>
             <span><b>{data.flows}</b> flows</span>
-            <span><b>{data.vars}</b> variables</span>
+            {!data.isModule && <span><b>{data.vars}</b> variables</span>}
           </div>
         </div>
       </div>
     );
   }
   return (
-    <div className={"sf-island" + (selected ? " selected" : "")} style={style}>
+    <div className={"sf-island" + mod + (selected ? " selected" : "")} style={style}>
       <Anchors />
-      <div className="sf-island-title sf-region-handle">{data.title}</div>
+      {data.isModule ? (
+        <div className="sf-island-band sf-region-handle"><span className="sf-island-title">{data.title}</span></div>
+      ) : (
+        <div className="sf-island-title sf-region-handle">{data.title}</div>
+      )}
     </div>
   );
 });

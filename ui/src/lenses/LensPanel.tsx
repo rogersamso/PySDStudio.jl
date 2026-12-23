@@ -270,7 +270,7 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
   const built = useMemo(() => {
     if (!positions) return { nodes: [] as MapNode[], edges: [] as MapEdge[] };
     return builder.current.build({
-      project: lensProject, vars, pos: (id) => positions.get(id), selection: selSet, collapsed: false,
+      project: lensProject, vars, pos: (id) => positions.get(id), selection: selSet, level: null,
       only: members.ids, withRegions: false, editableBends: false, scope: "lens",
       ghost: focusRegion ? (id) => { const v = vars.get(id); return !!v && regionOf(v, L) !== focusRegion; } : undefined,
     });
