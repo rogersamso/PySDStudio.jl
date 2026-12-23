@@ -10,6 +10,7 @@
 using Test
 
 module ImportTest
+using Random, Dates
 include("stubs_engine.jl")
 include("../src/sketch.jl")
 include("../src/import.jl")

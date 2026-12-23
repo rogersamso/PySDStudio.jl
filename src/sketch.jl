@@ -1,8 +1,8 @@
 # sketch.jl — the layout of an imported model, from its source's diagram
-# (Vensim sketch, XMILE views). See docs/design.md §2 "Import" and §3.3.
+# (MDL sketch, XMILE views). See docs/design.md §2 "Import" and §3.3.
 #
 # Coordinate conventions of the layout this file builds:
-#   - `nodes[id].x, y` are the CENTRE of the node (Vensim and XMILE store
+#   - `nodes[id].x, y` are the CENTRE of the node (MDL and XMILE store
 #     centres too); `w, h` (stocks only) are the full width and height.
 #   - a flow's node sits on its valve; `labelPos` says where its name goes.
 #   - `regions[key].x, y` are the TOP-LEFT corner of the region, `w, h` its size.
@@ -17,7 +17,7 @@
 using XML: XML
 
 # ---------------------------------------------------------------------------
-# Intermediate form, shared by the Vensim and XMILE readers: names as written
+# Intermediate form, shared by the MDL and XMILE readers: names as written
 # in the source, coordinates of the source's view.
 
 const Pt = Tuple{Float64,Float64}
@@ -36,7 +36,7 @@ end
 struct RawFlow
     name::String                     # raw name of the flow variable
     valve::Union{Nothing,Pt}
-    ends::Vector{FlowEnd}            # two ends, unordered (Vensim) or source, sink (XMILE)
+    ends::Vector{FlowEnd}            # two ends, unordered (MDL) or source, sink (XMILE)
 end
 
 """A variable drawn in a source view."""
@@ -58,12 +58,12 @@ Base.@kwdef struct RawView
 end
 
 # ---------------------------------------------------------------------------
-# Vensim sketch
+# MDL sketch
 
 """
     split_sketch_fields(line) -> Vector{String}
 
-Split a Vensim sketch record at commas, keeping quoted names (which may hold
+Split a MDL sketch record at commas, keeping quoted names (which may hold
 commas) in one field, quotes removed.
 """
 function split_sketch_fields(line::AbstractString)
@@ -89,12 +89,12 @@ _num(s) = something(tryparse(Float64, strip(s)), 0.0)
 _int(s) = something(tryparse(Int, strip(s)), 0)
 
 """
-    vensim_sketch_text(mdl_text) -> String
+    mdl_sketch_text(mdl_text) -> String
 
-The sketch part of a Vensim model: what follows `\\\\\\---///` up to the
+The sketch part of an .mdl model: what follows `\\\\\\---///` up to the
 last `///---\\\\\\` (the settings after it are not part of the diagram).
 """
-function vensim_sketch_text(text::AbstractString)
+function mdl_sketch_text(text::AbstractString)
     i = findfirst("\\\\\\---///", text)
     i === nothing && return ""
     rest = text[first(i):end]
@@ -103,9 +103,9 @@ function vensim_sketch_text(text::AbstractString)
 end
 
 """
-    parse_vensim_sketch(mdl_text) -> Vector{RawView}
+    parse_mdl_sketch(mdl_text) -> Vector{RawView}
 
-Read the views of a Vensim model's sketch. Records used:
+Read the views of an .mdl model's sketch. Records used:
 
 - `*name`: a new view;
 - `10,id,name,x,y,w,h,shape,bits,…`: a variable at centre (x, y), half sizes
@@ -119,7 +119,7 @@ Read the views of a Vensim model's sketch. Records used:
   i.e. the source end), the others are information links (their point gives
   the curvature).
 """
-function parse_vensim_sketch(text::AbstractString)
+function parse_mdl_sketch(text::AbstractString)
     views = RawView[]
     # per view: id → record
     cur = nothing
@@ -128,10 +128,10 @@ function parse_vensim_sketch(text::AbstractString)
     arrows = Vector{Vector{String}}()
     function finish!()
         cur === nothing && return
-        push!(views, _vensim_view(cur, recs, order, arrows))
+        push!(views, _mdl_view(cur, recs, order, arrows))
         empty!(recs); empty!(order); empty!(arrows)
     end
-    for raw in eachsplit(vensim_sketch_text(text), '\n')
+    for raw in eachsplit(mdl_sketch_text(text), '\n')
         line = rstrip(raw, ['\r', ' ', '\t'])
         isempty(line) && continue
         if startswith(line, '*')
@@ -177,7 +177,7 @@ _isstock(r) = _isvar(r) && !_onvalve(r) && _shape(r) & 3 == 3 && !_isshadow(r)
 _pt(r) = (_num(r[4]), _num(r[5]))
 _vname(r) = strip(replace(r[3], "\\n" => " ", '\n' => ' '))
 
-function _vensim_view(name, recs, order, arrows)
+function _mdl_view(name, recs, order, arrows)
     # valve id → flow variable record id
     valve_flow = Dict{Int,Int}()
     for id in order
@@ -234,7 +234,7 @@ function _vensim_view(name, recs, order, arrows)
             head = _int(f[5]) == 100 ? false : true
             _isvalve(rf) || (head = !head)    # the head is drawn at the arrow's end
             vpt = _pt(recs[valve])
-            # drop the single "anchor" point Vensim writes on straight pipes
+            # drop the single "anchor" point an MDL sketch has on straight pipes
             path = [p for p in path if !_collinear(vpt, p, _pt(other))]
             e = _iscloud(other) ? FlowEnd(; kind = :cloud, pt = _pt(other), path, head) :
                 FlowEnd(; kind = :stock, stock = _vname(other), pt = _pt(other), path, head,
@@ -411,7 +411,7 @@ _ident_rule(s) = strip(replace(lowercase(replace(s, "\\n" => " ", '"' => "")), r
     NameIndex(project; names_tsv = nothing)
 
 Finds the Variable id of a name as written in the source diagram: by
-`names.tsv` (Vensim name → Julia name, written by the translator), by the
+`names.tsv` (.mdl name → Julia name, written by the translator), by the
 variable's `title` (the translator writes the source name there), by its name
 or id, then by PySD's identifier rule.
 """
@@ -697,15 +697,15 @@ end
 """
     read_source_views(source) -> Vector{RawView}
 
-The diagram views of a Vensim (`.mdl`) or XMILE (`.xmile`, `.stmx`, `.itmx`,
+The diagram views of an .mdl or XMILE (`.xmile`, `.stmx`, `.itmx`,
 `.xml`) file.
 """
 function read_source_views(source::AbstractString)
     ext = lowercase(splitext(source)[2])
     text = read(source, String)
-    ext == ".mdl" ? parse_vensim_sketch(text) :
+    ext == ".mdl" ? parse_mdl_sketch(text) :
     ext in (".xmile", ".stmx", ".itmx", ".xml") ? parse_xmile_views(text) :
-    throw(ArgumentError("not a Vensim or XMILE file: $source"))
+    throw(ArgumentError("not an .mdl or XMILE file: $source"))
 end
 
 """

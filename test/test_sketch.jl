@@ -1,7 +1,16 @@
-# Layout from the source diagram: Vensim sketches and XMILE views (src/sketch.jl).
+# Layout from the source diagram: MDL sketches and XMILE views (src/sketch.jl).
 # `S` is the module under test (PySDStudio, or the stand-in of run_import_tests.jl).
 
 const MODELS = joinpath(@__DIR__, "models")
+# the folder of the .mdl corpus models (test/models/mdl; found by its teacup.mdl
+# while the folder is being renamed)
+if !@isdefined(MDL_DIR)
+    const MDL_DIR = let root = joinpath(@__DIR__, "models")
+        d = joinpath(root, "mdl")
+        isfile(joinpath(d, "teacup.mdl")) ? d :
+            only(p for p in readdir(root; join = true) if isfile(joinpath(p, "teacup.mdl")))
+    end
+end
 
 # a Project with only what the layout needs: ids, names, titles, kinds, flows
 function fake_project(vars; comps = [Dict{String,Any}("id" => "equations_view", "name" => nothing, "metadata" => Dict())])
@@ -28,7 +37,7 @@ centre_in(n, r) = r["x"] <= n["x"] <= r["x"] + r["w"] && r["y"] <= n["y"] <= r["
     end
 
     @testset "teacup: parse" begin
-        views = S.parse_vensim_sketch(read(joinpath(MODELS, "vensim", "teacup.mdl"), String))
+        views = S.parse_mdl_sketch(read(joinpath(MDL_DIR, "teacup.mdl"), String))
         @test length(views) == 1
         v = views[1]
         @test v.name == "View 1"
@@ -50,7 +59,7 @@ centre_in(n, r) = r["x"] <= n["x"] <= r["x"] + r["w"] && r["y"] <= n["y"] <= r["
                           ("heat_loss_to_room", "flow", "Heat Loss to Room"),
                           ("room_temperature", "parameter", "Room Temperature"),
                           ("characteristic_time", "parameter", "Characteristic Time")])
-        layout, rep = S.layout_and_report(joinpath(MODELS, "vensim", "teacup.mdl"), p)
+        layout, rep = S.layout_and_report(joinpath(MDL_DIR, "teacup.mdl"), p)
         @test layout["format"] == "pysdstudio-layout/1"
         @test Set(keys(layout["nodes"])) == Set(["teacup_temperature", "heat_loss_to_room", "room_temperature", "characteristic_time"])
         @test isempty(rep.unmatched)
@@ -80,7 +89,7 @@ centre_in(n, r) = r["x"] <= n["x"] <= r["x"] + r["w"] && r["y"] <= n["y"] <= r["
                           ("contact_infectivity", "parameter", "Contact Infectivity"),
                           ("total_population", "parameter", "Total Population"),
                           ("duration", "parameter", "Duration")])
-        layout, rep = S.layout_and_report(joinpath(MODELS, "vensim", "SIR.mdl"), p)
+        layout, rep = S.layout_and_report(joinpath(MDL_DIR, "SIR.mdl"), p)
         @test length(layout["nodes"]) == 8 && isempty(rep.unmatched)
         @test isempty(layout["clouds"])
         s, i = layout["nodes"]["susceptible"], layout["nodes"]["infectious"]
@@ -99,7 +108,7 @@ centre_in(n, r) = r["x"] <= n["x"] <= r["x"] + r["w"] && r["y"] <= n["y"] <= r["
                           (ids[3], "stock", names[3], ["task_arrival"], ["task_completion"]),
                           [(ids[k], "flow", names[k]) for k in 4:8]...,
                           (ids[9], "auxiliary", nothing), (ids[10], "auxiliary", names[10])])
-        layout, rep = S.layout_and_report(joinpath(MODELS, "vensim", "workforce.mdl"), p)
+        layout, rep = S.layout_and_report(joinpath(MDL_DIR, "workforce.mdl"), p)
         # no title: found by PySD's name rule
         @test haskey(layout["nodes"], "rookie_hours_on_task_per_week")
         @test haskey(layout["nodes"], "expert_hours_worked_per_week")

@@ -106,8 +106,12 @@ _main_file(path) = isfile(path) ? path :
 
 function _load_model(main)
     mod = Module(gensym(:stubmodel))
+    Core.eval(mod, :(include(p) = Base.include($mod, p)))
     Core.eval(mod, :(using PySD, DimensionalData))
     Base.include(mod, main)
+    Base.invokelatest(_find_model, mod)
+end
+function _find_model(mod)
     m = only(getfield(mod, n) for n in names(mod; all = true)
              if isdefined(mod, n) && getfield(mod, n) isa PySD.Model)
     sets = [(String(n), getfield(mod, n)) for n in names(mod; all = true)
