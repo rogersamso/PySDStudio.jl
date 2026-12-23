@@ -93,7 +93,7 @@ export const LinkEdgeView = memo(function LinkEdgeView({ source, target, data, s
       <path className="sf-link-head" d={head} />
       <path className="react-flow__edge-interaction" d={g.path} strokeWidth={12} fill="none" strokeOpacity={0} />
       {selected && data!.editable !== false && (
-        <circle className="sf-bend-handle nodrag nopan" cx={g.mid.x} cy={g.mid.y} r={5} onPointerDown={onDown} />
+        <circle className="sf-bend-handle nodrag nopan" cx={g.handle.x} cy={g.handle.y} r={5} onPointerDown={onDown} />
       )}
     </g>
   );

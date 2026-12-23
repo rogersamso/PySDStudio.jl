@@ -141,7 +141,7 @@ export function directionAt(pts: Point[], p: Point): number {
 
 export const DEFAULT_BEND = 0.18;
 
-export interface LinkGeom { path: string; start: Point; end: Point; control: Point; mid: Point; angle: number }
+export interface LinkGeom { path: string; start: Point; end: Point; control: Point; mid: Point; handle: Point; angle: number }
 
 /** A curved info arrow between two node boxes. bend in -1..1: offset of the curve's control point,
  *  relative to the centre-to-centre distance. */
@@ -158,7 +158,9 @@ export function linkGeometry(from: Rect, to: Rect, bend: number): LinkGeom {
   };
   const angle = Math.atan2(end.y - control.y, end.x - control.x);
   const f = (p: Point) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
-  return { path: `M${f(start)} Q${f(control)} ${f(end)}`, start, end, control, mid, angle };
+  // the bend handle: the curve midpoint between the centres (exact inverse of bendFromPoint)
+  const handle = { x: (from.x + to.x) / 2 + nx * off / 2, y: (from.y + to.y) / 2 + ny * off / 2 };
+  return { path: `M${f(start)} Q${f(control)} ${f(end)}`, start, end, control, mid, handle, angle };
 }
 
 function pad(r: Rect, d: number): Rect {
