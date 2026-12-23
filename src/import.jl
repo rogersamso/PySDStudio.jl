@@ -138,8 +138,9 @@ end
 Import an .mdl or XMILE (`.xmile`, `.stmx`, `.itmx`) model: copy
 it (and its data files) into the folder `into` (default
 `<source folder>/<name>_studio`), translate it with Python PySD into a project
-folder there (`<name>_dsl/`), read it (`read_project`) and lay it out from the
-source's diagram (`layout_from_source`). Returns the Project (docs/design.md
+folder there (`<name>_dsl/`), read it (`read_project`), group its components
+into modules (the translator's `group`s, else `group_by_title_prefix!`) and lay
+it out from the source's diagram (`layout_from_source`). Returns the Project (docs/design.md
 §3.1), `dirty` since its layout isn't saved yet.
 
 ```julia
@@ -159,10 +160,17 @@ function import_model(source::AbstractString; into = nothing,
     staged = stage_source(source, folder)
     main = translate(staged; python, pythonpath)
     project = read_project(dirname(main))
+    # modules: the translator's `group`s, else the components' title prefixes
+    # ("CLIMATE-Carbon cycle" → group "Climate", title "Carbon cycle")
+    if !any(c -> _has_group(c), project["doc"]["components"])
+        group_by_title_prefix!(project)
+    end
     project["layout"] = layout_from_source(staged, project; names_tsv = joinpath(dirname(main), "names.tsv"))
     project["dirty"] = true
     project
 end
+
+_has_group(c) = (g = get(c, "group", nothing); g isa AbstractString && !isempty(g))
 
 route!("POST", "/api/project/import") do req, params, s
     body = json_body(req)

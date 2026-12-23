@@ -480,7 +480,10 @@ Base.@kwdef mutable struct SketchReport
     clouds::Int = 0
     links::Int = 0
     unmatched::Vector{String} = String[]
-    grid::Tuple{Int,Int} = (0, 0)      # rows, columns
+    grid::Tuple{Int,Int} = (0, 0)      # rows, columns of the top level
+    modules::Int = 0                   # module regions ("group:<path>")
+    depth::Int = 0                     # deepest nesting of regions (1 = no modules)
+    top::Int = 0                       # regions at the top level (the cards of the far zoom)
 end
 
 _point(p::Pt) = Dict{String,Any}("x" => p[1], "y" => p[2])
@@ -489,10 +492,13 @@ _point(p::Pt) = Dict{String,Any}("x" => p[1], "y" => p[2])
     layout_from_views(views, project; names_tsv = nothing) -> (layout, report)
 
 Turn source views into a layout keyed by the project's Variable ids. Each
-view becomes a region: keyed by the id of the component whose title is the
-view's name (PySD's translator makes one equation set per view, titled after
-it), by the only component when there's one view and one component, else by
-`"view:<name>"`. A variable drawn in several views keeps its first position.
+view becomes a region: keyed by the id of the component whose title (with its
+module path in front, or its id) is the view's name (PySD's translator makes
+one equation set per view), by the only component when there's one view and
+one component, else by `"view:<name>"`. A variable drawn in several views
+keeps its first position. Components with a `group` go inside module regions
+`"group:<path>"` (nested modules nest; `parent` is the enclosing region's
+key); each level is a grid, sized by its children (docs/design.md §3.4).
 """
 function layout_from_views(views::Vector{RawView}, project::AbstractDict; names_tsv = nothing)
     ix = NameIndex(project; names_tsv)
@@ -564,61 +570,164 @@ function layout_from_views(views::Vector{RawView}, project::AbstractDict; names_
         push!(contents, (v.name, nodes, flows, clouds, links, _bbox(nodes, flows, clouds)))
     end
 
-    # grid: ⌈√n⌉ columns; column widths and row heights from the largest view
     n = length(contents)
     report.views = n
     n == 0 && return layout, report
-    ncol = ceil(Int, sqrt(n))
-    nrow = cld(n, ncol)
-    report.grid = (nrow, ncol)
-    cellw = zeros(ncol); cellh = zeros(nrow)
-    for (k, c) in enumerate(contents)
-        r, col = fldmod1(k, ncol)
-        bb = c[6]
-        cellw[col] = max(cellw[col], bb[3] - bb[1] + 2REGION_PAD)
-        cellh[r] = max(cellh[r], bb[4] - bb[2] + 2REGION_PAD + REGION_TITLE)
-    end
-    colx = cumsum([0.0; cellw[1:end-1] .+ REGION_GAP])
-    rowy = cumsum([0.0; cellh[1:end-1] .+ REGION_GAP])
 
+    # each view's component: by title (with its module path), or by id
     single = n == 1 && length(comps) == 1
-    bytitle = Dict{String,String}()
+    bykey = Dict{String,Any}()
     for c in comps
         t = get(c, "title", nothing)
-        t isa AbstractString && (bytitle[normalize_name(t)] = String(c["id"]))
-    end
-    for (k, (vname, nodes, flows, clouds, links, bb)) in enumerate(contents)
-        r, col = fldmod1(k, ncol)
-        ox = colx[col] + REGION_PAD - bb[1]
-        oy = rowy[r] + REGION_PAD + REGION_TITLE - bb[2]
-        key = single ? String(comps[1]["id"]) : get(bytitle, normalize_name(vname), "view:" * vname)
-        layout["regions"][key] = Dict{String,Any}(
-            "x" => colx[col], "y" => rowy[r],
-            "w" => bb[3] - bb[1] + 2REGION_PAD,
-            "h" => bb[4] - bb[2] + 2REGION_PAD + REGION_TITLE,
-            "title" => vname)
-        for (id, d) in nodes
-            d["x"] = round(d["x"] + ox; digits = 1)
-            d["y"] = round(d["y"] + oy; digits = 1)
-            d["region"] = key
-            layout["nodes"][id] = d
-        end
-        for (id, pts) in flows
-            layout["flows"][id] = Dict{String,Any}("points" =>
-                [_point((round(p[1] + ox; digits = 1), round(p[2] + oy; digits = 1))) for p in pts])
-        end
-        for (ck, p) in clouds
-            layout["clouds"][ck] = _point((p[1] + ox, p[2] + oy))
-        end
-        for (lk, b) in links
-            layout["links"][lk] = Dict{String,Any}("bend" => b)
+        g = _group_path(c)
+        id = String(c["id"])
+        bykey[_alnum(replace(id, r"_view$" => ""))] = c
+        if t isa AbstractString
+            bykey[_alnum(t)] = c
+            g === nothing || (bykey[_alnum(replace(g, '/' => ' ') * " " * t)] = c)
         end
     end
+    boxes = _Box[]
+    for (k, c) in enumerate(contents)
+        vname, bb = c[1], c[6]
+        comp = single ? comps[1] : get(bykey, _alnum(vname), nothing)
+        key = comp === nothing ? "view:" * vname : String(comp["id"])
+        t = comp === nothing ? nothing : get(comp, "title", nothing)
+        title = t isa AbstractString && !single ? t : vname
+        push!(boxes, _Box(; key, title, path = comp === nothing ? nothing : _group_path(comp), content = k,
+                          w = bb[3] - bb[1] + 2REGION_PAD, h = bb[4] - bb[2] + 2REGION_PAD + REGION_TITLE))
+    end
+    top = _module_tree(boxes)
+    report.modules = count(b -> b.content == 0, _all_boxes(top))
+    report.depth = maximum(_depth, top; init = 0)
+    report.top = length(top)
+    # the top level: a grid of modules and ungrouped components
+    gw, gh, ncol = _grid!(top, REGION_GAP)
+    report.grid = (cld(length(top), ncol), ncol)
+    _place!(top, 0.0, 0.0, ncol, REGION_GAP, nothing, layout, contents)
     report.nodes = length(layout["nodes"])
     report.flows = length(layout["flows"])
     report.clouds = length(layout["clouds"])
     report.links = length(layout["links"])
     layout, report
+end
+
+# ---------------------------------------------------------------------------
+# The hierarchy: module regions "group:<path>" enclose their submodules and
+# components; each level is a grid (⌈√n⌉ columns, column widths and row
+# heights from the largest child), with padding and a title band.
+
+const GROUP_GAP = 40.0       # space between the children of a module
+
+Base.@kwdef mutable struct _Box
+    key::String
+    title::String
+    path::Union{Nothing,String} = nothing   # module path of a component; a module's own path
+    content::Int = 0                         # index into the views' contents; 0 = a module
+    children::Vector{_Box} = _Box[]
+    w::Float64 = 0.0
+    h::Float64 = 0.0
+end
+
+_alnum(s) = lowercase(replace(s, r"[^\p{L}\p{N}]+" => ""))
+
+function _group_path(c)
+    g = get(c, "group", nothing)
+    g isa AbstractString || return nothing
+    g = strip(g, '/')
+    isempty(g) ? nothing : String(g)
+end
+
+# components into module boxes, in the order they first appear
+function _module_tree(boxes::Vector{_Box})
+    top = _Box[]
+    mods = Dict{String,_Box}()
+    function module_box(path)
+        get!(mods, path) do
+            parts = split(path, '/')
+            b = _Box(; key = "group:" * path, title = String(parts[end]), path)
+            push!(length(parts) == 1 ? top : module_box(join(parts[1:end-1], '/')).children, b)
+            b
+        end
+    end
+    for b in boxes
+        push!(b.path === nothing ? top : module_box(b.path).children, b)
+    end
+    foreach(_measure!, top)
+    top
+end
+
+_all_boxes(bs) = Iterators.flatten((b, _all_boxes(b.children)...) for b in bs)
+_depth(b::_Box) = 1 + maximum(_depth, b.children; init = 0)
+
+function _measure!(b::_Box)
+    b.content != 0 && return b
+    foreach(_measure!, b.children)
+    gw, gh, _ = _grid!(b.children, GROUP_GAP)
+    b.w = gw + 2REGION_PAD
+    b.h = gh + 2REGION_PAD + REGION_TITLE
+    b
+end
+
+# the size of a grid of boxes, and its number of columns
+function _grid!(bs::Vector{_Box}, gap)
+    isempty(bs) && return 0.0, 0.0, 1
+    ncol = ceil(Int, sqrt(length(bs)))
+    cw, rh = _cells(bs, ncol)
+    sum(cw) + gap * (length(cw) - 1), sum(rh) + gap * (length(rh) - 1), ncol
+end
+
+function _cells(bs, ncol)
+    nrow = cld(length(bs), ncol)
+    cw = zeros(min(ncol, length(bs))); rh = zeros(nrow)
+    for (k, b) in enumerate(bs)
+        r, c = fldmod1(k, ncol)
+        cw[c] = max(cw[c], b.w); rh[r] = max(rh[r], b.h)
+    end
+    cw, rh
+end
+
+# put boxes in a grid at (x, y): regions, then the components' content
+function _place!(bs::Vector{_Box}, x, y, ncol, gap, parent, layout, contents)
+    isempty(bs) && return
+    cw, rh = _cells(bs, ncol)
+    colx = x .+ cumsum([0.0; cw[1:end-1] .+ gap])
+    rowy = y .+ cumsum([0.0; rh[1:end-1] .+ gap])
+    for (k, b) in enumerate(bs)
+        r, c = fldmod1(k, ncol)
+        bx, by = colx[c], rowy[r]
+        reg = Dict{String,Any}("x" => bx, "y" => by, "w" => b.w, "h" => b.h, "title" => b.title)
+        parent === nothing || (reg["parent"] = parent)
+        layout["regions"][b.key] = reg
+        if b.content == 0
+            _, _, nc = _grid!(b.children, GROUP_GAP)
+            _place!(b.children, bx + REGION_PAD, by + REGION_PAD + REGION_TITLE, nc, GROUP_GAP, b.key, layout, contents)
+        else
+            _place_content!(layout, contents[b.content], b.key, bx, by)
+        end
+    end
+end
+
+function _place_content!(layout, content, key, rx, ry)
+    _, nodes, flows, clouds, links, bb = content
+    ox = rx + REGION_PAD - bb[1]
+    oy = ry + REGION_PAD + REGION_TITLE - bb[2]
+    for (id, d) in nodes
+        d["x"] = round(d["x"] + ox; digits = 1)
+        d["y"] = round(d["y"] + oy; digits = 1)
+        d["region"] = key
+        layout["nodes"][id] = d
+    end
+    for (id, pts) in flows
+        layout["flows"][id] = Dict{String,Any}("points" =>
+            [_point((round(p[1] + ox; digits = 1), round(p[2] + oy; digits = 1))) for p in pts])
+    end
+    for (ck, p) in clouds
+        layout["clouds"][ck] = _point((p[1] + ox, p[2] + oy))
+    end
+    for (lk, b) in links
+        layout["links"][lk] = Dict{String,Any}("bend" => b)
+    end
 end
 
 # Decide which end of a pipe is the source and which the sink, and whether

@@ -202,3 +202,102 @@ centre_in(n, r) = r["x"] <= n["x"] <= r["x"] + r["w"] && r["y"] <= n["y"] <= r["
         @test haskey(layout["clouds"], "harvest:sink") && !haskey(layout["clouds"], "harvest:source")
     end
 end
+
+# ---------------------------------------------------------------------------
+# Modules: nested regions
+
+const MODULE_VIEWS = ["CLIMATE-Carbon cycle", "CLIMATE-Temperature", "ENERGY-SUPPLY-Coal",
+                      "ENERGY-SUPPLY-Gas", "ENERGY-Demand", "Intro"]
+
+"""An .mdl model with one stock per view, views named as `MODULE_VIEWS`."""
+function modules_mdl(dir)
+    io = IOBuffer()
+    println(io, "{UTF-8}")
+    for k in eachindex(MODULE_VIEWS)
+        println(io, "Stock $k = INTEG(Rate $k, 1)\n\t~\tunit\n\t~\t\t|\n")
+        println(io, "Rate $k = $(k / 10)\n\t~\tunit/Month\n\t~\t\t|\n")
+    end
+    println(io, "********************************************************\n\t.Control\n********************************************************~\n\t\tSimulation Control Parameters\n\t|\n")
+    for (n, v) in (("FINAL TIME", 10), ("INITIAL TIME", 0), ("SAVEPER", 1), ("TIME STEP", 1))
+        println(io, "$n = $v\n\t~\tMonth\n\t~\t\t|\n")
+    end
+    println(io, "\\\\\\---/// Sketch information - do not modify anything except names\nV300  Do not put anything below this section - it will be ignored")
+    for (k, v) in enumerate(MODULE_VIEWS)
+        println(io, "*", v)
+        println(io, "\$192-192-192,0,Times New Roman|12||0-0-0|0-0-0|0-0-255|-1--1--1|-1--1--1|72,72,100,0")
+        println(io, "10,1,Stock $k,$(100k),$(50k),40,20,3,3,0,0,0,0,0,0")
+        println(io, "10,2,Rate $k,$(100k + 300),$(50k + 200 * k),30,8,8,3,0,0,0,0,0,0")
+        println(io, "1,3,2,1,1,0,0,0,0,64,0,-1--1--1,,1|($(100k + 150),$(50k + 40))|")
+    end
+    println(io, "///---\\\\\\\n:L<%^E!@\n9:Current\n15:0,0,0,0,0,0\n19:100,0\n")
+    path = joinpath(dir, "modules.mdl")
+    write(path, String(take!(io)))
+    path
+end
+
+inside(a, b) = b["x"] <= a["x"] && a["x"] + a["w"] <= b["x"] + b["w"] && b["y"] <= a["y"] && a["y"] + a["h"] <= b["y"] + b["h"]
+overlap(a, b) = a["x"] < b["x"] + b["w"] && b["x"] < a["x"] + a["w"] && a["y"] < b["y"] + b["h"] && b["y"] < a["y"] + a["h"]
+
+"""The hierarchy's rules: children inside parents, siblings apart, nodes inside their regions."""
+function check_hierarchy(layout)
+    regs = layout["regions"]
+    for (k, r) in regs
+        p = get(r, "parent", nothing)
+        p === nothing && continue
+        @test haskey(regs, p) && startswith(p, "group:")
+        @test inside(r, regs[p])
+    end
+    keys_ = collect(keys(regs))
+    for i in eachindex(keys_), j in i+1:length(keys_)
+        a, b = regs[keys_[i]], regs[keys_[j]]
+        get(a, "parent", nothing) == get(b, "parent", nothing) && @test !overlap(a, b)
+    end
+    for n in values(layout["nodes"])
+        @test centre_in(n, regs[n["region"]])
+        @test !startswith(n["region"], "group:")
+    end
+end
+
+@testset "modules: nested regions" begin
+    path = modules_mdl(mktempdir())
+    comps = Any[]
+    vars = []
+    for (k, v) in enumerate(MODULE_VIEWS)
+        parts = split(v, '-')
+        c = Dict{String,Any}("id" => "v$(k)_view", "name" => nothing, "title" => String(parts[end]), "metadata" => Dict())
+        length(parts) > 1 && (c["group"] = join(uppercasefirst.(lowercase.(parts[1:end-1])), '/'))
+        push!(comps, c)
+        push!(vars, ("stock_$k", "stock", "Stock $k", String[], String[]), ("rate_$k", "auxiliary", "Rate $k"))
+    end
+    p = fake_project(vars; comps)
+    for v in p["doc"]["variables"]   # (fake_project puts every variable in the first component)
+        v["component"] = "v$(last(v["id"]))_view"
+    end
+    layout, rep = S.layout_and_report(path, p)
+    regs = layout["regions"]
+    @test Set(k for k in keys(regs) if startswith(k, "group:")) ==
+          Set(["group:Climate", "group:Energy", "group:Energy/Supply"])
+    @test rep.modules == 3 && rep.depth == 3 && rep.top == 3        # Climate, Energy, Intro
+    @test !haskey(regs["group:Climate"], "parent")
+    @test regs["group:Energy/Supply"]["parent"] == "group:Energy"
+    @test regs["group:Energy/Supply"]["title"] == "Supply"
+    @test regs["v3_view"]["parent"] == "group:Energy/Supply" && regs["v3_view"]["title"] == "Coal"
+    @test regs["v5_view"]["parent"] == "group:Energy"
+    @test !haskey(regs["v6_view"], "parent")                          # Intro: top level
+    @test layout["nodes"]["stock_3"]["region"] == "v3_view"
+    check_hierarchy(layout)
+    # relative positions inside a view are kept
+    n1, n2 = layout["nodes"]["stock_4"], layout["nodes"]["rate_4"]
+    @test (n2["x"] - n1["x"], n2["y"] - n1["y"]) == (300, 800)
+end
+
+@testset "modules: the .mdl corpus stays flat" begin
+    for f in ("teacup.mdl", "SIR.mdl", "workforce.mdl")
+        views = S.read_source_views(joinpath(MDL_DIR, f))
+        p = fake_project([(lowercase(replace(n.name, r"[^A-Za-z]+" => "_")), "auxiliary", n.name) for v in views for n in v.nodes])
+        layout, rep = S.layout_and_report(joinpath(MDL_DIR, f), p)
+        @test rep.modules == 0 && rep.depth == 1 && rep.top == 1
+        @test all(r -> !haskey(r, "parent"), values(layout["regions"]))
+        check_hierarchy(layout)
+    end
+end

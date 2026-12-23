@@ -194,3 +194,21 @@ function build_model(project::AbstractDict)
         end
     end
 end
+
+# ops.jl/document.jl stand-in (engine: exported `group_by_title_prefix!`):
+# when most component titles have a module prefix ("ENERGY-SUPPLY-Nuclear"),
+# group = the prefix path ("Energy/Supply", ALL CAPS Title-cased), title = the rest.
+function group_by_title_prefix!(project)
+    comps = [c for c in project["doc"]["components"] if get(c, "title", nothing) isa AbstractString]
+    isempty(comps) && return project
+    best = argmax(sep -> count(c -> occursin(sep, c["title"]), comps), ['-', ':', '.'])
+    count(c -> occursin(best, c["title"]), comps) * 2 > length(comps) || return project
+    tc(s) = (s = strip(s); all(ch -> !islowercase(ch), s) ? uppercasefirst(lowercase(s)) : s)
+    for c in comps
+        parts = split(c["title"], best)
+        length(parts) >= 2 || continue
+        c["group"] = join(tc.(parts[1:end-1]), '/')
+        c["title"] = String(strip(parts[end]))
+    end
+    project
+end
