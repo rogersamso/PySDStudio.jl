@@ -1,0 +1,119 @@
+// The notation's edges: double-line pipes, curved info links, aggregated region links.
+import { memo, useState } from "react";
+import { useInternalNode, useReactFlow, type Edge, type EdgeProps, type InternalNode } from "@xyflow/react";
+import type { Point } from "../doc/types";
+import { useProject } from "../store/project";
+import { countRender } from "./perf";
+import {
+  bendFromPoint, linkGeometry, pipeRoute, polylinePath, type Rect,
+} from "./geometry";
+
+export interface PipeData extends Record<string, unknown> { flow: string; points?: Point[] }
+export interface LinkData extends Record<string, unknown> {
+  key: string; bend: number; ghost?: boolean; editable?: boolean;
+  cross?: boolean;   // between two regions: drawn faint unless highlighted
+  hl?: boolean;      // an end is selected
+}
+export interface AggData extends Record<string, unknown> { count: number }
+export type PipeEdge = Edge<PipeData, "pipe">;
+export type LinkEdge = Edge<LinkData, "link">;
+export type AggEdge = Edge<AggData, "agg">;
+export type MapEdge = PipeEdge | LinkEdge | AggEdge;
+
+export function rectOf(n: InternalNode | undefined): Rect | null {
+  if (!n) return null;
+  const w = n.measured.width ?? n.width ?? 0, h = n.measured.height ?? n.height ?? 0;
+  const p = n.internals.positionAbsolute;
+  return { x: p.x + w / 2, y: p.y + h / 2, w, h };
+}
+
+/** A pipe: source stock/cloud → valve → sink stock/cloud, drawn as a double line with an arrowhead. */
+export const PipeEdgeView = memo(function PipeEdgeView({ id, source, target, data, selected }: EdgeProps<PipeEdge>) {
+  countRender("PipeEdgeView");
+  const s = rectOf(useInternalNode(source));
+  const t = rectOf(useInternalNode(target));
+  const valve = rectOf(useInternalNode(data!.flow));
+  if (!s || !t || !valve || !s.w || !t.w) return null;
+  const pts = pipeRoute(s, valve, t, data!.points);
+  // stop the pipe short of the arrowhead
+  const end = pts[pts.length - 1], prev = pts[pts.length - 2] ?? pts[0];
+  const ang = Math.atan2(end.y - prev.y, end.x - prev.x);
+  const shaft = pts.slice(0, -1).concat({ x: end.x - Math.cos(ang) * 9, y: end.y - Math.sin(ang) * 9 });
+  const d = polylinePath(shaft);
+  const head = arrowHead(end, ang, 10, 8);
+  return (
+    <g className={"sf-pipe" + (selected ? " selected" : "")} data-flow={data!.flow}>
+      <path id={id} className="sf-pipe-outer" d={d} />
+      <path className="sf-pipe-inner" d={d} />
+      <path className="sf-pipe-head" d={head} />
+      <path className="react-flow__edge-interaction" d={polylinePath(pts)} strokeWidth={16} fill="none" strokeOpacity={0} />
+    </g>
+  );
+});
+
+function arrowHead(tip: Point, ang: number, len: number, half: number): string {
+  const bx = tip.x - Math.cos(ang) * len, by = tip.y - Math.sin(ang) * len;
+  const nx = -Math.sin(ang) * half, ny = Math.cos(ang) * half;
+  return `M${tip.x},${tip.y} L${bx + nx},${by + ny} L${bx - nx},${by - ny} Z`;
+}
+
+/** A curved info arrow; select it to get a handle that changes its bend. */
+export const LinkEdgeView = memo(function LinkEdgeView({ source, target, data, selected }: EdgeProps<LinkEdge>) {
+  countRender("LinkEdgeView");
+  const s = rectOf(useInternalNode(source));
+  const t = rectOf(useInternalNode(target));
+  const [drag, setDrag] = useState<number | null>(null);
+  const { screenToFlowPosition } = useReactFlow();
+  if (!s || !t || !s.w || !t.w) return null;
+  const bend = drag ?? data!.bend;
+  const g = linkGeometry(s, t, bend);
+  const head = arrowHead(g.end, g.angle, 7, 3.5);
+  const onDown = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    (e.target as Element).setPointerCapture(e.pointerId);
+    let last = bend;
+    const move = (ev: PointerEvent) => {
+      last = bendFromPoint(s, t, screenToFlowPosition({ x: ev.clientX, y: ev.clientY }));
+      if (Math.abs(last) < 0.03) last = 0;
+      setDrag(last);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      useProject.getState().send([{ op: "layout", set: { links: { [data!.key]: { bend: Math.round(last * 1000) / 1000 } } } }])
+        .finally(() => setDrag(null));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  return (
+    <g className={"sf-link" + (selected ? " selected" : "") + (data!.ghost ? " ghost" : "") + (data!.cross ? " cross" : "") + (data!.hl ? " hl" : "")}>
+      <path className="sf-link-path" d={g.path} />
+      <path className="sf-link-head" d={head} />
+      <path className="react-flow__edge-interaction" d={g.path} strokeWidth={12} fill="none" strokeOpacity={0} />
+      {selected && data!.editable !== false && (
+        <circle className="sf-bend-handle nodrag nopan" cx={g.handle.x} cy={g.handle.y} r={5} onPointerDown={onDown} />
+      )}
+    </g>
+  );
+});
+
+/** Collapsed view: one edge per pair of regions with the number of links it stands for. */
+export const AggEdgeView = memo(function AggEdgeView({ source, target, data }: EdgeProps<AggEdge>) {
+  const s = rectOf(useInternalNode(source));
+  const t = rectOf(useInternalNode(target));
+  if (!s || !t) return null;
+  const g = linkGeometry(s, t, 0.12);
+  const head = arrowHead(g.end, g.angle, 16, 7);
+  return (
+    <g className="sf-agg">
+      <path className="sf-agg-path" d={g.path} />
+      <path className="sf-agg-head" d={head} />
+      <g transform={`translate(${g.mid.x},${g.mid.y})`}>
+        <text className="sf-agg-label" textAnchor="middle" dominantBaseline="central">{data!.count}</text>
+      </g>
+    </g>
+  );
+});
+
+export const edgeTypes = { pipe: PipeEdgeView, link: LinkEdgeView, agg: AggEdgeView };

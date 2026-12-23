@@ -1,0 +1,3338 @@
+{
+ "format": "pysdstudio/1",
+ "name": "arrays",
+ "path": null,
+ "version": 0,
+ "dirty": false,
+ "doc": {
+  "time": {
+   "start": 1990,
+   "stop": 2100,
+   "dt": 0.25,
+   "saveat": 1,
+   "unit": "yr"
+  },
+  "numerics": "julia",
+  "dimensions": [
+   {
+    "name": "region",
+    "elements": [
+     "north",
+     "south",
+     "east",
+     "west"
+    ]
+   },
+   {
+    "name": "age",
+    "elements": [
+     "young",
+     "adult",
+     "old"
+    ]
+   },
+   {
+    "name": "fuel",
+    "elements": [
+     "coal",
+     "oil",
+     "gas",
+     "renewables"
+    ]
+   }
+  ],
+  "units": [],
+  "inputs": [],
+  "components": [
+   {
+    "id": "model",
+    "name": null,
+    "title": "Model",
+    "metadata": {}
+   }
+  ],
+  "variables": [
+   {
+    "id": "population_stock_1",
+    "name": "population_stock_1",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region",
+     "age"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "population_flow_1"
+    ],
+    "outflows": [
+     "population_flow_2"
+    ],
+    "deps": [
+     "population_flow_1",
+     "population_flow_2"
+    ]
+   },
+   {
+    "id": "population_stock_2",
+    "name": "population_stock_2",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region",
+     "age"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "population_flow_2"
+    ],
+    "outflows": [
+     "population_flow_3"
+    ],
+    "deps": [
+     "population_flow_2",
+     "population_flow_3"
+    ]
+   },
+   {
+    "id": "population_stock_3",
+    "name": "population_stock_3",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region",
+     "age"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "population_flow_3"
+    ],
+    "outflows": [
+     "population_flow_4"
+    ],
+    "deps": [
+     "population_flow_3",
+     "population_flow_4"
+    ]
+   },
+   {
+    "id": "population_stock_4",
+    "name": "population_stock_4",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region",
+     "age"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "population_flow_4"
+    ],
+    "outflows": [
+     "population_flow_5"
+    ],
+    "deps": [
+     "population_flow_4",
+     "population_flow_5"
+    ]
+   },
+   {
+    "id": "population_flow_1",
+    "name": "population_flow_1",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region",
+     "age"
+    ],
+    "unit": "",
+    "equation": "1 * population_rate_1",
+    "deps": [
+     "population_rate_1"
+    ]
+   },
+   {
+    "id": "population_flow_2",
+    "name": "population_flow_2",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region",
+     "age"
+    ],
+    "unit": "",
+    "equation": "population_stock_1 * population_rate_2",
+    "deps": [
+     "population_stock_1",
+     "population_rate_2"
+    ]
+   },
+   {
+    "id": "population_flow_3",
+    "name": "population_flow_3",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region",
+     "age"
+    ],
+    "unit": "",
+    "equation": "population_stock_2 * population_rate_3",
+    "deps": [
+     "population_stock_2",
+     "population_rate_3"
+    ]
+   },
+   {
+    "id": "population_flow_4",
+    "name": "population_flow_4",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region",
+     "age"
+    ],
+    "unit": "",
+    "equation": "population_stock_3 * population_rate_4",
+    "deps": [
+     "population_stock_3",
+     "population_rate_4"
+    ]
+   },
+   {
+    "id": "population_flow_5",
+    "name": "population_flow_5",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region",
+     "age"
+    ],
+    "unit": "",
+    "equation": "population_stock_4 * population_rate_5",
+    "deps": [
+     "population_stock_4",
+     "population_rate_5"
+    ]
+   },
+   {
+    "id": "population_rate_1",
+    "name": "population_rate_1",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "value": "0.1",
+    "deps": []
+   },
+   {
+    "id": "population_rate_2",
+    "name": "population_rate_2",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.2",
+    "deps": []
+   },
+   {
+    "id": "population_rate_3",
+    "name": "population_rate_3",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.3",
+    "deps": []
+   },
+   {
+    "id": "population_rate_4",
+    "name": "population_rate_4",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.4",
+    "deps": []
+   },
+   {
+    "id": "population_rate_5",
+    "name": "population_rate_5",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "value": "0.5",
+    "deps": []
+   },
+   {
+    "id": "population_effect_table",
+    "name": "population_effect_table",
+    "component": "model",
+    "kind": "lookup",
+    "dims": [],
+    "unit": "",
+    "value": "piecewise_linear(0 => 1, 1 => 0.6, 2 => 0.2)",
+    "deps": []
+   },
+   {
+    "id": "population_historic_series",
+    "name": "population_historic_series",
+    "component": "model",
+    "kind": "data",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "value": "data(t)",
+    "deps": []
+   },
+   {
+    "id": "population_initial_total",
+    "name": "population_initial_total",
+    "component": "model",
+    "kind": "initial",
+    "dims": [],
+    "unit": "",
+    "equation": "sum_over(population_stock_1, region)",
+    "deps": [
+     "population_stock_1"
+    ]
+   },
+   {
+    "id": "population_indicator_1",
+    "name": "population_indicator_1",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "population_stock_1 * population_effect_table + emissions_stock_2",
+    "deps": [
+     "population_stock_1",
+     "population_effect_table",
+     "emissions_stock_2"
+    ]
+   },
+   {
+    "id": "population_indicator_2",
+    "name": "population_indicator_2",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "population_stock_2 * population_effect_table",
+    "deps": [
+     "population_stock_2",
+     "population_effect_table"
+    ]
+   },
+   {
+    "id": "population_indicator_3",
+    "name": "population_indicator_3",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "smooth(population_stock_2, 5)",
+    "extra": {
+     "operators": [
+      "smooth"
+     ]
+    },
+    "deps": [
+     "population_stock_2"
+    ]
+   },
+   {
+    "id": "population_indicator_4",
+    "name": "population_indicator_4",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "population_stock_4 * population_effect_table",
+    "deps": [
+     "population_stock_4",
+     "population_effect_table"
+    ]
+   },
+   {
+    "id": "population_indicator_5",
+    "name": "population_indicator_5",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "population_stock_1 * population_effect_table",
+    "deps": [
+     "population_stock_1",
+     "population_effect_table"
+    ]
+   },
+   {
+    "id": "population_indicator_6",
+    "name": "population_indicator_6",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "delay(population_stock_3, 2; order = 3) + emissions_stock_1",
+    "extra": {
+     "operators": [
+      "delay"
+     ]
+    },
+    "deps": [
+     "population_stock_3",
+     "emissions_stock_1"
+    ]
+   },
+   {
+    "id": "population_indicator_7",
+    "name": "population_indicator_7",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "population_stock_3 * population_effect_table",
+    "deps": [
+     "population_stock_3",
+     "population_effect_table"
+    ]
+   },
+   {
+    "id": "population_indicator_8",
+    "name": "population_indicator_8",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "trend(population_stock_4, 4)",
+    "extra": {
+     "operators": [
+      "trend"
+     ]
+    },
+    "deps": [
+     "population_stock_4"
+    ]
+   },
+   {
+    "id": "population_indicator_9",
+    "name": "population_indicator_9",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "population_stock_1 * population_effect_table",
+    "deps": [
+     "population_stock_1",
+     "population_effect_table"
+    ]
+   },
+   {
+    "id": "population_indicator_10",
+    "name": "population_indicator_10",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "population_stock_2 * population_effect_table",
+    "deps": [
+     "population_stock_2",
+     "population_effect_table"
+    ]
+   },
+   {
+    "id": "population_unplaced_1",
+    "name": "population_unplaced_1",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "population_stock_1 + population_indicator_1 + policies_stock_2",
+    "deps": [
+     "population_stock_1",
+     "population_indicator_1",
+     "policies_stock_2"
+    ]
+   },
+   {
+    "id": "population_unplaced_2",
+    "name": "population_unplaced_2",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "population_stock_2 + population_indicator_2 + economy_stock_2",
+    "deps": [
+     "population_stock_2",
+     "population_indicator_2",
+     "economy_stock_2"
+    ]
+   },
+   {
+    "id": "population_unplaced_3",
+    "name": "population_unplaced_3",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "population_stock_3 + population_indicator_3",
+    "deps": [
+     "population_stock_3",
+     "population_indicator_3"
+    ]
+   },
+   {
+    "id": "economy_stock_1",
+    "name": "economy_stock_1",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "economy_flow_1"
+    ],
+    "outflows": [
+     "economy_flow_2"
+    ],
+    "deps": [
+     "economy_flow_1",
+     "economy_flow_2"
+    ]
+   },
+   {
+    "id": "economy_stock_2",
+    "name": "economy_stock_2",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "economy_flow_2"
+    ],
+    "outflows": [
+     "economy_flow_3"
+    ],
+    "deps": [
+     "economy_flow_2",
+     "economy_flow_3"
+    ]
+   },
+   {
+    "id": "economy_stock_3",
+    "name": "economy_stock_3",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "economy_flow_3"
+    ],
+    "outflows": [
+     "economy_flow_4"
+    ],
+    "deps": [
+     "economy_flow_3",
+     "economy_flow_4"
+    ]
+   },
+   {
+    "id": "economy_stock_4",
+    "name": "economy_stock_4",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "economy_flow_4"
+    ],
+    "outflows": [
+     "economy_flow_5"
+    ],
+    "deps": [
+     "economy_flow_4",
+     "economy_flow_5"
+    ]
+   },
+   {
+    "id": "economy_flow_1",
+    "name": "economy_flow_1",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "1 * economy_rate_1",
+    "deps": [
+     "economy_rate_1"
+    ]
+   },
+   {
+    "id": "economy_flow_2",
+    "name": "economy_flow_2",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "economy_stock_1 * economy_rate_2",
+    "deps": [
+     "economy_stock_1",
+     "economy_rate_2"
+    ]
+   },
+   {
+    "id": "economy_flow_3",
+    "name": "economy_flow_3",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "economy_stock_2 * economy_rate_3",
+    "deps": [
+     "economy_stock_2",
+     "economy_rate_3"
+    ]
+   },
+   {
+    "id": "economy_flow_4",
+    "name": "economy_flow_4",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "economy_stock_3 * economy_rate_4",
+    "deps": [
+     "economy_stock_3",
+     "economy_rate_4"
+    ]
+   },
+   {
+    "id": "economy_flow_5",
+    "name": "economy_flow_5",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "economy_stock_4 * economy_rate_5",
+    "deps": [
+     "economy_stock_4",
+     "economy_rate_5"
+    ]
+   },
+   {
+    "id": "economy_rate_1",
+    "name": "economy_rate_1",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.1",
+    "deps": []
+   },
+   {
+    "id": "economy_rate_2",
+    "name": "economy_rate_2",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "value": "0.2",
+    "deps": []
+   },
+   {
+    "id": "economy_rate_3",
+    "name": "economy_rate_3",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "value": "0.3",
+    "deps": []
+   },
+   {
+    "id": "economy_rate_4",
+    "name": "economy_rate_4",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "value": "0.4",
+    "deps": []
+   },
+   {
+    "id": "economy_rate_5",
+    "name": "economy_rate_5",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.5",
+    "deps": []
+   },
+   {
+    "id": "economy_effect_table",
+    "name": "economy_effect_table",
+    "component": "model",
+    "kind": "lookup",
+    "dims": [],
+    "unit": "",
+    "value": "piecewise_linear(0 => 1, 1 => 0.6, 2 => 0.2)",
+    "deps": []
+   },
+   {
+    "id": "economy_historic_series",
+    "name": "economy_historic_series",
+    "component": "model",
+    "kind": "data",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "value": "data(t)",
+    "deps": []
+   },
+   {
+    "id": "economy_initial_total",
+    "name": "economy_initial_total",
+    "component": "model",
+    "kind": "initial",
+    "dims": [],
+    "unit": "",
+    "equation": "sum_over(economy_stock_1, region)",
+    "deps": [
+     "economy_stock_1"
+    ]
+   },
+   {
+    "id": "economy_indicator_1",
+    "name": "economy_indicator_1",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "economy_stock_1 * economy_effect_table",
+    "deps": [
+     "economy_stock_1",
+     "economy_effect_table"
+    ]
+   },
+   {
+    "id": "economy_indicator_2",
+    "name": "economy_indicator_2",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "economy_stock_2 * economy_effect_table",
+    "deps": [
+     "economy_stock_2",
+     "economy_effect_table"
+    ]
+   },
+   {
+    "id": "economy_indicator_3",
+    "name": "economy_indicator_3",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "smooth(economy_stock_2, 5)",
+    "extra": {
+     "operators": [
+      "smooth"
+     ]
+    },
+    "deps": [
+     "economy_stock_2"
+    ]
+   },
+   {
+    "id": "economy_indicator_4",
+    "name": "economy_indicator_4",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "economy_stock_4 * economy_effect_table",
+    "diagnostics": [
+     {
+      "severity": "error",
+      "message": "MethodError: no method matching +(::Vector, ::Matrix)",
+      "source": "build"
+     }
+    ],
+    "deps": [
+     "economy_stock_4",
+     "economy_effect_table"
+    ]
+   },
+   {
+    "id": "economy_indicator_5",
+    "name": "economy_indicator_5",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "economy_stock_1 * economy_effect_table",
+    "deps": [
+     "economy_stock_1",
+     "economy_effect_table"
+    ]
+   },
+   {
+    "id": "economy_indicator_6",
+    "name": "economy_indicator_6",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "delay(economy_stock_3, 2; order = 3)",
+    "extra": {
+     "operators": [
+      "delay"
+     ]
+    },
+    "deps": [
+     "economy_stock_3"
+    ]
+   },
+   {
+    "id": "economy_indicator_7",
+    "name": "economy_indicator_7",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "economy_stock_3 * economy_effect_table",
+    "deps": [
+     "economy_stock_3",
+     "economy_effect_table"
+    ]
+   },
+   {
+    "id": "economy_indicator_8",
+    "name": "economy_indicator_8",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "trend(economy_stock_4, 4) + energy_stock_3",
+    "extra": {
+     "operators": [
+      "trend"
+     ]
+    },
+    "deps": [
+     "economy_stock_4",
+     "energy_stock_3"
+    ]
+   },
+   {
+    "id": "economy_indicator_9",
+    "name": "economy_indicator_9",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "economy_stock_1 * economy_effect_table",
+    "deps": [
+     "economy_stock_1",
+     "economy_effect_table"
+    ]
+   },
+   {
+    "id": "economy_indicator_10",
+    "name": "economy_indicator_10",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "economy_stock_2 * economy_effect_table",
+    "deps": [
+     "economy_stock_2",
+     "economy_effect_table"
+    ]
+   },
+   {
+    "id": "economy_unplaced_1",
+    "name": "economy_unplaced_1",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "economy_stock_1 + economy_indicator_1 + population_stock_4",
+    "deps": [
+     "economy_stock_1",
+     "economy_indicator_1",
+     "population_stock_4"
+    ]
+   },
+   {
+    "id": "economy_unplaced_2",
+    "name": "economy_unplaced_2",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "economy_stock_2 + economy_indicator_2",
+    "deps": [
+     "economy_stock_2",
+     "economy_indicator_2"
+    ]
+   },
+   {
+    "id": "economy_unplaced_3",
+    "name": "economy_unplaced_3",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "economy_stock_3 + economy_indicator_3",
+    "deps": [
+     "economy_stock_3",
+     "economy_indicator_3"
+    ]
+   },
+   {
+    "id": "energy_stock_1",
+    "name": "energy_stock_1",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region",
+     "fuel"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "energy_flow_1"
+    ],
+    "outflows": [
+     "energy_flow_2"
+    ],
+    "deps": [
+     "energy_flow_1",
+     "energy_flow_2"
+    ]
+   },
+   {
+    "id": "energy_stock_2",
+    "name": "energy_stock_2",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region",
+     "fuel"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "energy_flow_2"
+    ],
+    "outflows": [
+     "energy_flow_3"
+    ],
+    "deps": [
+     "energy_flow_2",
+     "energy_flow_3"
+    ]
+   },
+   {
+    "id": "energy_stock_3",
+    "name": "energy_stock_3",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region",
+     "fuel"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "energy_flow_3"
+    ],
+    "outflows": [
+     "energy_flow_4"
+    ],
+    "deps": [
+     "energy_flow_3",
+     "energy_flow_4"
+    ]
+   },
+   {
+    "id": "energy_stock_4",
+    "name": "energy_stock_4",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region",
+     "fuel"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "energy_flow_4"
+    ],
+    "outflows": [
+     "energy_flow_5"
+    ],
+    "deps": [
+     "energy_flow_4",
+     "energy_flow_5"
+    ]
+   },
+   {
+    "id": "energy_flow_1",
+    "name": "energy_flow_1",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region",
+     "fuel"
+    ],
+    "unit": "",
+    "equation": "1 * energy_rate_1",
+    "deps": [
+     "energy_rate_1"
+    ]
+   },
+   {
+    "id": "energy_flow_2",
+    "name": "energy_flow_2",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region",
+     "fuel"
+    ],
+    "unit": "",
+    "equation": "energy_stock_1 * energy_rate_2",
+    "deps": [
+     "energy_stock_1",
+     "energy_rate_2"
+    ]
+   },
+   {
+    "id": "energy_flow_3",
+    "name": "energy_flow_3",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region",
+     "fuel"
+    ],
+    "unit": "",
+    "equation": "energy_stock_2 * energy_rate_3",
+    "deps": [
+     "energy_stock_2",
+     "energy_rate_3"
+    ]
+   },
+   {
+    "id": "energy_flow_4",
+    "name": "energy_flow_4",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region",
+     "fuel"
+    ],
+    "unit": "",
+    "equation": "energy_stock_3 * energy_rate_4",
+    "deps": [
+     "energy_stock_3",
+     "energy_rate_4"
+    ]
+   },
+   {
+    "id": "energy_flow_5",
+    "name": "energy_flow_5",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region",
+     "fuel"
+    ],
+    "unit": "",
+    "equation": "energy_stock_4 * energy_rate_5",
+    "deps": [
+     "energy_stock_4",
+     "energy_rate_5"
+    ]
+   },
+   {
+    "id": "energy_rate_1",
+    "name": "energy_rate_1",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.1",
+    "deps": []
+   },
+   {
+    "id": "energy_rate_2",
+    "name": "energy_rate_2",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.2",
+    "deps": []
+   },
+   {
+    "id": "energy_rate_3",
+    "name": "energy_rate_3",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.3",
+    "deps": []
+   },
+   {
+    "id": "energy_rate_4",
+    "name": "energy_rate_4",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.4",
+    "deps": []
+   },
+   {
+    "id": "energy_rate_5",
+    "name": "energy_rate_5",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.5",
+    "deps": []
+   },
+   {
+    "id": "energy_effect_table",
+    "name": "energy_effect_table",
+    "component": "model",
+    "kind": "lookup",
+    "dims": [],
+    "unit": "",
+    "value": "piecewise_linear(0 => 1, 1 => 0.6, 2 => 0.2)",
+    "deps": []
+   },
+   {
+    "id": "energy_historic_series",
+    "name": "energy_historic_series",
+    "component": "model",
+    "kind": "data",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "value": "data(t)",
+    "deps": []
+   },
+   {
+    "id": "energy_initial_total",
+    "name": "energy_initial_total",
+    "component": "model",
+    "kind": "initial",
+    "dims": [],
+    "unit": "",
+    "equation": "sum_over(energy_stock_1, region)",
+    "deps": [
+     "energy_stock_1"
+    ]
+   },
+   {
+    "id": "energy_indicator_1",
+    "name": "energy_indicator_1",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "energy_stock_1 * energy_effect_table + emissions_stock_1",
+    "deps": [
+     "energy_stock_1",
+     "energy_effect_table",
+     "emissions_stock_1"
+    ]
+   },
+   {
+    "id": "energy_indicator_2",
+    "name": "energy_indicator_2",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "energy_stock_2 * energy_effect_table",
+    "deps": [
+     "energy_stock_2",
+     "energy_effect_table"
+    ]
+   },
+   {
+    "id": "energy_indicator_3",
+    "name": "energy_indicator_3",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "smooth(energy_stock_2, 5) + population_stock_4",
+    "extra": {
+     "operators": [
+      "smooth"
+     ]
+    },
+    "deps": [
+     "energy_stock_2",
+     "population_stock_4"
+    ]
+   },
+   {
+    "id": "energy_indicator_4",
+    "name": "energy_indicator_4",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "energy_stock_4 * energy_effect_table",
+    "deps": [
+     "energy_stock_4",
+     "energy_effect_table"
+    ]
+   },
+   {
+    "id": "energy_indicator_5",
+    "name": "energy_indicator_5",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "energy_stock_1 * energy_effect_table",
+    "deps": [
+     "energy_stock_1",
+     "energy_effect_table"
+    ]
+   },
+   {
+    "id": "energy_indicator_6",
+    "name": "energy_indicator_6",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "delay(energy_stock_3, 2; order = 3) + emissions_stock_4",
+    "extra": {
+     "operators": [
+      "delay"
+     ]
+    },
+    "deps": [
+     "energy_stock_3",
+     "emissions_stock_4"
+    ]
+   },
+   {
+    "id": "energy_indicator_7",
+    "name": "energy_indicator_7",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "energy_stock_3 * energy_effect_table + population_stock_4",
+    "deps": [
+     "energy_stock_3",
+     "energy_effect_table",
+     "population_stock_4"
+    ]
+   },
+   {
+    "id": "energy_indicator_8",
+    "name": "energy_indicator_8",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "trend(energy_stock_4, 4)",
+    "extra": {
+     "operators": [
+      "trend"
+     ]
+    },
+    "deps": [
+     "energy_stock_4"
+    ]
+   },
+   {
+    "id": "energy_indicator_9",
+    "name": "energy_indicator_9",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "energy_stock_1 * energy_effect_table",
+    "deps": [
+     "energy_stock_1",
+     "energy_effect_table"
+    ]
+   },
+   {
+    "id": "energy_indicator_10",
+    "name": "energy_indicator_10",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "energy_stock_2 * energy_effect_table + emissions_stock_3",
+    "deps": [
+     "energy_stock_2",
+     "energy_effect_table",
+     "emissions_stock_3"
+    ]
+   },
+   {
+    "id": "energy_unplaced_1",
+    "name": "energy_unplaced_1",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "energy_stock_1 + energy_indicator_1",
+    "deps": [
+     "energy_stock_1",
+     "energy_indicator_1"
+    ]
+   },
+   {
+    "id": "energy_unplaced_2",
+    "name": "energy_unplaced_2",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "energy_stock_2 + energy_indicator_2",
+    "deps": [
+     "energy_stock_2",
+     "energy_indicator_2"
+    ]
+   },
+   {
+    "id": "energy_unplaced_3",
+    "name": "energy_unplaced_3",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "energy_stock_3 + energy_indicator_3 + economy_stock_4",
+    "deps": [
+     "energy_stock_3",
+     "energy_indicator_3",
+     "economy_stock_4"
+    ]
+   },
+   {
+    "id": "emissions_stock_1",
+    "name": "emissions_stock_1",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "emissions_flow_1"
+    ],
+    "outflows": [
+     "emissions_flow_2"
+    ],
+    "deps": [
+     "emissions_flow_1",
+     "emissions_flow_2"
+    ]
+   },
+   {
+    "id": "emissions_stock_2",
+    "name": "emissions_stock_2",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "emissions_flow_2"
+    ],
+    "outflows": [
+     "emissions_flow_3"
+    ],
+    "deps": [
+     "emissions_flow_2",
+     "emissions_flow_3"
+    ]
+   },
+   {
+    "id": "emissions_stock_3",
+    "name": "emissions_stock_3",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "emissions_flow_3"
+    ],
+    "outflows": [
+     "emissions_flow_4"
+    ],
+    "deps": [
+     "emissions_flow_3",
+     "emissions_flow_4"
+    ]
+   },
+   {
+    "id": "emissions_stock_4",
+    "name": "emissions_stock_4",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "emissions_flow_4"
+    ],
+    "outflows": [
+     "emissions_flow_5"
+    ],
+    "deps": [
+     "emissions_flow_4",
+     "emissions_flow_5"
+    ]
+   },
+   {
+    "id": "emissions_flow_1",
+    "name": "emissions_flow_1",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "1 * emissions_rate_1",
+    "deps": [
+     "emissions_rate_1"
+    ]
+   },
+   {
+    "id": "emissions_flow_2",
+    "name": "emissions_flow_2",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "emissions_stock_1 * emissions_rate_2",
+    "deps": [
+     "emissions_stock_1",
+     "emissions_rate_2"
+    ]
+   },
+   {
+    "id": "emissions_flow_3",
+    "name": "emissions_flow_3",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "emissions_stock_2 * emissions_rate_3",
+    "deps": [
+     "emissions_stock_2",
+     "emissions_rate_3"
+    ]
+   },
+   {
+    "id": "emissions_flow_4",
+    "name": "emissions_flow_4",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "emissions_stock_3 * emissions_rate_4",
+    "deps": [
+     "emissions_stock_3",
+     "emissions_rate_4"
+    ]
+   },
+   {
+    "id": "emissions_flow_5",
+    "name": "emissions_flow_5",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "emissions_stock_4 * emissions_rate_5",
+    "deps": [
+     "emissions_stock_4",
+     "emissions_rate_5"
+    ]
+   },
+   {
+    "id": "emissions_rate_1",
+    "name": "emissions_rate_1",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.1",
+    "deps": []
+   },
+   {
+    "id": "emissions_rate_2",
+    "name": "emissions_rate_2",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.2",
+    "deps": []
+   },
+   {
+    "id": "emissions_rate_3",
+    "name": "emissions_rate_3",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.3",
+    "deps": []
+   },
+   {
+    "id": "emissions_rate_4",
+    "name": "emissions_rate_4",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.4",
+    "deps": []
+   },
+   {
+    "id": "emissions_rate_5",
+    "name": "emissions_rate_5",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.5",
+    "deps": []
+   },
+   {
+    "id": "emissions_effect_table",
+    "name": "emissions_effect_table",
+    "component": "model",
+    "kind": "lookup",
+    "dims": [],
+    "unit": "",
+    "value": "piecewise_linear(0 => 1, 1 => 0.6, 2 => 0.2)",
+    "deps": []
+   },
+   {
+    "id": "emissions_historic_series",
+    "name": "emissions_historic_series",
+    "component": "model",
+    "kind": "data",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "value": "data(t)",
+    "deps": []
+   },
+   {
+    "id": "emissions_initial_total",
+    "name": "emissions_initial_total",
+    "component": "model",
+    "kind": "initial",
+    "dims": [],
+    "unit": "",
+    "equation": "sum_over(emissions_stock_1, region)",
+    "deps": [
+     "emissions_stock_1"
+    ]
+   },
+   {
+    "id": "emissions_indicator_1",
+    "name": "emissions_indicator_1",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "emissions_stock_1 * emissions_effect_table",
+    "deps": [
+     "emissions_stock_1",
+     "emissions_effect_table"
+    ]
+   },
+   {
+    "id": "emissions_indicator_2",
+    "name": "emissions_indicator_2",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "emissions_stock_2 * emissions_effect_table + economy_stock_4",
+    "deps": [
+     "emissions_stock_2",
+     "emissions_effect_table",
+     "economy_stock_4"
+    ]
+   },
+   {
+    "id": "emissions_indicator_3",
+    "name": "emissions_indicator_3",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "smooth(emissions_stock_2, 5)",
+    "extra": {
+     "operators": [
+      "smooth"
+     ]
+    },
+    "deps": [
+     "emissions_stock_2"
+    ]
+   },
+   {
+    "id": "emissions_indicator_4",
+    "name": "emissions_indicator_4",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "emissions_stock_4 * emissions_effect_table",
+    "deps": [
+     "emissions_stock_4",
+     "emissions_effect_table"
+    ]
+   },
+   {
+    "id": "emissions_indicator_5",
+    "name": "emissions_indicator_5",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "emissions_stock_1 * emissions_effect_table",
+    "deps": [
+     "emissions_stock_1",
+     "emissions_effect_table"
+    ]
+   },
+   {
+    "id": "emissions_indicator_6",
+    "name": "emissions_indicator_6",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "delay(emissions_stock_3, 2; order = 3)",
+    "extra": {
+     "operators": [
+      "delay"
+     ]
+    },
+    "deps": [
+     "emissions_stock_3"
+    ]
+   },
+   {
+    "id": "emissions_indicator_7",
+    "name": "emissions_indicator_7",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "emissions_stock_3 * emissions_effect_table",
+    "deps": [
+     "emissions_stock_3",
+     "emissions_effect_table"
+    ]
+   },
+   {
+    "id": "emissions_indicator_8",
+    "name": "emissions_indicator_8",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "trend(emissions_stock_4, 4) + economy_stock_3",
+    "extra": {
+     "operators": [
+      "trend"
+     ]
+    },
+    "deps": [
+     "emissions_stock_4",
+     "economy_stock_3"
+    ]
+   },
+   {
+    "id": "emissions_indicator_9",
+    "name": "emissions_indicator_9",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "emissions_stock_1 * emissions_effect_table",
+    "deps": [
+     "emissions_stock_1",
+     "emissions_effect_table"
+    ]
+   },
+   {
+    "id": "emissions_indicator_10",
+    "name": "emissions_indicator_10",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "emissions_stock_2 * emissions_effect_table",
+    "deps": [
+     "emissions_stock_2",
+     "emissions_effect_table"
+    ]
+   },
+   {
+    "id": "emissions_unplaced_1",
+    "name": "emissions_unplaced_1",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "emissions_stock_1 + emissions_indicator_1 + population_stock_3",
+    "deps": [
+     "emissions_stock_1",
+     "emissions_indicator_1",
+     "population_stock_3"
+    ]
+   },
+   {
+    "id": "emissions_unplaced_2",
+    "name": "emissions_unplaced_2",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "emissions_stock_2 + emissions_indicator_2",
+    "deps": [
+     "emissions_stock_2",
+     "emissions_indicator_2"
+    ]
+   },
+   {
+    "id": "emissions_unplaced_3",
+    "name": "emissions_unplaced_3",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "emissions_stock_3 + emissions_indicator_3",
+    "deps": [
+     "emissions_stock_3",
+     "emissions_indicator_3"
+    ]
+   },
+   {
+    "id": "policies_stock_1",
+    "name": "policies_stock_1",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "policies_flow_1"
+    ],
+    "outflows": [
+     "policies_flow_2"
+    ],
+    "deps": [
+     "policies_flow_1",
+     "policies_flow_2"
+    ]
+   },
+   {
+    "id": "policies_stock_2",
+    "name": "policies_stock_2",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "policies_flow_2"
+    ],
+    "outflows": [
+     "policies_flow_3"
+    ],
+    "deps": [
+     "policies_flow_2",
+     "policies_flow_3"
+    ]
+   },
+   {
+    "id": "policies_stock_3",
+    "name": "policies_stock_3",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "policies_flow_3"
+    ],
+    "outflows": [
+     "policies_flow_4"
+    ],
+    "deps": [
+     "policies_flow_3",
+     "policies_flow_4"
+    ]
+   },
+   {
+    "id": "policies_stock_4",
+    "name": "policies_stock_4",
+    "component": "model",
+    "kind": "stock",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "initialValue": "1",
+    "inflows": [
+     "policies_flow_4"
+    ],
+    "outflows": [
+     "policies_flow_5"
+    ],
+    "deps": [
+     "policies_flow_4",
+     "policies_flow_5"
+    ]
+   },
+   {
+    "id": "policies_flow_1",
+    "name": "policies_flow_1",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "1 * policies_rate_1",
+    "deps": [
+     "policies_rate_1"
+    ]
+   },
+   {
+    "id": "policies_flow_2",
+    "name": "policies_flow_2",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "policies_stock_1 * policies_rate_2",
+    "deps": [
+     "policies_stock_1",
+     "policies_rate_2"
+    ]
+   },
+   {
+    "id": "policies_flow_3",
+    "name": "policies_flow_3",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "policies_stock_2 * policies_rate_3",
+    "deps": [
+     "policies_stock_2",
+     "policies_rate_3"
+    ]
+   },
+   {
+    "id": "policies_flow_4",
+    "name": "policies_flow_4",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "policies_stock_3 * policies_rate_4",
+    "deps": [
+     "policies_stock_3",
+     "policies_rate_4"
+    ]
+   },
+   {
+    "id": "policies_flow_5",
+    "name": "policies_flow_5",
+    "component": "model",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "policies_stock_4 * policies_rate_5",
+    "deps": [
+     "policies_stock_4",
+     "policies_rate_5"
+    ]
+   },
+   {
+    "id": "policies_rate_1",
+    "name": "policies_rate_1",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "value": "0.1",
+    "deps": []
+   },
+   {
+    "id": "policies_rate_2",
+    "name": "policies_rate_2",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.2",
+    "deps": []
+   },
+   {
+    "id": "policies_rate_3",
+    "name": "policies_rate_3",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "value": "0.3",
+    "deps": []
+   },
+   {
+    "id": "policies_rate_4",
+    "name": "policies_rate_4",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.4",
+    "deps": []
+   },
+   {
+    "id": "policies_rate_5",
+    "name": "policies_rate_5",
+    "component": "model",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "",
+    "value": "0.5",
+    "deps": []
+   },
+   {
+    "id": "policies_effect_table",
+    "name": "policies_effect_table",
+    "component": "model",
+    "kind": "lookup",
+    "dims": [],
+    "unit": "",
+    "value": "piecewise_linear(0 => 1, 1 => 0.6, 2 => 0.2)",
+    "deps": []
+   },
+   {
+    "id": "policies_historic_series",
+    "name": "policies_historic_series",
+    "component": "model",
+    "kind": "data",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "value": "data(t)",
+    "deps": []
+   },
+   {
+    "id": "policies_initial_total",
+    "name": "policies_initial_total",
+    "component": "model",
+    "kind": "initial",
+    "dims": [],
+    "unit": "",
+    "equation": "sum_over(policies_stock_1, region)",
+    "deps": [
+     "policies_stock_1"
+    ]
+   },
+   {
+    "id": "policies_indicator_1",
+    "name": "policies_indicator_1",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "policies_stock_1 * policies_effect_table",
+    "deps": [
+     "policies_stock_1",
+     "policies_effect_table"
+    ]
+   },
+   {
+    "id": "policies_indicator_2",
+    "name": "policies_indicator_2",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "policies_stock_2 * policies_effect_table + energy_stock_3",
+    "deps": [
+     "policies_stock_2",
+     "policies_effect_table",
+     "energy_stock_3"
+    ]
+   },
+   {
+    "id": "policies_indicator_3",
+    "name": "policies_indicator_3",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "smooth(policies_stock_2, 5)",
+    "extra": {
+     "operators": [
+      "smooth"
+     ]
+    },
+    "deps": [
+     "policies_stock_2"
+    ]
+   },
+   {
+    "id": "policies_indicator_4",
+    "name": "policies_indicator_4",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "policies_stock_4 * policies_effect_table",
+    "deps": [
+     "policies_stock_4",
+     "policies_effect_table"
+    ]
+   },
+   {
+    "id": "policies_indicator_5",
+    "name": "policies_indicator_5",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "policies_stock_1 * policies_effect_table",
+    "deps": [
+     "policies_stock_1",
+     "policies_effect_table"
+    ]
+   },
+   {
+    "id": "policies_indicator_6",
+    "name": "policies_indicator_6",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "delay(policies_stock_3, 2; order = 3) + economy_stock_4",
+    "extra": {
+     "operators": [
+      "delay"
+     ]
+    },
+    "deps": [
+     "policies_stock_3",
+     "economy_stock_4"
+    ]
+   },
+   {
+    "id": "policies_indicator_7",
+    "name": "policies_indicator_7",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "policies_stock_3 * policies_effect_table",
+    "deps": [
+     "policies_stock_3",
+     "policies_effect_table"
+    ]
+   },
+   {
+    "id": "policies_indicator_8",
+    "name": "policies_indicator_8",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "trend(policies_stock_4, 4) + energy_stock_4",
+    "extra": {
+     "operators": [
+      "trend"
+     ]
+    },
+    "deps": [
+     "policies_stock_4",
+     "energy_stock_4"
+    ]
+   },
+   {
+    "id": "policies_indicator_9",
+    "name": "policies_indicator_9",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "policies_stock_1 * policies_effect_table + economy_stock_2",
+    "deps": [
+     "policies_stock_1",
+     "policies_effect_table",
+     "economy_stock_2"
+    ]
+   },
+   {
+    "id": "policies_indicator_10",
+    "name": "policies_indicator_10",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [
+     "region"
+    ],
+    "unit": "",
+    "equation": "policies_stock_2 * policies_effect_table",
+    "deps": [
+     "policies_stock_2",
+     "policies_effect_table"
+    ]
+   },
+   {
+    "id": "policies_unplaced_1",
+    "name": "policies_unplaced_1",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "policies_stock_1 + policies_indicator_1 + economy_stock_3",
+    "deps": [
+     "policies_stock_1",
+     "policies_indicator_1",
+     "economy_stock_3"
+    ]
+   },
+   {
+    "id": "policies_unplaced_2",
+    "name": "policies_unplaced_2",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "policies_stock_2 + policies_indicator_2 + population_stock_3",
+    "deps": [
+     "policies_stock_2",
+     "policies_indicator_2",
+     "population_stock_3"
+    ]
+   },
+   {
+    "id": "policies_unplaced_3",
+    "name": "policies_unplaced_3",
+    "component": "model",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "policies_stock_3 + policies_indicator_3 + energy_stock_2",
+    "deps": [
+     "policies_stock_3",
+     "policies_indicator_3",
+     "energy_stock_2"
+    ]
+   }
+  ],
+  "code": []
+ },
+ "layout": {
+  "format": "pysdstudio-layout/1",
+  "nodes": {
+   "population_stock_1": {
+    "x": 200,
+    "y": 260,
+    "region": "view:Population"
+   },
+   "population_stock_2": {
+    "x": 500,
+    "y": 260,
+    "region": "view:Population"
+   },
+   "population_stock_3": {
+    "x": 800,
+    "y": 260,
+    "region": "view:Population"
+   },
+   "population_stock_4": {
+    "x": 1100,
+    "y": 260,
+    "region": "view:Population"
+   },
+   "population_flow_1": {
+    "x": 50,
+    "y": 260,
+    "region": "view:Population"
+   },
+   "population_flow_2": {
+    "x": 350,
+    "y": 260,
+    "region": "view:Population"
+   },
+   "population_flow_3": {
+    "x": 650,
+    "y": 260,
+    "region": "view:Population"
+   },
+   "population_flow_4": {
+    "x": 950,
+    "y": 260,
+    "region": "view:Population"
+   },
+   "population_flow_5": {
+    "x": 1250,
+    "y": 260,
+    "region": "view:Population"
+   },
+   "population_rate_1": {
+    "x": 60,
+    "y": 420,
+    "region": "view:Population"
+   },
+   "population_rate_2": {
+    "x": 360,
+    "y": 420,
+    "region": "view:Population"
+   },
+   "population_rate_3": {
+    "x": 660,
+    "y": 420,
+    "region": "view:Population"
+   },
+   "population_rate_4": {
+    "x": 960,
+    "y": 420,
+    "region": "view:Population"
+   },
+   "population_rate_5": {
+    "x": 1260,
+    "y": 420,
+    "region": "view:Population"
+   },
+   "population_effect_table": {
+    "x": 160,
+    "y": 560,
+    "region": "view:Population"
+   },
+   "population_historic_series": {
+    "x": 420,
+    "y": 560,
+    "region": "view:Population"
+   },
+   "population_initial_total": {
+    "x": 700,
+    "y": 560,
+    "region": "view:Population"
+   },
+   "population_indicator_1": {
+    "x": 120,
+    "y": 110,
+    "region": "view:Population"
+   },
+   "population_indicator_2": {
+    "x": 360,
+    "y": 110,
+    "region": "view:Population"
+   },
+   "population_indicator_3": {
+    "x": 600,
+    "y": 110,
+    "region": "view:Population"
+   },
+   "population_indicator_4": {
+    "x": 840,
+    "y": 110,
+    "region": "view:Population"
+   },
+   "population_indicator_5": {
+    "x": 1080,
+    "y": 110,
+    "region": "view:Population"
+   },
+   "population_indicator_6": {
+    "x": 120,
+    "y": 700,
+    "region": "view:Population"
+   },
+   "population_indicator_7": {
+    "x": 360,
+    "y": 700,
+    "region": "view:Population"
+   },
+   "population_indicator_8": {
+    "x": 600,
+    "y": 700,
+    "region": "view:Population"
+   },
+   "population_indicator_9": {
+    "x": 840,
+    "y": 700,
+    "region": "view:Population"
+   },
+   "population_indicator_10": {
+    "x": 1080,
+    "y": 700,
+    "region": "view:Population"
+   },
+   "economy_stock_1": {
+    "x": 1700,
+    "y": 260,
+    "region": "view:Economy"
+   },
+   "economy_stock_2": {
+    "x": 2000,
+    "y": 260,
+    "region": "view:Economy"
+   },
+   "economy_stock_3": {
+    "x": 2300,
+    "y": 260,
+    "region": "view:Economy"
+   },
+   "economy_stock_4": {
+    "x": 2600,
+    "y": 260,
+    "region": "view:Economy"
+   },
+   "economy_flow_1": {
+    "x": 1550,
+    "y": 260,
+    "region": "view:Economy"
+   },
+   "economy_flow_2": {
+    "x": 1850,
+    "y": 260,
+    "region": "view:Economy"
+   },
+   "economy_flow_3": {
+    "x": 2150,
+    "y": 260,
+    "region": "view:Economy"
+   },
+   "economy_flow_4": {
+    "x": 2450,
+    "y": 260,
+    "region": "view:Economy"
+   },
+   "economy_flow_5": {
+    "x": 2750,
+    "y": 260,
+    "region": "view:Economy"
+   },
+   "economy_rate_1": {
+    "x": 1560,
+    "y": 420,
+    "region": "view:Economy"
+   },
+   "economy_rate_2": {
+    "x": 1860,
+    "y": 420,
+    "region": "view:Economy"
+   },
+   "economy_rate_3": {
+    "x": 2160,
+    "y": 420,
+    "region": "view:Economy"
+   },
+   "economy_rate_4": {
+    "x": 2460,
+    "y": 420,
+    "region": "view:Economy"
+   },
+   "economy_rate_5": {
+    "x": 2760,
+    "y": 420,
+    "region": "view:Economy"
+   },
+   "economy_effect_table": {
+    "x": 1660,
+    "y": 560,
+    "region": "view:Economy"
+   },
+   "economy_historic_series": {
+    "x": 1920,
+    "y": 560,
+    "region": "view:Economy"
+   },
+   "economy_initial_total": {
+    "x": 2200,
+    "y": 560,
+    "region": "view:Economy"
+   },
+   "economy_indicator_1": {
+    "x": 1620,
+    "y": 110,
+    "region": "view:Economy"
+   },
+   "economy_indicator_2": {
+    "x": 1860,
+    "y": 110,
+    "region": "view:Economy"
+   },
+   "economy_indicator_3": {
+    "x": 2100,
+    "y": 110,
+    "region": "view:Economy"
+   },
+   "economy_indicator_4": {
+    "x": 2340,
+    "y": 110,
+    "region": "view:Economy"
+   },
+   "economy_indicator_5": {
+    "x": 2580,
+    "y": 110,
+    "region": "view:Economy"
+   },
+   "economy_indicator_6": {
+    "x": 1620,
+    "y": 700,
+    "region": "view:Economy"
+   },
+   "economy_indicator_7": {
+    "x": 1860,
+    "y": 700,
+    "region": "view:Economy"
+   },
+   "economy_indicator_8": {
+    "x": 2100,
+    "y": 700,
+    "region": "view:Economy"
+   },
+   "economy_indicator_9": {
+    "x": 2340,
+    "y": 700,
+    "region": "view:Economy"
+   },
+   "economy_indicator_10": {
+    "x": 2580,
+    "y": 700,
+    "region": "view:Economy"
+   },
+   "energy_stock_1": {
+    "x": 3200,
+    "y": 260,
+    "region": "view:Energy"
+   },
+   "energy_stock_2": {
+    "x": 3500,
+    "y": 260,
+    "region": "view:Energy"
+   },
+   "energy_stock_3": {
+    "x": 3800,
+    "y": 260,
+    "region": "view:Energy"
+   },
+   "energy_stock_4": {
+    "x": 4100,
+    "y": 260,
+    "region": "view:Energy"
+   },
+   "energy_flow_1": {
+    "x": 3050,
+    "y": 260,
+    "region": "view:Energy"
+   },
+   "energy_flow_2": {
+    "x": 3350,
+    "y": 260,
+    "region": "view:Energy"
+   },
+   "energy_flow_3": {
+    "x": 3650,
+    "y": 260,
+    "region": "view:Energy"
+   },
+   "energy_flow_4": {
+    "x": 3950,
+    "y": 260,
+    "region": "view:Energy"
+   },
+   "energy_flow_5": {
+    "x": 4250,
+    "y": 260,
+    "region": "view:Energy"
+   },
+   "energy_rate_1": {
+    "x": 3060,
+    "y": 420,
+    "region": "view:Energy"
+   },
+   "energy_rate_2": {
+    "x": 3360,
+    "y": 420,
+    "region": "view:Energy"
+   },
+   "energy_rate_3": {
+    "x": 3660,
+    "y": 420,
+    "region": "view:Energy"
+   },
+   "energy_rate_4": {
+    "x": 3960,
+    "y": 420,
+    "region": "view:Energy"
+   },
+   "energy_rate_5": {
+    "x": 4260,
+    "y": 420,
+    "region": "view:Energy"
+   },
+   "energy_effect_table": {
+    "x": 3160,
+    "y": 560,
+    "region": "view:Energy"
+   },
+   "energy_historic_series": {
+    "x": 3420,
+    "y": 560,
+    "region": "view:Energy"
+   },
+   "energy_initial_total": {
+    "x": 3700,
+    "y": 560,
+    "region": "view:Energy"
+   },
+   "energy_indicator_1": {
+    "x": 3120,
+    "y": 110,
+    "region": "view:Energy"
+   },
+   "energy_indicator_2": {
+    "x": 3360,
+    "y": 110,
+    "region": "view:Energy"
+   },
+   "energy_indicator_3": {
+    "x": 3600,
+    "y": 110,
+    "region": "view:Energy"
+   },
+   "energy_indicator_4": {
+    "x": 3840,
+    "y": 110,
+    "region": "view:Energy"
+   },
+   "energy_indicator_5": {
+    "x": 4080,
+    "y": 110,
+    "region": "view:Energy"
+   },
+   "energy_indicator_6": {
+    "x": 3120,
+    "y": 700,
+    "region": "view:Energy"
+   },
+   "energy_indicator_7": {
+    "x": 3360,
+    "y": 700,
+    "region": "view:Energy"
+   },
+   "energy_indicator_8": {
+    "x": 3600,
+    "y": 700,
+    "region": "view:Energy"
+   },
+   "energy_indicator_9": {
+    "x": 3840,
+    "y": 700,
+    "region": "view:Energy"
+   },
+   "energy_indicator_10": {
+    "x": 4080,
+    "y": 700,
+    "region": "view:Energy"
+   },
+   "emissions_stock_1": {
+    "x": 200,
+    "y": 1260,
+    "region": "view:Emissions"
+   },
+   "emissions_stock_2": {
+    "x": 500,
+    "y": 1260,
+    "region": "view:Emissions"
+   },
+   "emissions_stock_3": {
+    "x": 800,
+    "y": 1260,
+    "region": "view:Emissions"
+   },
+   "emissions_stock_4": {
+    "x": 1100,
+    "y": 1260,
+    "region": "view:Emissions"
+   },
+   "emissions_flow_1": {
+    "x": 50,
+    "y": 1260,
+    "region": "view:Emissions"
+   },
+   "emissions_flow_2": {
+    "x": 350,
+    "y": 1260,
+    "region": "view:Emissions"
+   },
+   "emissions_flow_3": {
+    "x": 650,
+    "y": 1260,
+    "region": "view:Emissions"
+   },
+   "emissions_flow_4": {
+    "x": 950,
+    "y": 1260,
+    "region": "view:Emissions"
+   },
+   "emissions_flow_5": {
+    "x": 1250,
+    "y": 1260,
+    "region": "view:Emissions"
+   },
+   "emissions_rate_1": {
+    "x": 60,
+    "y": 1420,
+    "region": "view:Emissions"
+   },
+   "emissions_rate_2": {
+    "x": 360,
+    "y": 1420,
+    "region": "view:Emissions"
+   },
+   "emissions_rate_3": {
+    "x": 660,
+    "y": 1420,
+    "region": "view:Emissions"
+   },
+   "emissions_rate_4": {
+    "x": 960,
+    "y": 1420,
+    "region": "view:Emissions"
+   },
+   "emissions_rate_5": {
+    "x": 1260,
+    "y": 1420,
+    "region": "view:Emissions"
+   },
+   "emissions_effect_table": {
+    "x": 160,
+    "y": 1560,
+    "region": "view:Emissions"
+   },
+   "emissions_historic_series": {
+    "x": 420,
+    "y": 1560,
+    "region": "view:Emissions"
+   },
+   "emissions_initial_total": {
+    "x": 700,
+    "y": 1560,
+    "region": "view:Emissions"
+   },
+   "emissions_indicator_1": {
+    "x": 120,
+    "y": 1110,
+    "region": "view:Emissions"
+   },
+   "emissions_indicator_2": {
+    "x": 360,
+    "y": 1110,
+    "region": "view:Emissions"
+   },
+   "emissions_indicator_3": {
+    "x": 600,
+    "y": 1110,
+    "region": "view:Emissions"
+   },
+   "emissions_indicator_4": {
+    "x": 840,
+    "y": 1110,
+    "region": "view:Emissions"
+   },
+   "emissions_indicator_5": {
+    "x": 1080,
+    "y": 1110,
+    "region": "view:Emissions"
+   },
+   "emissions_indicator_6": {
+    "x": 120,
+    "y": 1700,
+    "region": "view:Emissions"
+   },
+   "emissions_indicator_7": {
+    "x": 360,
+    "y": 1700,
+    "region": "view:Emissions"
+   },
+   "emissions_indicator_8": {
+    "x": 600,
+    "y": 1700,
+    "region": "view:Emissions"
+   },
+   "emissions_indicator_9": {
+    "x": 840,
+    "y": 1700,
+    "region": "view:Emissions"
+   },
+   "emissions_indicator_10": {
+    "x": 1080,
+    "y": 1700,
+    "region": "view:Emissions"
+   },
+   "policies_stock_1": {
+    "x": 1700,
+    "y": 1260,
+    "region": "view:Policies"
+   },
+   "policies_stock_2": {
+    "x": 2000,
+    "y": 1260,
+    "region": "view:Policies"
+   },
+   "policies_stock_3": {
+    "x": 2300,
+    "y": 1260,
+    "region": "view:Policies"
+   },
+   "policies_stock_4": {
+    "x": 2600,
+    "y": 1260,
+    "region": "view:Policies"
+   },
+   "policies_flow_1": {
+    "x": 1550,
+    "y": 1260,
+    "region": "view:Policies"
+   },
+   "policies_flow_2": {
+    "x": 1850,
+    "y": 1260,
+    "region": "view:Policies"
+   },
+   "policies_flow_3": {
+    "x": 2150,
+    "y": 1260,
+    "region": "view:Policies"
+   },
+   "policies_flow_4": {
+    "x": 2450,
+    "y": 1260,
+    "region": "view:Policies"
+   },
+   "policies_flow_5": {
+    "x": 2750,
+    "y": 1260,
+    "region": "view:Policies"
+   },
+   "policies_rate_1": {
+    "x": 1560,
+    "y": 1420,
+    "region": "view:Policies"
+   },
+   "policies_rate_2": {
+    "x": 1860,
+    "y": 1420,
+    "region": "view:Policies"
+   },
+   "policies_rate_3": {
+    "x": 2160,
+    "y": 1420,
+    "region": "view:Policies"
+   },
+   "policies_rate_4": {
+    "x": 2460,
+    "y": 1420,
+    "region": "view:Policies"
+   },
+   "policies_rate_5": {
+    "x": 2760,
+    "y": 1420,
+    "region": "view:Policies"
+   },
+   "policies_effect_table": {
+    "x": 1660,
+    "y": 1560,
+    "region": "view:Policies"
+   },
+   "policies_historic_series": {
+    "x": 1920,
+    "y": 1560,
+    "region": "view:Policies"
+   },
+   "policies_initial_total": {
+    "x": 2200,
+    "y": 1560,
+    "region": "view:Policies"
+   },
+   "policies_indicator_1": {
+    "x": 1620,
+    "y": 1110,
+    "region": "view:Policies"
+   },
+   "policies_indicator_2": {
+    "x": 1860,
+    "y": 1110,
+    "region": "view:Policies"
+   },
+   "policies_indicator_3": {
+    "x": 2100,
+    "y": 1110,
+    "region": "view:Policies"
+   },
+   "policies_indicator_4": {
+    "x": 2340,
+    "y": 1110,
+    "region": "view:Policies"
+   },
+   "policies_indicator_5": {
+    "x": 2580,
+    "y": 1110,
+    "region": "view:Policies"
+   },
+   "policies_indicator_6": {
+    "x": 1620,
+    "y": 1700,
+    "region": "view:Policies"
+   },
+   "policies_indicator_7": {
+    "x": 1860,
+    "y": 1700,
+    "region": "view:Policies"
+   },
+   "policies_indicator_8": {
+    "x": 2100,
+    "y": 1700,
+    "region": "view:Policies"
+   },
+   "policies_indicator_9": {
+    "x": 2340,
+    "y": 1700,
+    "region": "view:Policies"
+   },
+   "policies_indicator_10": {
+    "x": 2580,
+    "y": 1700,
+    "region": "view:Policies"
+   }
+  },
+  "flows": {
+   "population_flow_1": {
+    "points": [
+     {
+      "x": -30,
+      "y": 260
+     },
+     {
+      "x": 130,
+      "y": 260
+     }
+    ]
+   },
+   "population_flow_2": {
+    "points": [
+     {
+      "x": 270,
+      "y": 260
+     },
+     {
+      "x": 430,
+      "y": 260
+     }
+    ]
+   },
+   "population_flow_3": {
+    "points": [
+     {
+      "x": 570,
+      "y": 260
+     },
+     {
+      "x": 730,
+      "y": 260
+     }
+    ]
+   },
+   "population_flow_4": {
+    "points": [
+     {
+      "x": 870,
+      "y": 260
+     },
+     {
+      "x": 1030,
+      "y": 260
+     }
+    ]
+   },
+   "population_flow_5": {
+    "points": [
+     {
+      "x": 1170,
+      "y": 260
+     },
+     {
+      "x": 1330,
+      "y": 260
+     }
+    ]
+   },
+   "economy_flow_1": {
+    "points": [
+     {
+      "x": 1470,
+      "y": 260
+     },
+     {
+      "x": 1630,
+      "y": 260
+     }
+    ]
+   },
+   "economy_flow_2": {
+    "points": [
+     {
+      "x": 1770,
+      "y": 260
+     },
+     {
+      "x": 1930,
+      "y": 260
+     }
+    ]
+   },
+   "economy_flow_3": {
+    "points": [
+     {
+      "x": 2070,
+      "y": 260
+     },
+     {
+      "x": 2230,
+      "y": 260
+     }
+    ]
+   },
+   "economy_flow_4": {
+    "points": [
+     {
+      "x": 2370,
+      "y": 260
+     },
+     {
+      "x": 2530,
+      "y": 260
+     }
+    ]
+   },
+   "economy_flow_5": {
+    "points": [
+     {
+      "x": 2670,
+      "y": 260
+     },
+     {
+      "x": 2830,
+      "y": 260
+     }
+    ]
+   },
+   "energy_flow_1": {
+    "points": [
+     {
+      "x": 2970,
+      "y": 260
+     },
+     {
+      "x": 3130,
+      "y": 260
+     }
+    ]
+   },
+   "energy_flow_2": {
+    "points": [
+     {
+      "x": 3270,
+      "y": 260
+     },
+     {
+      "x": 3430,
+      "y": 260
+     }
+    ]
+   },
+   "energy_flow_3": {
+    "points": [
+     {
+      "x": 3570,
+      "y": 260
+     },
+     {
+      "x": 3730,
+      "y": 260
+     }
+    ]
+   },
+   "energy_flow_4": {
+    "points": [
+     {
+      "x": 3870,
+      "y": 260
+     },
+     {
+      "x": 4030,
+      "y": 260
+     }
+    ]
+   },
+   "energy_flow_5": {
+    "points": [
+     {
+      "x": 4170,
+      "y": 260
+     },
+     {
+      "x": 4330,
+      "y": 260
+     }
+    ]
+   },
+   "emissions_flow_1": {
+    "points": [
+     {
+      "x": -30,
+      "y": 1260
+     },
+     {
+      "x": 130,
+      "y": 1260
+     }
+    ]
+   },
+   "emissions_flow_2": {
+    "points": [
+     {
+      "x": 270,
+      "y": 1260
+     },
+     {
+      "x": 430,
+      "y": 1260
+     }
+    ]
+   },
+   "emissions_flow_3": {
+    "points": [
+     {
+      "x": 570,
+      "y": 1260
+     },
+     {
+      "x": 730,
+      "y": 1260
+     }
+    ]
+   },
+   "emissions_flow_4": {
+    "points": [
+     {
+      "x": 870,
+      "y": 1260
+     },
+     {
+      "x": 1030,
+      "y": 1260
+     }
+    ]
+   },
+   "emissions_flow_5": {
+    "points": [
+     {
+      "x": 1170,
+      "y": 1260
+     },
+     {
+      "x": 1330,
+      "y": 1260
+     }
+    ]
+   },
+   "policies_flow_1": {
+    "points": [
+     {
+      "x": 1470,
+      "y": 1260
+     },
+     {
+      "x": 1630,
+      "y": 1260
+     }
+    ]
+   },
+   "policies_flow_2": {
+    "points": [
+     {
+      "x": 1770,
+      "y": 1260
+     },
+     {
+      "x": 1930,
+      "y": 1260
+     }
+    ]
+   },
+   "policies_flow_3": {
+    "points": [
+     {
+      "x": 2070,
+      "y": 1260
+     },
+     {
+      "x": 2230,
+      "y": 1260
+     }
+    ]
+   },
+   "policies_flow_4": {
+    "points": [
+     {
+      "x": 2370,
+      "y": 1260
+     },
+     {
+      "x": 2530,
+      "y": 1260
+     }
+    ]
+   },
+   "policies_flow_5": {
+    "points": [
+     {
+      "x": 2670,
+      "y": 1260
+     },
+     {
+      "x": 2830,
+      "y": 1260
+     }
+    ]
+   }
+  },
+  "clouds": {
+   "population_flow_1:source": {
+    "x": -40,
+    "y": 260
+   },
+   "population_flow_5:sink": {
+    "x": 1340,
+    "y": 260
+   },
+   "economy_flow_1:source": {
+    "x": 1460,
+    "y": 260
+   },
+   "economy_flow_5:sink": {
+    "x": 2840,
+    "y": 260
+   },
+   "energy_flow_1:source": {
+    "x": 2960,
+    "y": 260
+   },
+   "energy_flow_5:sink": {
+    "x": 4340,
+    "y": 260
+   },
+   "emissions_flow_1:source": {
+    "x": -40,
+    "y": 1260
+   },
+   "emissions_flow_5:sink": {
+    "x": 1340,
+    "y": 1260
+   },
+   "policies_flow_1:source": {
+    "x": 1460,
+    "y": 1260
+   },
+   "policies_flow_5:sink": {
+    "x": 2840,
+    "y": 1260
+   }
+  },
+  "regions": {
+   "view:Population": {
+    "x": 0,
+    "y": 0,
+    "w": 1300,
+    "h": 820,
+    "title": "Population"
+   },
+   "view:Economy": {
+    "x": 1500,
+    "y": 0,
+    "w": 1300,
+    "h": 820,
+    "title": "Economy"
+   },
+   "view:Energy": {
+    "x": 3000,
+    "y": 0,
+    "w": 1300,
+    "h": 820,
+    "title": "Energy"
+   },
+   "view:Emissions": {
+    "x": 0,
+    "y": 1000,
+    "w": 1300,
+    "h": 820,
+    "title": "Emissions"
+   },
+   "view:Policies": {
+    "x": 1500,
+    "y": 1000,
+    "w": 1300,
+    "h": 820,
+    "title": "Policies"
+   }
+  },
+  "links": {},
+  "lenses": [],
+  "stories": []
+ }
+}

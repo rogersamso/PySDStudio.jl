@@ -1,0 +1,181 @@
+/* The map and the stock-and-flow notation. Colours come from index.css variables. */
+.sf-map, .sf-lens-flow {
+  --link: #7f8794;
+  --region-color: var(--accent);
+  --sf-sel: var(--accent);
+  position: absolute; inset: 0;
+}
+@media (prefers-color-scheme: dark) { .sf-map, .sf-lens-flow { --link: #8b93a1; } }
+.sf-map .react-flow, .sf-lens-flow .react-flow { background: var(--bg); }
+
+.sf-map.tool-stock .react-flow__pane, .sf-map.tool-auxiliary .react-flow__pane,
+.sf-map.tool-parameter .react-flow__pane, .sf-map.tool-lookup .react-flow__pane,
+.sf-map.tool-flow .react-flow__pane, .sf-map.tool-region .react-flow__pane { cursor: crosshair; }
+.sf-map.tool-flow .react-flow__node, .sf-map.tool-link .react-flow__node { cursor: crosshair; }
+
+/* centred, invisible anchors: edges draw their own geometry */
+.react-flow__handle.sf-anchor {
+  opacity: 0; width: 1px; height: 1px; min-width: 0; min-height: 0; border: 0; padding: 0;
+  top: 50%; left: 50%; bottom: auto; right: auto; transform: translate(-50%, -50%); pointer-events: none;
+}
+
+.sf-label { white-space: nowrap; }
+.sf-rename {
+  font: inherit; font-size: 12px; border: 1px solid var(--accent); border-radius: 3px;
+  padding: 0 3px; background: var(--panel); color: var(--fg); outline: none; min-width: 4ch;
+}
+
+/* stock */
+.sf-stock {
+  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+  border: 1.6px solid var(--stock); border-radius: 2px; background: var(--panel);
+  font-size: 12px; font-weight: 500; padding: 0 8px; position: relative;
+}
+.sf-stock.is-array {
+  box-shadow: 3px 3px 0 -0.8px var(--panel), 3px 3px 0 0.8px var(--stock),
+              6px 6px 0 -0.8px var(--panel), 6px 6px 0 0.8px var(--stock);
+}
+.sf-badges { position: absolute; top: -9px; right: 4px; display: flex; gap: 3px; }
+
+/* flow valve: the node box is the valve; its name hangs below */
+.sf-flow { width: 26px; height: 26px; position: relative; }
+.sf-valve { width: 26px; height: 26px; display: block; overflow: visible; }
+.sf-valve path { fill: var(--panel); stroke: var(--flow); stroke-width: 1.6; stroke-linejoin: round; }
+.sf-valve line { stroke: var(--flow); stroke-width: 1.4; }
+.sf-valve circle { fill: var(--flow); }
+.sf-flow-label {
+  position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%);
+  display: flex; gap: 4px; align-items: center; white-space: nowrap; font-size: 12px;
+}
+.sf-flow.selected .sf-valve path { stroke-width: 2.4; fill: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
+
+/* auxiliaries, parameters, lookups, data, initials */
+.sf-var {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 11px;
+  font-size: 12px; white-space: nowrap; border: 1px solid transparent; background: color-mix(in srgb, var(--bg) 70%, transparent);
+}
+.sf-var.is-array { border-color: var(--line); box-shadow: 2px 2px 0 -1px var(--bg), 2px 2px 0 0 var(--line), 4px 4px 0 -1px var(--bg), 4px 4px 0 0 var(--line); background: var(--bg); }
+.sf-icon { width: 10px; height: 10px; flex: none; overflow: visible; }
+.sf-icon-wide { width: 14px; }
+.sf-icon circle, .sf-icon path { fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.sf-auxiliary .sf-icon circle { stroke: var(--fg); }
+.sf-parameter .sf-icon path { fill: color-mix(in srgb, var(--accent) 25%, transparent); stroke: var(--accent); }
+.sf-parameter .sf-label { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
+.sf-lookup .sf-icon path { stroke: var(--warn); }
+.sf-lookup .sf-icon path.axis { stroke: var(--muted); stroke-width: 1; }
+.sf-data .sf-icon circle, .sf-data .sf-icon path { stroke: #2e7d32; }
+.sf-t0 { font-size: 9px; line-height: 1; padding: 1px 3px; border: 1px solid var(--muted); border-radius: 3px; color: var(--muted); }
+.sf-dims {
+  font-size: 9px; line-height: 1.2; padding: 0 3px; border-radius: 3px; color: var(--muted);
+  background: var(--panel); border: 1px solid var(--line);
+}
+.sf-op {
+  font-size: 9px; line-height: 1.2; padding: 0 4px; border-radius: 6px; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* states */
+.sf-stock.selected, .sf-var.selected { outline: 2px solid var(--sf-sel); outline-offset: 2px; }
+.sf-var.selected { background: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
+.sf-stock.has-error, .sf-var.has-error { outline: 2px solid var(--error); outline-offset: 2px; }
+.sf-flow.has-error .sf-valve path { stroke: var(--error); stroke-width: 2.2; }
+.sf-stock.has-warning, .sf-var.has-warning { outline: 1.5px dashed var(--warn); outline-offset: 2px; }
+.ghost { opacity: 0.45; }
+.sf-stock.ghost { border-style: dashed; }
+
+/* clouds */
+.sf-cloud { width: 34px; height: 22px; }
+.sf-cloud svg { width: 34px; height: 22px; display: block; }
+.sf-cloud path { fill: var(--panel); stroke: var(--muted); stroke-width: 1.3; }
+.sf-cloud.selected path { stroke: var(--accent); stroke-width: 2; }
+
+/* pipes */
+.sf-pipe path { fill: none; }
+.sf-pipe-outer { stroke: var(--flow); stroke-width: 7; stroke-linejoin: miter; }
+.sf-pipe-inner { stroke: var(--bg); stroke-width: 3.6; stroke-linejoin: miter; }
+.sf-pipe .sf-pipe-head { fill: var(--flow); stroke: none; }
+.sf-pipe.selected .sf-pipe-outer { stroke-width: 9; }
+.sf-pipe.selected .sf-pipe-inner { stroke: color-mix(in srgb, var(--accent) 18%, var(--bg)); }
+
+/* info links */
+.sf-link-path { fill: none; stroke: var(--link); stroke-width: 1.15; }
+.sf-link-head { fill: var(--link); }
+.sf-link.selected .sf-link-path { stroke: var(--accent); stroke-width: 2; }
+.sf-link.selected .sf-link-head { fill: var(--accent); }
+.sf-link.ghost { opacity: 0.4; }
+.sf-link.cross { opacity: 0.22; }
+.sf-link.cross .sf-link-path { stroke-dasharray: 6 4; }
+.sf-link.hl { opacity: 1; }
+.sf-link.hl .sf-link-path { stroke: color-mix(in srgb, var(--accent) 70%, var(--link)); stroke-width: 1.5; }
+.sf-link.hl .sf-link-head { fill: color-mix(in srgb, var(--accent) 70%, var(--link)); }
+.sf-bend-handle { fill: var(--panel); stroke: var(--accent); stroke-width: 2; cursor: grab; pointer-events: all; }
+
+/* regions */
+.react-flow__node.sf-region-node:not(.collapsed) { pointer-events: none !important; }
+.sf-region {
+  width: 100%; height: 100%; border-radius: 12px;
+  border: 1.5px solid color-mix(in srgb, var(--region-color) 30%, transparent);
+  background: color-mix(in srgb, var(--region-color) 4%, transparent);
+}
+.sf-region.selected { border-color: var(--region-color); border-width: 2px; }
+.sf-region-title {
+  position: absolute; top: 6px; left: 12px; pointer-events: all; cursor: grab;
+  font-size: max(13px, calc(13px * min(var(--inv-zoom), 2.2))); font-weight: 600;
+  color: color-mix(in srgb, var(--region-color) 70%, var(--fg)); white-space: nowrap;
+}
+.sf-region-card {
+  width: 100%; height: 100%; border-radius: 16px; display: flex; align-items: center; justify-content: center;
+  border: calc(2px * var(--inv-zoom)) solid color-mix(in srgb, var(--region-color) 55%, transparent);
+  background: color-mix(in srgb, var(--region-color) 7%, var(--panel)); overflow: hidden; cursor: pointer;
+}
+.sf-region-card.selected { border-color: var(--region-color); }
+.sf-card-inner { text-align: center; padding: 4%; max-width: 100%; }
+.sf-card-title {
+  font-size: calc(16px * var(--inv-zoom)); font-weight: 650; line-height: 1.15;
+  color: color-mix(in srgb, var(--region-color) 60%, var(--fg)); overflow-wrap: anywhere;
+}
+.sf-card-counts {
+  margin-top: calc(6px * var(--inv-zoom)); display: flex; gap: calc(10px * var(--inv-zoom)); justify-content: center; flex-wrap: wrap;
+  font-size: calc(11px * var(--inv-zoom)); color: var(--muted);
+}
+.sf-card-counts b { color: var(--fg); font-weight: 600; }
+
+/* aggregated links between collapsed regions */
+.sf-agg-path { fill: none; stroke: var(--link); stroke-width: calc(1.6px * var(--inv-zoom)); opacity: 0.8; }
+.sf-agg-head { fill: var(--link); transform-box: fill-box; }
+.sf-agg-label {
+  font-size: calc(12px * var(--inv-zoom)); font-weight: 600; fill: var(--fg);
+  paint-order: stroke; stroke: var(--bg); stroke-width: calc(4px * var(--inv-zoom));
+}
+
+/* drawing previews */
+.sf-drag-preview { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; overflow: visible; }
+.sf-drag-preview line.flow { stroke: var(--flow); stroke-width: 6; opacity: 0.45; stroke-linecap: round; }
+.sf-drag-preview line.link { stroke: var(--link); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.sf-drag-preview rect { fill: color-mix(in srgb, var(--accent) 6%, transparent); stroke: var(--accent); stroke-dasharray: 6 4; }
+
+/* overlay controls */
+.sf-map-actions { position: absolute; top: 8px; right: 8px; z-index: 5; display: flex; gap: 8px; align-items: center; }
+.sf-map-actions button, .sf-btn {
+  font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--fg); cursor: pointer;
+}
+.sf-map-actions button:hover, .sf-btn:hover { border-color: var(--accent); }
+.sf-zoom-hint { color: var(--muted); font-size: 12px; }
+
+.sf-search {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 20; width: min(420px, 80%);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.15);
+}
+.sf-search input {
+  width: 100%; border: 0; outline: none; padding: 9px 12px; font: inherit; font-size: 14px; background: transparent; color: var(--fg);
+}
+.sf-search ul { list-style: none; margin: 0; padding: 4px; border-top: 1px solid var(--line); max-height: 320px; overflow: auto; }
+.sf-search li { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; border-radius: 5px; cursor: pointer; }
+.sf-search li.active, .sf-search li:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.sf-kind { font-size: 10px; color: var(--muted); width: 58px; flex: none; }
+.sf-hit-name { font-family: ui-monospace, monospace; font-size: 12px; }
+.sf-hit-title { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.react-flow__minimap { background: var(--panel); border: 1px solid var(--line); }
+.react-flow__controls { box-shadow: none; border: 1px solid var(--line); }

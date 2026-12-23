@@ -1,0 +1,298 @@
+// Turns the document into React Flow nodes and edges, incrementally: node and edge objects are
+// reused while what they show is unchanged, so a patch touching one variable re-renders one node.
+import type { Layout, Point, Project, Variable } from "../doc/types";
+import type { CloudNode, MapNode, RegionNode, VarNode } from "./nodes";
+import type { AggEdge, LinkEdge, MapEdge, PipeEdge } from "./edges";
+import {
+  cloudKey, cloudNodeId, flowEnds, infoLinksInto, linkKey, regionKeys, regionNodeId, regionOf, regionTitle,
+  type FlowEnds,
+} from "./model";
+import { bounds, CLOUD, DEFAULT_BEND, directionAt, nodeSize, pipeRoute, type Rect } from "./geometry";
+
+export const REGION_PAD = 28;
+export const REGION_TITLE = 30;
+
+export interface RegionBox { key: string; x: number; y: number; w: number; h: number } // top-left
+
+export interface Scene {
+  ends: Map<string, FlowEnds>;
+  regionOfVar: Map<string, string>;
+  regionBoxes: Map<string, RegionBox>;
+}
+
+/** Default spot for a cloud with no saved position: opposite the flow's other end, or to the side. */
+export function defaultCloud(valve: Point, other: Point | undefined, end: "source" | "sink"): Point {
+  if (other) {
+    const dx = valve.x - other.x, dy = valve.y - other.y, l = Math.hypot(dx, dy) || 1;
+    const d = Math.min(Math.max(l, 90), 160);
+    return { x: valve.x + (dx / l) * d, y: valve.y + (dy / l) * d };
+  }
+  return { x: valve.x + (end === "source" ? -110 : 110), y: valve.y };
+}
+
+export function varRect(v: Variable, p: Point, layout?: Layout): Rect {
+  const s = nodeSize(v, layout?.nodes[v.id]);
+  return { x: p.x, y: p.y, w: s.w, h: s.h };
+}
+
+/** Where every visible thing is: positions of variables and clouds, regions' boxes. */
+export function computeScene(
+  p: Project, vars: Map<string, Variable>, pos: (id: string) => Point | undefined,
+): Scene & { cloudPos: Map<string, Point> } {
+  const ends = flowEnds(vars.values());
+  const L = p.layout;
+  const regionOfVar = new Map<string, string>();
+  const members = new Map<string, Rect[]>();
+  for (const v of vars.values()) {
+    const r = regionOf(v, L);
+    regionOfVar.set(v.id, r);
+    const xy = pos(v.id);
+    if (!xy) continue;
+    let m = members.get(r);
+    if (!m) members.set(r, (m = []));
+    const rect = varRect(v, xy, L);
+    if (v.kind === "flow") rect.h += 36;  // label under the valve
+    m.push(rect);
+  }
+  const cloudPos = new Map<string, Point>();
+  for (const [f, e] of ends) {
+    const valve = pos(f);
+    if (!valve) continue;
+    for (const end of ["source", "sink"] as const) {
+      if (e[end]) continue;
+      const otherId = end === "source" ? e.sink : e.source;
+      const c = L.clouds[cloudKey(f, end)] ?? pos(cloudNodeId(f, end)) ??
+        defaultCloud(valve, otherId ? pos(otherId) : undefined, end);
+      cloudPos.set(cloudNodeId(f, end), c);
+      const r = regionOfVar.get(f);
+      if (r) members.get(r)?.push({ ...c, ...CLOUD });
+    }
+  }
+  const regionBoxes = new Map<string, RegionBox>();
+  for (const key of regionKeys(p)) {
+    const stored = L.regions[key];
+    const b = bounds(members.get(key) ?? []);
+    let box: RegionBox | null = stored ? { key, x: stored.x, y: stored.y, w: stored.w, h: stored.h } : null;
+    if (b) {
+      const need = { x: b.x - REGION_PAD, y: b.y - REGION_PAD - REGION_TITLE, w: b.w + 2 * REGION_PAD, h: b.h + 2 * REGION_PAD + REGION_TITLE };
+      if (!box) box = { key, ...need };
+      else {
+        const x0 = Math.min(box.x, need.x), y0 = Math.min(box.y, need.y);
+        const x1 = Math.max(box.x + box.w, need.x + need.w), y1 = Math.max(box.y + box.h, need.y + need.h);
+        box = { key, x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      }
+    }
+    if (box) regionBoxes.set(key, box);
+  }
+  return { ends, regionOfVar, regionBoxes, cloudPos };
+}
+
+export interface BuildOptions {
+  project: Project;
+  vars: Map<string, Variable>;
+  pos: (id: string) => Point | undefined;
+  selection: Set<string>;
+  collapsed: boolean;
+  /** lens: only these variables, no regions; ghost = drawn faded */
+  only?: Set<string>;
+  ghost?: (id: string) => boolean;
+  withRegions: boolean;
+  /** map: only regions near the viewport get their contents built (the rest stay out of React Flow) */
+  regionVisible?: (key: string) => boolean;
+  /** node data scope (lens views) */
+  scope?: string;
+  /** lens views keep links read-only for bends (positions are not the map's) */
+  editableBends?: boolean;
+}
+
+function sameData(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) if (a[k] !== b[k]) return false;
+  return true;
+}
+
+/** Keeps the previous build's objects to reuse them. One builder per React Flow instance. */
+export class SceneBuilder {
+  private nodeCache = new Map<string, MapNode>();
+  private edgeCache = new Map<string, MapEdge>();
+  scene: (Scene & { cloudPos: Map<string, Point> }) | null = null;
+
+  private reuseNode<N extends MapNode>(n: N): N {
+    const old = this.nodeCache.get(n.id) as N | undefined;
+    if (old && old.type === n.type && old.position.x === n.position.x && old.position.y === n.position.y &&
+      !!old.selected === !!n.selected && old.width === n.width && old.height === n.height &&
+      old.zIndex === n.zIndex && old.className === n.className && sameData(old.data, n.data)) return old;
+    // keep the measured size: React Flow re-measures only when the DOM size changes
+    if (old?.measured && old.type === n.type) return { ...n, measured: old.measured };
+    return n;
+  }
+
+  /** Take React Flow's current node objects (with measured sizes, drag positions) as the cache. */
+  adopt(nodes: MapNode[]) {
+    this.nodeCache = new Map(nodes.map((n) => [n.id, n]));
+  }
+
+  private reuseEdge<E extends MapEdge>(e: E): E {
+    const old = this.edgeCache.get(e.id) as E | undefined;
+    if (old && old.type === e.type && old.source === e.source && old.target === e.target &&
+      !!old.selected === !!e.selected && old.hidden === e.hidden && sameData(old.data ?? {}, e.data ?? {})) return old;
+    return e;
+  }
+
+  build(o: BuildOptions): { nodes: MapNode[]; edges: MapEdge[] } {
+    const { project: p, vars, pos, selection, collapsed } = o;
+    const L = p.layout;
+    const scene = computeScene(p, vars, (id) => (o.only && !o.only.has(id) && !id.startsWith("cloud:") ? undefined : pos(id)));
+    this.scene = scene;
+    const rv = o.regionVisible;
+    const included = (id: string) => (!o.only || o.only.has(id)) && !!pos(id) &&
+      (!rv || rv(scene.regionOfVar.get(id) ?? ""));
+    const nodes: MapNode[] = [];
+    const edges: MapEdge[] = [];
+
+    if (o.withRegions) {
+      for (const [key, box] of scene.regionBoxes) {
+        let stocks = 0, flows = 0, other = 0;
+        for (const [id, r] of scene.regionOfVar) {
+          if (r !== key) continue;
+          const k = vars.get(id)!.kind;
+          if (k === "stock") stocks++; else if (k === "flow") flows++; else other++;
+        }
+        const id = regionNodeId(key);
+        const n: RegionNode = {
+          id, type: "region", position: { x: box.x, y: box.y }, origin: [0, 0],
+          width: box.w, height: box.h, zIndex: collapsed ? 1 : -1,
+          className: collapsed ? "sf-region-node collapsed" : "sf-region-node",
+          dragHandle: collapsed ? undefined : ".sf-region-handle",
+          selected: selection.has(id),
+          data: {
+            key, title: regionTitle(p, key), collapsed, stocks, flows, vars: other,
+            color: L.regions[key]?.color, isComponent: p.doc.components.some((c) => c.id === key),
+          },
+        };
+        nodes.push(this.reuseNode(n));
+      }
+    }
+
+    if (collapsed && o.withRegions) {
+      // one edge per region pair, labelled with the number of links and pipes it stands for
+      const counts = new Map<string, number>();
+      const bump = (a: string, b: string) => {
+        if (a === b) return;
+        const k = `${a}->${b}`;
+        counts.set(k, (counts.get(k) ?? 0) + 1);
+      };
+      for (const v of vars.values()) {
+        const rv = scene.regionOfVar.get(v.id)!;
+        for (const l of infoLinksInto(v, vars)) bump(scene.regionOfVar.get(l.from)!, rv);
+      }
+      for (const [f, e] of scene.ends) {
+        const rf = scene.regionOfVar.get(f)!;
+        if (e.source) bump(scene.regionOfVar.get(e.source)!, rf);
+        if (e.sink) bump(rf, scene.regionOfVar.get(e.sink)!);
+      }
+      for (const [k, count] of counts) {
+        const [a, b] = k.split("->");
+        if (!scene.regionBoxes.has(a) || !scene.regionBoxes.has(b)) continue;
+        const e: AggEdge = { id: `agg:${k}`, type: "agg", source: regionNodeId(a), target: regionNodeId(b), data: { count }, selectable: false };
+        edges.push(this.reuseEdge(e));
+      }
+      this.remember(nodes, edges);
+      return { nodes, edges };
+    }
+
+    for (const v of vars.values()) {
+      if (!included(v.id)) continue;
+      const xy = pos(v.id)!;
+      const type = v.kind === "stock" ? "stock" : v.kind === "flow" ? "flow" : "var";
+      const data: VarNode["data"] = { v };
+      if (o.scope) data.scope = o.scope;
+      if (o.ghost?.(v.id)) data.ghost = true;
+      if (v.kind === "flow") data.vertical = valveVertical(v.id, scene, vars, pos, L);
+      const n: VarNode = {
+        id: v.id, type, position: { x: xy.x, y: xy.y }, selected: selection.has(v.id), data,
+        className: v.kind === "stock" ? "sf-node-stock" : undefined,
+        width: v.kind === "stock" ? nodeSize(v, L.nodes[v.id]).w : undefined,
+        height: v.kind === "stock" ? nodeSize(v, L.nodes[v.id]).h : undefined,
+      };
+      nodes.push(this.reuseNode(n));
+    }
+
+    for (const [f, e] of scene.ends) {
+      if (!included(f)) continue;
+      const ends = { source: e.source, sink: e.sink };
+      for (const end of ["source", "sink"] as const) {
+        const sid = ends[end];
+        if (sid && included(sid)) continue;
+        const cid = cloudNodeId(f, end);
+        let c = scene.cloudPos.get(cid);
+        if (sid) {
+          // lens: the stock isn't shown; stand a cloud in for it
+          c = pos(cid) ?? defaultCloud(pos(f)!, undefined, end);
+        }
+        if (!c) continue;
+        const cn: CloudNode = { id: cid, type: "cloud", position: c, data: { flow: f }, selected: selection.has(cid) };
+        nodes.push(this.reuseNode(cn));
+      }
+      const src = e.source && included(e.source) ? e.source : cloudNodeId(f, "source");
+      const dst = e.sink && included(e.sink) ? e.sink : cloudNodeId(f, "sink");
+      const pe: PipeEdge = {
+        id: `pipe:${f}`, type: "pipe", source: src, target: dst, selected: selection.has(f),
+        data: { flow: f, points: o.only ? undefined : L.flows[f]?.points }, zIndex: 0,
+      };
+      edges.push(this.reuseEdge(pe));
+    }
+
+    for (const v of vars.values()) {
+      if (!included(v.id)) continue;
+      for (const l of infoLinksInto(v, vars)) {
+        if (!included(l.from)) continue;
+        const key = linkKey(l.from, l.to);
+        const le: LinkEdge = {
+          id: `link:${key}`, type: "link", source: l.from, target: l.to,
+          data: {
+            key, bend: L.links[key]?.bend ?? defaultBend(l.from, l.to, vars), ghost: !!(o.ghost?.(l.from) || o.ghost?.(l.to)),
+            editable: o.editableBends !== false,
+            cross: o.withRegions && scene.regionOfVar.get(l.from) !== scene.regionOfVar.get(l.to),
+            hl: selection.has(l.from) || selection.has(l.to),
+          },
+        };
+        edges.push(this.reuseEdge(le));
+      }
+    }
+    this.remember(nodes, edges);
+    return { nodes, edges };
+  }
+
+  private remember(nodes: MapNode[], edges: MapEdge[]) {
+    this.nodeCache = new Map(nodes.map((n) => [n.id, n]));
+    this.edgeCache = new Map(edges.map((e) => [e.id, e]));
+  }
+}
+
+/** Default curvature: a stock's link to its own flow arcs clear of the pipe. */
+export function defaultBend(from: string, to: string, vars: Map<string, Variable>): number {
+  const s = vars.get(from);
+  if (s?.kind === "stock" && (s.inflows?.includes(to) || s.outflows?.includes(to))) return s.outflows?.includes(to) ? -0.8 : 0.8;
+  return DEFAULT_BEND;
+}
+
+function valveVertical(
+  f: string, scene: Scene & { cloudPos: Map<string, Point> }, vars: Map<string, Variable>,
+  pos: (id: string) => Point | undefined, L: Layout,
+): boolean {
+  const e = scene.ends.get(f);
+  const valve = pos(f);
+  if (!e || !valve) return false;
+  const endRect = (end: "source" | "sink"): Rect | null => {
+    const id = e[end];
+    if (id) { const p = pos(id); const v = vars.get(id); return p && v ? varRect(v, p, L) : null; }
+    const c = scene.cloudPos.get(cloudNodeId(f, end));
+    return c ? { ...c, ...CLOUD } : null;
+  };
+  const s = endRect("source"), t = endRect("sink");
+  if (!s || !t) return false;
+  const route = pipeRoute(s, valve, t, L.flows[f]?.points);
+  return Math.abs(Math.sin(directionAt(route, valve))) > 0.7;
+}

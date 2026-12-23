@@ -1,4 +1,5 @@
 // Project-level actions used by the toolbar, the dialogs and the keyboard shortcuts.
+import { deleteOps } from "../canvas/keys";
 import { api } from "../api/client";
 import { useProject } from "../store/project";
 import { useUi } from "./ui";
@@ -47,12 +48,14 @@ export async function redo() {
 }
 
 /** Delete the selected variables (regions are left to the canvas). */
+/** Delete the selection: variables (with their pipes, clouds and links) and empty regions. */
 export async function deleteSelection() {
   const s = useProject.getState();
-  const ids = s.selection.filter((id) => s.vars.has(id));
-  if (!ids.length) return;
-  await s.send(ids.map((id) => ({ op: "deleteVariable" as const, id })));
-  s.select(s.selection.filter((id) => !ids.includes(id)));
+  if (!s.selection.length) return;
+  const ops = deleteOps(s.selection);
+  if (!ops.length) return;
+  await s.send(ops);
+  s.select([]);
 }
 
 export async function checkModel() {

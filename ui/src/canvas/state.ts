@@ -1,0 +1,41 @@
+// Canvas-local UI state (not part of the document).
+import { create } from "zustand";
+import type { Point } from "../doc/types";
+
+export interface CanvasState {
+  /** variable being renamed inline, as editKey(id, scope) */
+  editing: string | null;
+  setEditing: (id: string | null) => void;
+  /** positions placed locally (auto-layout) and not yet confirmed by the engine */
+  placed: Record<string, Point>;
+  setPlaced: (p: Record<string, Point>) => void;
+  /** a request to fly the camera somewhere (search, lens "show on map") */
+  flyTo: { id: string; seq: number } | null;
+  requestFly: (id: string) => void;
+  searchOpen: boolean;
+  setSearchOpen: (b: boolean) => void;
+  /** the map's camera after the last move (stories record it) */
+  viewport: { x: number; y: number; zoom: number };
+  /** a request to move the map's camera (stories) */
+  camera: { x: number; y: number; zoom: number; seq: number } | null;
+  requestCamera: (c: { x: number; y: number; zoom: number }) => void;
+}
+
+let seq = 0;
+
+/** Key of an inline rename: the same variable may be drawn on the map and in a lens. */
+export const editKey = (id: string, scope?: string) => `${scope ?? "map"}:${id}`;
+
+export const useCanvas = create<CanvasState>((set) => ({
+  editing: null,
+  setEditing: (editing) => set({ editing }),
+  placed: {},
+  setPlaced: (placed) => set({ placed }),
+  flyTo: null,
+  requestFly: (id) => set({ flyTo: { id, seq: ++seq } }),
+  viewport: { x: 0, y: 0, zoom: 1 },
+  camera: null,
+  requestCamera: (c) => set({ camera: { ...c, seq: ++seq } }),
+  searchOpen: false,
+  setSearchOpen: (searchOpen) => set({ searchOpen }),
+}));
