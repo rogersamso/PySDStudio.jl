@@ -326,6 +326,7 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
       name: z.string().describe("snake_case Julia identifier."),
       kind: z.enum(["auxiliary", "parameter", "lookup", "initial", "data"]),
       equation: numOrExpr.optional().describe("Expression or value (Julia): \"a * b\", 0.25, \"[1, 2, 3]\" for an array parameter."),
+      value: numOrExpr.optional().describe("Same as `equation` (the document's name for a parameter's value)."),
       points: z.array(z.tuple([z.number(), z.number()])).optional().describe("Lookup points [[x, y], …], x increasing."),
       unit: unitSchema.optional(),
       limits: limitsSchema.optional(),
@@ -338,7 +339,8 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
       const p = await project();
       const { comp, id, pre } = place(p, a.component, a.name);
       needName(p, a.name, id);
-      let expr = a.equation === undefined ? undefined : String(a.equation);
+      const given = a.equation ?? a.value;
+      let expr = given === undefined ? undefined : String(given);
       if (a.kind === "lookup" && a.points?.length) expr = `piecewise_linear(${a.points.map(([x, y]) => `${x} => ${y}`).join(", ")})`;
       if (expr === undefined) return fail(`Give an \`equation\`${a.kind === "lookup" ? " or `points`" : ""} for ${a.name}.`);
       const isValue = a.kind === "parameter" || a.kind === "lookup" || a.kind === "data";

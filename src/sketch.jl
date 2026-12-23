@@ -85,7 +85,7 @@ function split_sketch_fields(line::AbstractString)
     fields
 end
 
-_num(s) = something(tryparse(Float64, strip(s)), 0.0)
+_sketch_num(s) = something(tryparse(Float64, strip(s)), 0.0)
 _int(s) = something(tryparse(Int, strip(s)), 0)
 
 """
@@ -174,7 +174,7 @@ _shape(r) = _int(r[8])
 _isshadow(r) = iseven(_int(r[9]))
 _onvalve(r) = _shape(r) & 32 != 0
 _isstock(r) = _isvar(r) && !_onvalve(r) && _shape(r) & 3 == 3 && !_isshadow(r)
-_pt(r) = (_num(r[4]), _num(r[5]))
+_pt(r) = (_sketch_num(r[4]), _sketch_num(r[5]))
 _vname(r) = strip(replace(r[3], "\\n" => " ", '\n' => ' '))
 
 function _mdl_view(name, recs, order, arrows)
@@ -210,10 +210,10 @@ function _mdl_view(name, recs, order, arrows)
             lp = abs(dy) >= abs(dx) ? (dy >= 0 ? "bottom" : "top") : (dx >= 0 ? "right" : "left")
             push!(nodes, RawNode(; name = nm, x = v[1], y = v[2], labelPos = lp))
         elseif _isstock(r)
-            push!(nodes, RawNode(; name = nm, x = _num(r[4]), y = _num(r[5]),
-                                 w = 2_num(r[6]), h = 2_num(r[7])))
+            push!(nodes, RawNode(; name = nm, x = _sketch_num(r[4]), y = _sketch_num(r[5]),
+                                 w = 2_sketch_num(r[6]), h = 2_sketch_num(r[7])))
         else
-            push!(nodes, RawNode(; name = nm, x = _num(r[4]), y = _num(r[5])))
+            push!(nodes, RawNode(; name = nm, x = _sketch_num(r[4]), y = _sketch_num(r[5])))
         end
     end
 
@@ -238,7 +238,7 @@ function _mdl_view(name, recs, order, arrows)
             path = [p for p in path if !_collinear(vpt, p, _pt(other))]
             e = _iscloud(other) ? FlowEnd(; kind = :cloud, pt = _pt(other), path, head) :
                 FlowEnd(; kind = :stock, stock = _vname(other), pt = _pt(other), path, head,
-                        box = _shape(other) & 3 == 3 ? (2_num(other[6]), 2_num(other[7])) : nothing)
+                        box = _shape(other) & 3 == 3 ? (2_sketch_num(other[6]), 2_sketch_num(other[7])) : nothing)
             push!(get!(pipes, valve, FlowEnd[]), e)
         else
             a = _isvalve(rf) ? get(recs, get(valve_flow, from, 0), nothing) : rf
