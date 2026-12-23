@@ -1,6 +1,6 @@
 // A stand-in for the Julia engine, for UI development only: `node mock/engine.mjs [fixture.json]`.
 // Implements the API of docs/design.md §5 roughly: project, ops (with patches), events,
-// undo (snapshot), runs with made-up series, functions, expr/deps. Port 8765, no auth.
+// undo (snapshot), runs with made-up series, functions, expr/deps. Port $PORT (default 8765), no auth.
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -185,4 +185,4 @@ http.createServer(async (req, res) => {
   } catch (e) {
     send(res, 400, { error: e.message });
   }
-}).listen(8765, "127.0.0.1", () => console.log("mock engine on http://127.0.0.1:8765"));
+}).listen(Number(process.env.PORT ?? 8765), "127.0.0.1", () => console.log(`mock engine on http://127.0.0.1:${process.env.PORT ?? 8765}`));
