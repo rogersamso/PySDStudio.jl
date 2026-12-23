@@ -6,6 +6,36 @@ import { Field, TextInput, KeyValueEditor } from "./fields";
 import { isIdentifier } from "./lib/util";
 import { Icon } from "../shell/icons";
 
+/** Module paths in use, with every prefix: "Energy", "Energy/Supply"… (for completion). */
+function modulePaths(all: Component[]): string[] {
+  const out = new Set<string>();
+  for (const c of all) {
+    const parts = (c.group ?? "").split("/").map((x) => x.trim()).filter(Boolean);
+    for (let i = 1; i <= parts.length; i++) out.add(parts.slice(0, i).join("/"));
+  }
+  return [...out].sort();
+}
+
+/** A component's module path: free text, "/" nests ("Energy/Supply"); empty = no module. */
+function ModuleInput({ c, paths, onCommit }: { c: Component; paths: string[]; onCommit: (group: string | null) => void }) {
+  const [text, setText] = useState(c.group ?? "");
+  const [prev, setPrev] = useState(c.group);
+  if (prev !== c.group) { setPrev(c.group); setText(c.group ?? ""); }
+  const commit = () => {
+    const g = text.split("/").map((x) => x.trim()).filter(Boolean).join("/");
+    if (g !== (c.group ?? "")) onCommit(g || null);
+    setText(g);
+  };
+  const listId = `modules-${c.id}`;
+  return (
+    <>
+      <input value={text} list={listId} placeholder="(no module) e.g. Energy/Supply" aria-label="module"
+        onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }} />
+      <datalist id={listId}>{paths.map((p) => <option key={p} value={p} />)}</datalist>
+    </>
+  );
+}
+
 function CompCard({ c, all }: { c: Component; all: Component[] }) {
   const send = useProject((s) => s.send);
   const vars = useProject((s) => s.vars);
@@ -19,6 +49,7 @@ function CompCard({ c, all }: { c: Component; all: Component[] }) {
     <div className="card">
       <div className="card-head" onClick={() => setOpen(!open)}>
         <span className="caret">{open ? "▾" : "▸"}</span>
+        {c.group && <span className="muted small">{c.group} /</span>}
         <strong>{c.title || c.name || c.id}</strong>
         {c.name ? <span className="mono small ns">{c.name}.</span> : <span className="muted small">unnamed</span>}
         <span className="muted small grow">{members.length} variables{io.length ? ` · ${io.filter((v) => v.input).length} in / ${io.filter((v) => v.output).length} out` : ""}</span>
@@ -32,6 +63,9 @@ function CompCard({ c, all }: { c: Component; all: Component[] }) {
               onCommit={(s) => upd({ name: s || null })} />
           </Field>
           <Field label="Title"><TextInput value={c.title ?? ""} ariaLabel="component title" onCommit={(title) => upd({ title: title || (null as never) })} /></Field>
+          <Field label="Module" hint="where it sits on the map: a module path, '/' for submodules">
+            <ModuleInput c={c} paths={modulePaths(all)} onCommit={(group) => upd({ group: group as never })} />
+          </Field>
           <Field label="File"><TextInput value={c.file ?? ""} mono ariaLabel="file" placeholder={`${c.id}.jl`} onCommit={(file) => upd({ file: file || (null as never) })} /></Field>
           <Field label="Metadata"><KeyValueEditor value={c.metadata} onCommit={(metadata) => upd({ metadata: metadata as never })} /></Field>
           {c.name && (
@@ -77,6 +111,11 @@ export function ComponentsTab() {
   const ok = isIdentifier(id) && !comps.some((c) => c.id === id);
   return (
     <div className="tab-body">
+      <div className="row">
+        <button className="btn small" title="Components whose titles share a prefix (“CLIMATE-Carbon cycle”) get that module (Climate) and the rest as title"
+          onClick={() => send([{ op: "groupByTitlePrefix" }])}>Group by title prefix</button>
+        <span className="muted small grow">{modulePaths(comps).filter((p) => !p.includes("/")).length} modules</span>
+      </div>
       <p className="muted small">Each equation set is a region on the map. A named set is a component: its names are kept apart (<code>retailer.inventory</code>) and it talks to the rest through its input and output variables.</p>
       {comps.map((c) => <CompCard key={c.id} c={c} all={comps} />)}
       <div className="card new">

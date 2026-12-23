@@ -7,7 +7,7 @@
   --hl-keyword: #8e3b6b; --hl-number: #2f7d6a; --hl-string: #b5542f; --hl-comment: #9a8a93; --hl-operator: #6a5662;
   --hl-atom: #b0548a; --hl-builtin: #5a52b8; --hl-def: #2a1a24;
   /* the map ("ribbons", plum & peach) */
-  --canvas-bg: #fdfbfb; --island: #fbf0f3; --island-title: #8e3b6b; --island-sel: rgba(142, 59, 107, 0.35);
+  --canvas-bg: #fdfbfb; --island: #fbf0f3; --module: #fbf2f5; --island-title: #8e3b6b; --island-sel: rgba(142, 59, 107, 0.35);
   --tank-bg: #ffffff; --tank-border: #7d2e5e; --tank-name: #3d1530; --tank-a: #b0548a; --tank-b: #7d2e5e; --tank-line: #e7c9da;
   --ribbon-a: #f4a28c; --ribbon-b: #f8c6a8; --ribbon-dash: rgba(255, 255, 255, 0.95);
   --valve-bg: #ffffff; --valve-border: #f8c6a8; --valve-fg: #7a3b2e;
@@ -34,7 +34,7 @@
     --shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
     --hl-keyword: #e39ccb; --hl-number: #7fd6c0; --hl-string: #f4b08c; --hl-comment: #8a7a84; --hl-operator: #c9b6c2;
     --hl-atom: #f08cc0; --hl-builtin: #a9a2f5; --hl-def: #f2e6ee;
-    --canvas-bg: #17121a; --island: #221a26; --island-title: #e0a3c8; --island-sel: rgba(217, 139, 189, 0.45);
+    --canvas-bg: #17121a; --island: #271e2c; --module: #1f1824; --island-title: #e0a3c8; --island-sel: rgba(217, 139, 189, 0.45);
     --tank-bg: #2a1f2d; --tank-border: #c06b9e; --tank-name: #f6dfec; --tank-a: #a8508a; --tank-b: #6d2853; --tank-line: #5a3a50;
     --ribbon-a: #f4a28c; --ribbon-b: #f8c6a8; --ribbon-dash: rgba(255, 255, 255, 0.9);
     --valve-bg: #2a1f2d; --valve-border: #f4a28c; --valve-fg: #f8c6a8;

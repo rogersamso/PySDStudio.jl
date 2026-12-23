@@ -4,7 +4,8 @@ import type { ELK, ElkNode, ElkExtendedEdge } from "elkjs/lib/elk-api";
 import type { Layout, Point, Project, Variable } from "../doc/types";
 import { cloudKey, cloudNodeId, flowEnds, infoLinksInto, regionOf } from "./model";
 import { CLOUD, layoutSize, nodeSize, type Rect } from "./geometry";
-import { REGION_PAD, REGION_TITLE, computeScene } from "./build";
+import { MODULE_PAD, MODULE_TITLE, REGION_PAD, REGION_TITLE, computeScene } from "./build";
+import { descendants, isModule, moduleTitle, type Hierarchy } from "./hierarchy";
 
 let pool: Promise<ELK[]> | null = null;
 let turn = 0;
@@ -111,7 +112,7 @@ export interface Placement {
   /** for variables whose component isn't drawn as a region: the (view) region they go in */
   nodeRegions: Record<string, string>;
   clouds: Record<string, Point>;
-  regions: Record<string, { x: number; y: number; w: number; h: number; title: string }>;
+  regions: Record<string, { x: number; y: number; w: number; h: number; title: string; parent?: string }>;
 }
 
 /** Variables with no position on the map. */
@@ -198,29 +199,74 @@ export async function planPlacement(p: Project, vars: Map<string, Variable>, ext
     const occupied = boxes.length > 0;
     if (occupied) { x0 = Math.max(...boxes.map((b) => b.x + b.w)) + 320; y0 = Math.min(...boxes.map((b) => b.y)); }
     const order = p.doc.components.map((c) => c.id);
-    fresh.sort((a, b) => (order.indexOf(a.key) + 1 || 1e9) - (order.indexOf(b.key) + 1 || 1e9) || a.key.localeCompare(b.key));
-    const cols = Math.max(1, Math.ceil(Math.sqrt(fresh.length)));
-    const GAP = 320;
-    const colW: number[] = [], rowH: number[] = [];
-    fresh.forEach((f, i) => {
-      const c = i % cols, r = Math.floor(i / cols);
-      colW[c] = Math.max(colW[c] ?? 0, f.res.w + 2 * REGION_PAD);
-      rowH[r] = Math.max(rowH[r] ?? 0, f.res.h + 2 * REGION_PAD + REGION_TITLE);
+    const byKey = new Map(fresh.map((f) => [f.key, f]));
+    const h = scene.hier;
+    const leafTitle = (k: string) => L.regions[k]?.title ?? p.doc.components.find((x) => x.id === k)?.title ??
+      (k.startsWith("view:") ? k.slice(5) : k);
+    // nested packing: each module is a grid of its children (submodules and fresh components)
+    interface Box { key: string; w: number; h: number; place: (x: number, y: number) => void }
+    const leafBox = (k: string): Box => {
+      const f = byKey.get(k)!;
+      const w = f.res.w + 2 * REGION_PAD, hh = f.res.h + 2 * REGION_PAD + REGION_TITLE;
+      return {
+        key: k, w, h: hh, place: (rx, ry) => {
+          const ox = rx + REGION_PAD, oy = ry + REGION_PAD + REGION_TITLE;
+          for (const [id, q] of f.res.positions) {
+            const pt = { x: Math.round(ox + q.x), y: Math.round(oy + q.y) };
+            if (id.startsWith("cloud:")) out.clouds[id.slice(6)] = pt;
+            else out.nodes[id] = pt;
+          }
+          const parent = h.parent.get(k);
+          out.regions[k] = { x: Math.round(rx), y: Math.round(ry), w: Math.round(w), h: Math.round(hh), title: leafTitle(k), ...(parent ? { parent } : {}) };
+        },
+      };
+    };
+    const grid = (items: Box[], gap: number) => {
+      const cols = Math.max(1, Math.ceil(Math.sqrt(items.length * 0.8)));
+      const colW: number[] = [], rowH: number[] = [];
+      items.forEach((b, i) => {
+        const c = i % cols, r = Math.floor(i / cols);
+        colW[c] = Math.max(colW[c] ?? 0, b.w); rowH[r] = Math.max(rowH[r] ?? 0, b.h);
+      });
+      const w = colW.reduce((a, b) => a + b, 0) + gap * (colW.length - 1);
+      const hh = rowH.reduce((a, b) => a + b, 0) + gap * (rowH.length - 1);
+      return {
+        w, h: hh, place: (x: number, y: number) => items.forEach((b, i) => {
+          const c = i % cols, r = Math.floor(i / cols);
+          b.place(x + colW.slice(0, c).reduce((a, v) => a + v + gap, 0), y + rowH.slice(0, r).reduce((a, v) => a + v + gap, 0));
+        }),
+      };
+    };
+    const sortKeys = (ks: string[]) => ks.sort((a, b) => {
+      const ma = isModule(a), mb = isModule(b);
+      if (ma !== mb) return ma ? -1 : 1;
+      return (order.indexOf(a) + 1 || 1e9) - (order.indexOf(b) + 1 || 1e9) || a.localeCompare(b);
     });
-    fresh.forEach((f, i) => {
-      const c = i % cols, r = Math.floor(i / cols);
-      const rx = x0 + colW.slice(0, c).reduce((a, b) => a + b + GAP, 0);
-      const ry = y0 + rowH.slice(0, r).reduce((a, b) => a + b + GAP, 0);
-      const ox = rx + REGION_PAD, oy = ry + REGION_PAD + REGION_TITLE;
-      for (const [id, q] of f.res.positions) {
-        const pt = { x: Math.round(ox + q.x), y: Math.round(oy + q.y) };
-        if (id.startsWith("cloud:")) out.clouds[id.slice(6)] = pt;
-        else out.nodes[id] = pt;
-      }
-      const title = L.regions[f.key]?.title ?? p.doc.components.find((x) => x.id === f.key)?.title ??
-        (f.key.startsWith("view:") ? f.key.slice(5) : f.key);
-      out.regions[f.key] = { x: Math.round(rx), y: Math.round(ry), w: Math.round(f.res.w + 2 * REGION_PAD), h: Math.round(f.res.h + 2 * REGION_PAD + REGION_TITLE), title };
-    });
+    const hasFresh = (k: string): boolean => byKey.has(k) || (h.children.get(k) ?? []).some(hasFresh);
+    const boxOf = (k: string): Box => {
+      if (!isModule(k)) return leafBox(k);
+      const kids = sortKeys((h.children.get(k) ?? []).filter(hasFresh)).map(boxOf);
+      const g = grid(kids, 160);
+      const w = g.w + 2 * MODULE_PAD, hh = g.h + 2 * MODULE_PAD + MODULE_TITLE;
+      return {
+        key: k, w, h: hh, place: (x, y) => {
+          g.place(x + MODULE_PAD, y + MODULE_PAD + MODULE_TITLE);
+          if (!L.regions[k]) {
+            const parent = h.parent.get(k);
+            out.regions[k] = { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(hh), title: moduleTitle(k), ...(parent ? { parent } : {}) };
+          }
+        },
+      };
+    };
+    const tops = sortKeys([...h.modules.filter((m) => !h.parent.get(m)), ...fresh.map((f) => f.key).filter((k) => !h.parent.get(k))].filter(hasFresh));
+    // fresh leaves inside a module that already has placed content: put them in their own grid there too
+    grid(tops.map(boxOf), h.modules.length ? 320 : 320).place(x0, y0);
+    // leaves whose module isn't fresh and that the packing above didn't reach
+    const missed = fresh.filter((f) => !out.regions[f.key]);
+    if (missed.length) {
+      const bx = Math.max(x0, ...Object.values(out.regions).map((r) => r.x + r.w)) + 320;
+      grid(missed.map((f) => leafBox(f.key)), 320).place(bx, y0);
+    }
   }
 
   // a few new variables in regions that exist: near their neighbours
@@ -266,4 +312,138 @@ export async function planPlacement(p: Project, vars: Map<string, Variable>, ext
     }
   }
   return out;
+}
+
+type LayoutSet = Extract<import("../doc/types").Op, { op: "layout" }>["set"];
+
+/** Module regions that the layout doesn't have yet (a component was given a group): create each
+ *  around its children. When that box would overlap things outside the module, its children are
+ *  gathered into a grid in free space to the right instead; nothing else moves. */
+export function planModules(p: Project, vars: Map<string, Variable>, extra: Record<string, Point>): LayoutSet | null {
+  const L = p.layout;
+  const pos = (id: string): Point | undefined => extra[id] ?? L.nodes[id] ?? (id.startsWith("cloud:") ? L.clouds[id.slice(6)] : undefined);
+  const scene = computeScene(p, vars, pos);
+  const h = scene.hier;
+  // modules the layout lacks, or whose saved box no longer holds its children (one joined from elsewhere)
+  const holds = (m: string) => {
+    const r = L.regions[m];
+    return !!r && (h.children.get(m) ?? []).every((k) => {
+      const b = scene.regionBoxes.get(k);
+      return !b || (b.x >= r.x - 1 && b.y >= r.y - 1 && b.x + b.w <= r.x + r.w + 1 && b.y + b.h <= r.y + r.h + 1);
+    });
+  };
+  const missing = h.modules.filter((m) => scene.regionBoxes.has(m) && !holds(m));
+  if (!missing.length) return null;
+  const set: Required<Pick<LayoutSet, "nodes" | "clouds" | "flows" | "regions">> = { nodes: {}, clouds: {}, flows: {}, regions: {} };
+  const occupied = [...scene.regionBoxes.values()];
+  const overlaps2 = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const ancestors = (k: string) => { const out = new Set<string>(); for (let x = h.parent.get(k); x; x = h.parent.get(x)) out.add(x); return out; };
+  let freeX = Math.max(...occupied.map((b) => b.x + b.w)) + 320;
+  const top = Math.min(...occupied.map((b) => b.y));
+  const moved = new Set<string>();
+  for (const m of missing) {            // outermost first
+    if (moved.has(m)) continue;
+    const inside = descendants(h, m);
+    const anc = ancestors(m);
+    const box = scene.regionBoxes.get(m)!;
+    // a clash: overlapping a region that is neither inside this module nor one of its ancestors
+    const clash = occupied.some((b) => b.key !== m && !inside.has(b.key) && !anc.has(b.key) && overlaps2(box, b));
+    const leaves = [...inside].filter((k) => !isModule(k) && scene.regionBoxes.has(k));
+    const parent = h.parent.get(m);
+    if (!clash || !leaves.length) {
+      set.regions[m] = { x: box.x, y: box.y, w: box.w, h: box.h, title: moduleTitle(m), ...(parent ? { parent } : {}) };
+    } else {
+      // gather the module's components (nested by submodule) at the free spot
+      let mbox = { x: 0, y: 0, w: 0, h: 0 };
+      const packed = packNested(h, [m], (k) => leaves.includes(k), (k) => scene.regionBoxes.get(k)!,
+        (k, nx, ny) => {
+          const b = scene.regionBoxes.get(k)!;
+          const dx = Math.round(nx - b.x), dy = Math.round(ny - b.y);
+          for (const [vid, reg] of scene.regionOfVar) {
+            if (reg !== k) continue;
+            const q = pos(vid);
+            if (q) set.nodes[vid] = { ...(L.nodes[vid] ?? {}), x: q.x + dx, y: q.y + dy };
+            for (const end of ["source", "sink"] as const) {
+              const c2 = scene.cloudPos.get(cloudNodeId(vid, end));
+              if (c2 && L.clouds[cloudKey(vid, end)]) set.clouds[cloudKey(vid, end)] = { x: c2.x + dx, y: c2.y + dy };
+            }
+            const fl = L.flows[vid];
+            if (fl) set.flows[vid] = { points: fl.points.map((q2) => ({ x: q2.x + dx, y: q2.y + dy })) };
+          }
+          const stored = L.regions[k];
+          set.regions[k] = { ...(stored ?? { title: k }), x: Math.round(nx), y: Math.round(ny), w: b.w, h: b.h, ...(h.parent.get(k) ? { parent: h.parent.get(k) } : {}) };
+        },
+        (k, b) => {
+          const pk = h.parent.get(k);
+          set.regions[k] = { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h), title: moduleTitle(k), ...(pk ? { parent: pk } : {}) };
+          if (k === m) mbox = b;
+        },
+        (a, b) => a.localeCompare(b), { module: 120, top: 0 });
+      // keep an existing module where it is when its gathered size fits there; else free space
+      const w = packed.w, hh = packed.h;
+      // the nearest free spot to where the module is (or its first child was), searching outwards
+      const at = L.regions[m] ?? scene.regionBoxes.get(leaves[0])!;
+      const free = (x: number, y: number) => !occupied.some((b) => b.key !== m && !inside.has(b.key) && !anc.has(b.key) &&
+        overlaps2({ x: x - 60, y: y - 60, w: w + 120, h: hh + 120 }, b));
+      let px = freeX, py = top;
+      const fitsAt = free(at.x, at.y);
+      if (fitsAt) { px = at.x; py = at.y; }
+      else {
+        const step = 400;
+        search: for (let ring = 1; ring < 60; ring++) {
+          for (let i = -ring; i <= ring; i++) for (const [dx, dy] of [[i, -ring], [i, ring], [-ring, i], [ring, i]]) {
+            const x = at.x + dx * step, y = at.y + dy * step;
+            if (free(x, y)) { px = x; py = y; break search; }
+          }
+        }
+      }
+      packed.place(px, py);
+      void mbox;
+      for (const k of inside) moved.add(k);
+      occupied.push({ key: m, x: px, y: py, w, h: hh });
+      if (px >= freeX) freeX = px + w + 320;
+    }
+    // components inside it record their parent
+    for (const k of h.children.get(m) ?? []) {
+      if (isModule(k) || set.regions[k]) continue;
+      const stored = L.regions[k];
+      const b = scene.regionBoxes.get(k);
+      if (b && stored?.parent !== m) set.regions[k] = { ...(stored ?? { title: k }), x: b.x, y: b.y, w: b.w, h: b.h, parent: m };
+    }
+  }
+  return set;
+}
+
+/** Nested grid packing: modules are grids of their children (submodules first), with a title band. */
+export function packNested(
+  h: Hierarchy, roots: string[], include: (leaf: string) => boolean,
+  leafSize: (k: string) => { w: number; h: number },
+  placeLeaf: (k: string, x: number, y: number) => void,
+  placeModule: (k: string, box: { x: number; y: number; w: number; h: number }) => void,
+  order: (a: string, b: string) => number, gaps = { module: 160, top: 320 },
+): { w: number; h: number; place: (x: number, y: number) => void } {
+  interface Box { w: number; h: number; place: (x: number, y: number) => void }
+  const has = (k: string): boolean => (isModule(k) ? (h.children.get(k) ?? []).some(has) : include(k));
+  const grid = (items: Box[], gap: number) => {
+    const cols = Math.max(1, Math.ceil(Math.sqrt(items.length * 0.8)));
+    const colW: number[] = [], rowH: number[] = [];
+    items.forEach((b, i) => { const c = i % cols, r = Math.floor(i / cols); colW[c] = Math.max(colW[c] ?? 0, b.w); rowH[r] = Math.max(rowH[r] ?? 0, b.h); });
+    return {
+      w: colW.reduce((a, b) => a + b, 0) + gap * Math.max(0, colW.length - 1),
+      h: rowH.reduce((a, b) => a + b, 0) + gap * Math.max(0, rowH.length - 1),
+      place: (x: number, y: number) => items.forEach((b, i) => {
+        const c = i % cols, r = Math.floor(i / cols);
+        b.place(x + colW.slice(0, c).reduce((a, v) => a + v + gap, 0), y + rowH.slice(0, r).reduce((a, v) => a + v + gap, 0));
+      }),
+    };
+  };
+  const sortKeys = (ks: string[]) => ks.sort((a, b) => (isModule(a) === isModule(b) ? order(a, b) : isModule(a) ? -1 : 1));
+  const boxOf = (k: string): Box => {
+    if (!isModule(k)) { const sz = leafSize(k); return { ...sz, place: (x, y) => placeLeaf(k, x, y) }; }
+    const g = grid(sortKeys((h.children.get(k) ?? []).filter(has)).map(boxOf), gaps.module);
+    const w = g.w + 2 * MODULE_PAD, hh = g.h + 2 * MODULE_PAD + MODULE_TITLE;
+    return { w, h: hh, place: (x, y) => { g.place(x + MODULE_PAD, y + MODULE_PAD + MODULE_TITLE); placeModule(k, { x, y, w, h: hh }); } };
+  };
+  return grid(sortKeys(roots.filter(has)).map(boxOf), gaps.top);
 }

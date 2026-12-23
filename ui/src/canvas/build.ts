@@ -2,22 +2,27 @@
 // reused while what they show is unchanged, so a patch touching one variable re-renders one node.
 import type { Layout, Point, Project, Variable } from "../doc/types";
 import type { CloudNode, MapNode, RegionNode, VarNode } from "./nodes";
-import type { AggEdge, LinkEdge, MapEdge, PipeEdge } from "./edges";
+import type { AggEdge, LinkEdge, MapEdge, PipeEdge, PortEdge } from "./edges";
 import {
   cloudKey, cloudNodeId, flowEnds, infoLinksInto, linkKey, regionKeys, regionNodeId, regionOf, regionTitle,
   type FlowEnds,
 } from "./model";
+import { buildHierarchy, cardOf, isModule, type Hierarchy } from "./hierarchy";
 import { bounds, CLOUD, DEFAULT_BEND, directionAt, nodeSize, pipeRoute, type Rect } from "./geometry";
 
 export const REGION_PAD = 28;
 export const REGION_TITLE = 30;
+export const MODULE_PAD = 40;
+export const MODULE_TITLE = 46;
 
 export interface RegionBox { key: string; x: number; y: number; w: number; h: number } // top-left
 
 export interface Scene {
   ends: Map<string, FlowEnds>;
   regionOfVar: Map<string, string>;
+  /** boxes of leaf regions and modules */
   regionBoxes: Map<string, RegionBox>;
+  hier: Hierarchy;
 }
 
 /** Default spot for a cloud with no saved position: opposite the flow's other end, or to the side. */
@@ -68,7 +73,20 @@ export function computeScene(
     }
   }
   const regionBoxes = new Map<string, RegionBox>();
-  for (const key of regionKeys(p)) {
+  const grow = (key: string, stored: { x: number; y: number; w: number; h: number } | undefined, need: RegionBox | null) => {
+    let box: RegionBox | null = stored ? { key, x: stored.x, y: stored.y, w: stored.w, h: stored.h } : null;
+    if (need) {
+      if (!box) box = need;
+      else {
+        const x0 = Math.min(box.x, need.x), y0 = Math.min(box.y, need.y);
+        const x1 = Math.max(box.x + box.w, need.x + need.w), y1 = Math.max(box.y + box.h, need.y + need.h);
+        box = { key, x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      }
+    }
+    if (box) regionBoxes.set(key, box);
+  };
+  const leaves = regionKeys(p);
+  for (const key of leaves) {
     const stored = L.regions[key];
     const b = bounds(members.get(key) ?? []);
     let box: RegionBox | null = stored ? { key, x: stored.x, y: stored.y, w: stored.w, h: stored.h } : null;
@@ -83,7 +101,19 @@ export function computeScene(
     }
     if (box) regionBoxes.set(key, box);
   }
-  return { ends, regionOfVar, regionBoxes, cloudPos };
+  // modules enclose their children, deepest first
+  const hier = buildHierarchy(p, leaves);
+  for (const key of [...hier.modules].reverse()) {
+    const kids = (hier.children.get(key) ?? []).map((k) => regionBoxes.get(k)).filter((b): b is RegionBox => !!b);
+    let need: RegionBox | null = null;
+    if (kids.length) {
+      const x0 = Math.min(...kids.map((b) => b.x)), y0 = Math.min(...kids.map((b) => b.y));
+      const x1 = Math.max(...kids.map((b) => b.x + b.w)), y1 = Math.max(...kids.map((b) => b.y + b.h));
+      need = { key, x: x0 - MODULE_PAD, y: y0 - MODULE_PAD - MODULE_TITLE, w: x1 - x0 + 2 * MODULE_PAD, h: y1 - y0 + 2 * MODULE_PAD + MODULE_TITLE };
+    }
+    grow(key, L.regions[key], need);
+  }
+  return { ends, regionOfVar, regionBoxes, cloudPos, hier };
 }
 
 export interface BuildOptions {
@@ -91,7 +121,8 @@ export interface BuildOptions {
   vars: Map<string, Variable>;
   pos: (id: string) => Point | undefined;
   selection: Set<string>;
-  collapsed: boolean;
+  /** semantic zoom: the card level shown (0 = top modules), or null = variables */
+  level: number | null;
   /** lens: only these variables, no regions; ghost = drawn faded */
   only?: Set<string>;
   ghost?: (id: string) => boolean;
@@ -140,7 +171,8 @@ export class SceneBuilder {
   }
 
   build(o: BuildOptions): { nodes: MapNode[]; edges: MapEdge[] } {
-    const { project: p, vars, pos, selection, collapsed } = o;
+    const { project: p, vars, pos, selection, level } = o;
+    const collapsed = level !== null;
     const L = p.layout;
     const scene = computeScene(p, vars, (id) => (o.only && !o.only.has(id) && !id.startsWith("cloud:") ? undefined : pos(id)));
     this.scene = scene;
@@ -149,25 +181,43 @@ export class SceneBuilder {
       (!rv || rv(scene.regionOfVar.get(id) ?? ""));
     const nodes: MapNode[] = [];
     const edges: MapEdge[] = [];
+    let ports = new Map<string, Ports>();
 
     if (o.withRegions) {
+      const h = scene.hier;
+      // counts per region, summed up the hierarchy
+      const counts = new Map<string, { stocks: number; flows: number; vars: number; components: number }>();
+      const cnt = (k: string) => { let c = counts.get(k); if (!c) counts.set(k, (c = { stocks: 0, flows: 0, vars: 0, components: 0 })); return c; };
+      const up = (k: string, f: (c: ReturnType<typeof cnt>) => void) => {
+        for (let r: string | undefined = k, guard = 0; r && guard < 20; r = h.parent.get(r), guard++) f(cnt(r));
+      };
+      for (const [id, r] of scene.regionOfVar) {
+        const kind = vars.get(id)!.kind;
+        up(r, (c) => { if (kind === "stock") c.stocks++; else if (kind === "flow") c.flows++; else c.vars++; });
+      }
+      for (const k of h.leaves) { const pk = h.parent.get(k); if (pk) up(pk, (c) => c.components++); }
+      ports = componentPorts(p, vars, scene.regionOfVar);
       for (const [key, box] of scene.regionBoxes) {
-        let stocks = 0, flows = 0, other = 0;
-        for (const [id, r] of scene.regionOfVar) {
-          if (r !== key) continue;
-          const k = vars.get(id)!.kind;
-          if (k === "stock") stocks++; else if (k === "flow") flows++; else other++;
-        }
+        const isMod = isModule(key);
+        const d = h.depth.get(key) ?? 0;
+        const card = collapsed && (d === level || (!isMod && d < level!));
+        const island = !collapsed || (isMod && d < level!);
+        if (!card && !island) continue;
+        const c = counts.get(key) ?? { stocks: 0, flows: 0, vars: 0, components: 0 };
+        const pr = ports.get(key);
         const id = regionNodeId(key);
         const n: RegionNode = {
           id, type: "region", position: { x: box.x, y: box.y }, origin: [0, 0],
-          width: box.w, height: box.h, zIndex: collapsed ? 1 : -1,
-          className: collapsed ? "sf-region-node collapsed" : "sf-region-node",
-          dragHandle: collapsed ? undefined : ".sf-region-handle",
+          width: box.w, height: box.h, zIndex: card ? 1 : -100 + 2 * d,
+          className: card ? "sf-region-node collapsed" : "sf-region-node",
+          dragHandle: card ? undefined : ".sf-region-handle",
           selected: selection.has(id),
           data: {
-            key, title: regionTitle(p, key), collapsed, stocks, flows, vars: other,
-            color: L.regions[key]?.color, isComponent: p.doc.components.some((c) => c.id === key),
+            key, title: regionTitle(p, key), collapsed: card, stocks: c.stocks, flows: c.flows, vars: c.vars,
+            color: L.regions[key]?.color, isComponent: p.doc.components.some((x) => x.id === key),
+            isModule: isMod, depth: d, components: c.components,
+            submodules: (h.children.get(key) ?? []).filter(isModule).length,
+            ...(pr && !card ? { inputs: pr.inputs.join("|"), outputs: pr.outputs.join("|") } : {}),
           },
         };
         nodes.push(this.reuseNode(n));
@@ -177,7 +227,14 @@ export class SceneBuilder {
     if (collapsed && o.withRegions) {
       // one edge per region pair, labelled with the number of links and pipes it stands for
       const counts = new Map<string, number>();
-      const bump = (a: string, b: string) => {
+      const cardCache = new Map<string, string>();
+      const card = (leaf: string) => {
+        let c = cardCache.get(leaf);
+        if (c === undefined) cardCache.set(leaf, (c = cardOf(scene.hier, leaf, level!)));
+        return c;
+      };
+      const bump = (a0: string, b0: string) => {
+        const a = card(a0), b = card(b0);
         if (a === b) return;
         const k = `${a}->${b}`;
         counts.set(k, (counts.get(k) ?? 0) + 1);
@@ -244,10 +301,29 @@ export class SceneBuilder {
       edges.push(this.reuseEdge(pe));
     }
 
+    // connections between real components: output port → input port
+    const isConnection = (from: string, to: string) => {
+      const a = scene.regionOfVar.get(from), b = scene.regionOfVar.get(to);
+      return a !== b && !!ports.get(a ?? "")?.outputs.includes(from) && !!ports.get(b ?? "")?.inputs.includes(to);
+    };
+    if (o.withRegions) for (const v of vars.values()) {
+      for (const l of infoLinksInto(v, vars)) {
+        if (!isConnection(l.from, l.to)) continue;
+        const a = scene.regionOfVar.get(l.from)!, b = scene.regionOfVar.get(l.to)!;
+        const pe: PortEdge = {
+          id: `port:${l.from}->${l.to}`, type: "port", source: regionNodeId(a), target: regionNodeId(b), zIndex: 0,
+          data: { from: l.from, to: l.to, fromIndex: ports.get(a)!.outputs.indexOf(l.from), toIndex: ports.get(b)!.inputs.indexOf(l.to),
+            hl: selection.has(l.from) || selection.has(l.to) },
+        };
+        edges.push(this.reuseEdge(pe));
+      }
+    }
+
     for (const v of vars.values()) {
       if (!included(v.id)) continue;
       for (const l of infoLinksInto(v, vars)) {
         if (!included(l.from)) continue;
+        if (o.withRegions && isConnection(l.from, l.to)) continue;
         const key = linkKey(l.from, l.to);
         const le: LinkEdge = {
           id: `link:${key}`, type: "link", source: l.from, target: l.to,
@@ -269,6 +345,30 @@ export class SceneBuilder {
     this.nodeCache = new Map(nodes.map((n) => [n.id, n]));
     this.edgeCache = new Map(edges.map((e) => [e.id, e]));
   }
+}
+
+export interface Ports { inputs: string[]; outputs: string[] }
+
+/** Input and output variables of the real (named) components, by region, sorted by name. */
+export function componentPorts(p: Project, vars: Map<string, Variable>, regionOfVar: Map<string, string>): Map<string, Ports> {
+  const named = new Set(p.doc.components.filter((c) => c.name).map((c) => c.id));
+  const out = new Map<string, Ports>();
+  for (const v of vars.values()) {
+    if (!named.has(v.component) || !(v.input || v.output)) continue;
+    const r = regionOfVar.get(v.id)!;
+    let x = out.get(r);
+    if (!x) out.set(r, (x = { inputs: [], outputs: [] }));
+    if (v.input) x.inputs.push(v.id);
+    if (v.output) x.outputs.push(v.id);
+  }
+  for (const x of out.values()) { x.inputs.sort(); x.outputs.sort(); }
+  return out;
+}
+
+/** Where a port sits on its region's edge (flow coordinates). */
+export const PORT_TOP = 58, PORT_STEP = 30;
+export function portPoint(box: { x: number; y: number; w: number }, side: "in" | "out", index: number) {
+  return { x: side === "in" ? box.x : box.x + box.w, y: box.y + PORT_TOP + index * PORT_STEP };
 }
 
 /** Default curvature: a stock's link to its own flow arcs clear of the pipe. */

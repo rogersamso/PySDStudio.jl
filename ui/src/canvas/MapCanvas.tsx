@@ -13,13 +13,15 @@ import { editKey, useCanvas } from "./state";
 import { nodeTypes, type MapNode } from "./nodes";
 import { edgeTypes, rectOf, type MapEdge } from "./edges";
 import { SceneBuilder, type RegionBox } from "./build";
-import { autoName, cloudKey, newVariable } from "./model";
+import { autoName, cloudKey, cloudNodeId as cloudNodeIdOf, newVariable, regionNodeId } from "./model";
 import { clipToRect, nodeSize, pipeRoute } from "./geometry";
-import { planPlacement, unplaced } from "./autolayout";
+import { planModules, planPlacement, unplaced } from "./autolayout";
 import { SearchBox } from "./SearchBox";
+import { Navigator } from "./Navigator";
 import { useCanvasKeys } from "./keys";
 import { tidyUp } from "./tidy";
 import { perf } from "./perf";
+import { buildHierarchy, descendants, FULL_ZOOM, isModule, zoomLevel } from "./hierarchy";
 import { fmt, useRunViewSync } from "./runView";
 import { applyNodeChanges } from "./rfchanges";
 import { requestInsertRef } from "./events";
@@ -27,7 +29,7 @@ import { requestInsertRef } from "./events";
 const DEBUG = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
 
 /** Below this zoom, regions collapse to cards. */
-export const COLLAPSE_ZOOM = 0.45;
+export const COLLAPSE_ZOOM = FULL_ZOOM;
 /** From this zoom on, parameters show their value after the name. */
 export const DETAIL_ZOOM = 0.9;
 
@@ -52,8 +54,16 @@ function innermostRegion(boxes: Iterable<RegionBox>, p: Point): RegionBox | null
 
 /** The component a new variable at p belongs to: the region under it, else the first component. */
 function componentAt(p: Project, boxes: Iterable<RegionBox>, at: Point, regionOfVar: Map<string, string>) {
-  const r = innermostRegion(boxes, at);
+  const all = [...boxes];
+  const r = innermostRegion(all.filter((b) => !isModule(b.key)), at);
   const comps = p.doc.components;
+  if (!r) {
+    // inside a module but outside its components: the module's first component
+    const m = innermostRegion(all.filter((b) => isModule(b.key)), at);
+    const path = m?.key.slice(6);
+    const c = path ? comps.find((x) => x.group === path || x.group?.startsWith(path + "/")) : undefined;
+    if (c) return { component: c, region: undefined as string | undefined };
+  }
   if (r) {
     const c = comps.find((c) => c.id === r.key);
     if (c) return { component: c, region: undefined as string | undefined };
@@ -82,7 +92,9 @@ function MapInner() {
   const selection = useProject((s) => s.selection);
   const tool = useTool((s) => s.tool);
   const placed = useCanvas((s) => s.placed);
-  const collapsed = useViewportStore((s) => s.transform[2] < COLLAPSE_ZOOM);
+  const levels = useMemo(() => (project ? buildHierarchy(project).levels : 1), [project?.doc.components, project?.layout.regions]); // eslint-disable-line react-hooks/exhaustive-deps
+  const level = useViewportStore((s) => zoomLevel(s.transform[2], levels));
+  const collapsed = level !== null;
   const detail = useViewportStore((s) => s.transform[2] >= DETAIL_ZOOM);
   const motion = useCanvas((s) => s.motion);
   const runData = useRunViewSync();
@@ -117,12 +129,12 @@ function MapInner() {
       return placed[id] ?? L.nodes[id];
     };
     const r = builder.current.build({
-      project, vars, pos, selection: selSet, collapsed, withRegions: true,
+      project, vars, pos, selection: selSet, level, withRegions: true,
       regionVisible: visibleRegions ? (k) => visibleRegions.has(k) : undefined,
     });
     perf.record("build", performance.now() - t0, r.nodes.length + r.edges.length);
     return r;
-  }, [project, vars, placed, selSet, collapsed, visibleRegions]);
+  }, [project, vars, placed, selSet, level, visibleRegions]);
 
   const [nodes, setNodes] = useState<MapNode[]>([]);
   const [edges, setEdges] = useState<MapEdge[]>([]);
@@ -185,13 +197,31 @@ function MapInner() {
     })().catch((e) => { placing.current = false; useProject.getState().setError(String(e)); });
   }, [project, vars, placed]);
 
+  // ---- module regions the layout lacks (a component got a group): create them, once ----------
+  const modulesBusy = useRef(false);
+  useEffect(() => {
+    if (!project || modulesBusy.current || unplaced(project, placed).length) return;
+    if (!project.doc.components.some((c) => c.group) ) return;
+    const set = planModules(project, vars, placed);
+    if (!set || document.visibilityState !== "visible") return;
+    modulesBusy.current = true;
+    setTimeout(async () => {
+      try {
+        const cur = useProject.getState().project;
+        if (!cur) return;
+        const again = planModules(cur, useProject.getState().vars, useCanvas.getState().placed);
+        if (again) await useProject.getState().send([{ op: "layout", set: again }]);
+      } finally { modulesBusy.current = false; }
+    }, 80 + Math.random() * 400);
+  }, [project, vars, placed]);
+
   // ---- React Flow change handling --------------------------------------------------
   const onNodesChange = useCallback((changes: NodeChangeset<MapNode>) => {
     if (import.meta.env.DEV) for (const c of changes) perf.record("change:" + c.type, 0);
     setNodes((ns) => {
       const before = new Map(ns.map((n) => [n.id, n]));
       let next = applyNodeChanges(changes, ns);
-      // dragging a region drags its members
+      // dragging a region drags everything inside it (members, submodules, their members)
       const shifts = new Map<string, Point>();
       for (const n of next) {
         if (n.type !== "region" || !n.dragging) continue;
@@ -201,12 +231,18 @@ function MapInner() {
         if (dx || dy) shifts.set(n.data.key, { x: dx, y: dy });
       }
       if (shifts.size) {
-        const rov = builder.current.scene?.regionOfVar;
+        const sc = builder.current.scene;
+        const owner = new Map<string, Point>();
+        for (const [k, d] of shifts) {
+          owner.set(k, d);
+          if (sc) for (const x of descendants(sc.hier, k)) owner.set(x, d);
+        }
+        const rov = sc?.regionOfVar;
         next = next.map((n) => {
-          if (n.type === "region") return n;
-          const vid = n.type === "cloud" ? n.data.flow : n.id;
-          const s = shifts.get(rov?.get(vid) ?? "");
-          return s ? { ...n, position: { x: n.position.x + s.x, y: n.position.y + s.y } } : n;
+          if (n.dragging) return n;
+          const o = n.type === "region" ? n.data.key : rov?.get(n.type === "cloud" ? n.data.flow : n.id) ?? "";
+          const d = owner.get(o);
+          return d ? { ...n, position: { x: n.position.x + d.x, y: n.position.y + d.y } } as MapNode : n;
         });
       }
       builder.current.adopt(next);
@@ -228,12 +264,19 @@ function MapInner() {
     useProject.getState().select(uniq);
   }, []);
 
+  const regionDrag = useRef(new Map<string, Point>());
   const onNodeDragStart = useCallback((_e: unknown, _n: MapNode, dragged: MapNode[]) => {
     draggingIds.current = new Set(dragged.map((n) => n.id));
-    const rov = builder.current.scene?.regionOfVar;
+    regionDrag.current = new Map();
+    const sc = builder.current.scene;
+    const rov = sc?.regionOfVar;
     for (const n of dragged) if (n.type === "region") {
-      for (const [id, r] of rov ?? []) if (r === n.data.key) draggingIds.current.add(id);
-      for (const m of storeApi.nodesStore.getState().nodes) if (m.type === "cloud" && rov?.get(m.data.flow) === n.data.key) draggingIds.current.add(m.id);
+      regionDrag.current.set(n.data.key, { ...n.position });
+      const inside = new Set([n.data.key, ...(sc ? descendants(sc.hier, n.data.key) : [])]);
+      for (const m of storeApi.nodesStore.getState().nodes) {
+        const o = m.type === "region" ? m.data.key : rov?.get(m.type === "cloud" ? m.data.flow : m.id) ?? "";
+        if (inside.has(o)) draggingIds.current.add(m.id);
+      }
     }
   }, [storeApi]);
 
@@ -242,7 +285,8 @@ function MapInner() {
     const moved = draggingIds.current;
     draggingIds.current = new Set();
     if (!p || !moved.size) return;
-    commitMoves(p, moved, storeApi.nodesStore.getState().nodes, builder.current, rf);
+    commitMoves(p, moved, storeApi.nodesStore.getState().nodes, builder.current, rf, regionDrag.current);
+    regionDrag.current = new Map();
   }, [storeApi, rf]);
 
   // ---- tools: click to add, drag for flows/links/regions ---------------------------
@@ -386,9 +430,9 @@ function MapInner() {
         <button className={"sf-motion" + (motion ? "" : " off")} onClick={() => useCanvas.getState().setMotion(!motion)}
           title={motion ? "Flows are animated: click to stop" : "Animate the flows"} aria-pressed={motion}>≋</button>
         <button onClick={tidy} title="Lay out the selection, or the selected region, again">Tidy up</button>
-        <span className="sf-zoom-hint">{collapsed ? "Zoom in to edit regions" : ""}</span>
       </div>
       {runData && runData.time.length > 1 && !collapsed && <TimeBar time={runData.time} />}
+      <Navigator builder={builder} version={built} />
       <SearchBox />
       <NotationDefs />
     </div>
@@ -502,7 +546,8 @@ function finishRegion(p: Project, a: Point, z: Point) {
 }
 
 /** After a drag: persist positions, pipe routes, region boxes and region membership in one batch. */
-function commitMoves(p: Project, moved: Set<string>, rfNodes: MapNode[], b: SceneBuilder, rf: ReturnType<typeof useReactFlow<MapNode, MapEdge>>) {
+function commitMoves(p: Project, moved: Set<string>, rfNodes: MapNode[], b: SceneBuilder, rf: ReturnType<typeof useReactFlow<MapNode, MapEdge>>,
+  regionDrag: Map<string, Point> = new Map()) {
   const L = p.layout;
   const byId = new Map(rfNodes.map((n) => [n.id, n]));
   const nodesSet: Record<string, NonNullable<Project["layout"]["nodes"][string]>> = {};
@@ -515,7 +560,45 @@ function commitMoves(p: Project, moved: Set<string>, rfNodes: MapNode[], b: Scen
   const draggedRegions = new Set<string>();
   const newRegionOf = new Map<string, string>();
 
+  // a dragged region moves everything inside it by the same amount, drawn or not (cards hide contents)
+  const done = new Set<string>();
+  const shiftedFlows = new Set<string>();
+  if (sc) for (const [key, start] of regionDrag) {
+    const n = byId.get(regionNodeId(key));
+    if (!n) continue;
+    const dx = Math.round(n.position.x - start.x), dy = Math.round(n.position.y - start.y);
+    const inside = new Set([key, ...descendants(sc.hier, key)]);
+    for (const k of inside) draggedRegions.add(k);
+    if (!dx && !dy) continue;
+    for (const [vid, r] of sc.regionOfVar) {
+      if (!inside.has(r)) continue;
+      const q0 = placedNow[vid] ?? L.nodes[vid];
+      if (q0) {
+        nodesSet[vid] = { ...(L.nodes[vid] ?? {}), x: q0.x + dx, y: q0.y + dy };
+        placedNow[vid] = { x: q0.x + dx, y: q0.y + dy };
+      }
+      done.add(vid);
+      for (const end of ["source", "sink"] as const) {
+        const ck = cloudKey(vid, end), c = L.clouds[ck];
+        if (c) clouds[ck] = { x: c.x + dx, y: c.y + dy };
+        done.add(cloudNodeIdOf(vid, end));
+      }
+      const fl = L.flows[vid];
+      if (fl) flows[vid] = { points: fl.points.map((q) => ({ x: q.x + dx, y: q.y + dy })) };
+      shiftedFlows.add(vid);
+    }
+    for (const k of inside) {
+      const old = L.regions[k];
+      if (k === key) {
+        regions[k] = { ...(old ?? { title: n.type === "region" ? n.data.title : k }), x: Math.round(n.position.x), y: Math.round(n.position.y),
+          w: Math.round(n.width ?? old?.w ?? 300), h: Math.round(n.height ?? old?.h ?? 200) };
+      } else if (old) regions[k] = { ...old, x: old.x + dx, y: old.y + dy };
+      done.add(regionNodeId(k));
+    }
+  }
+
   for (const id of moved) {
+    if (done.has(id)) continue;
     const n = byId.get(id);
     if (!n) continue;
     const q = { x: Math.round(n.position.x), y: Math.round(n.position.y) };
@@ -538,7 +621,7 @@ function commitMoves(p: Project, moved: Set<string>, rfNodes: MapNode[], b: Scen
     if (!n || n.type === "region" || n.type === "cloud") continue;
     const cur = sc.regionOfVar.get(id);
     if (cur && draggedRegions.has(cur)) continue;
-    const others = [...sc.regionBoxes.values()].filter((x) => x.key !== cur);
+    const others = [...sc.regionBoxes.values()].filter((x) => x.key !== cur && !isModule(x.key));
     const r = innermostRegion(others, n.position);
     if (!r) continue;
     const curBox = cur ? sc.regionBoxes.get(cur) : undefined;
@@ -560,6 +643,7 @@ function commitMoves(p: Project, moved: Set<string>, rfNodes: MapNode[], b: Scen
       moved.has(`cloud:${f}:source`) || moved.has(`cloud:${f}:sink`)) touched.add(f);
   }
   for (const f of touched) {
+    if (shiftedFlows.has(f)) continue;
     const e = sc!.ends.get(f)!;
     const s = rectOf(rf.getInternalNode(e.source ?? `cloud:${f}:source`));
     const t = rectOf(rf.getInternalNode(e.sink ?? `cloud:${f}:sink`));

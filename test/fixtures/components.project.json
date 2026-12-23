@@ -1,0 +1,434 @@
+{
+ "format": "pysdstudio/1",
+ "name": "supply_chain",
+ "path": null,
+ "version": 0,
+ "dirty": false,
+ "doc": {
+  "time": {
+   "start": 0,
+   "stop": 52,
+   "dt": 0.25,
+   "saveat": 1,
+   "unit": "wk"
+  },
+  "numerics": "julia",
+  "dimensions": [],
+  "units": [],
+  "inputs": [],
+  "components": [
+   {
+    "id": "retailer",
+    "name": "retailer",
+    "title": "Retailer",
+    "group": "Supply chain",
+    "metadata": {}
+   },
+   {
+    "id": "wholesaler",
+    "name": "wholesaler",
+    "title": "Wholesaler",
+    "group": "Supply chain",
+    "metadata": {}
+   },
+   {
+    "id": "factory",
+    "name": "factory",
+    "title": "Factory",
+    "group": "Supply chain",
+    "metadata": {}
+   }
+  ],
+  "variables": [
+   {
+    "id": "retailer.inventory",
+    "name": "inventory",
+    "component": "retailer",
+    "kind": "stock",
+    "dims": [],
+    "unit": "units",
+    "initialValue": "100",
+    "inflows": [
+     "retailer.receiving"
+    ],
+    "outflows": [
+     "retailer.shipping"
+    ],
+    "deps": [
+     "retailer.receiving",
+     "retailer.shipping"
+    ]
+   },
+   {
+    "id": "retailer.receiving",
+    "name": "receiving",
+    "component": "retailer",
+    "kind": "flow",
+    "dims": [],
+    "unit": "units/wk",
+    "equation": "retailer.shipments_in",
+    "deps": [
+     "retailer.shipments_in"
+    ]
+   },
+   {
+    "id": "retailer.shipping",
+    "name": "shipping",
+    "component": "retailer",
+    "kind": "flow",
+    "dims": [],
+    "unit": "units/wk",
+    "equation": "min(retailer.orders_in, retailer.inventory)",
+    "deps": [
+     "retailer.orders_in",
+     "retailer.inventory"
+    ]
+   },
+   {
+    "id": "retailer.orders_in",
+    "name": "orders_in",
+    "component": "retailer",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "input": true,
+    "inputDefault": "10",
+    "equation": "10",
+    "deps": []
+   },
+   {
+    "id": "retailer.shipments_in",
+    "name": "shipments_in",
+    "component": "retailer",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "input": true,
+    "inputDefault": "10",
+    "equation": "wholesaler.shipments_out",
+    "deps": [
+     "wholesaler.shipments_out"
+    ]
+   },
+   {
+    "id": "retailer.orders_out",
+    "name": "orders_out",
+    "component": "retailer",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "output": true,
+    "equation": "retailer.orders_in + (retailer.target - retailer.inventory) / retailer.adjustment_time",
+    "deps": [
+     "retailer.orders_in",
+     "retailer.target",
+     "retailer.inventory",
+     "retailer.adjustment_time"
+    ]
+   },
+   {
+    "id": "retailer.shipments_out",
+    "name": "shipments_out",
+    "component": "retailer",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "output": true,
+    "equation": "retailer.shipping",
+    "deps": [
+     "retailer.shipping"
+    ]
+   },
+   {
+    "id": "retailer.target",
+    "name": "target",
+    "component": "retailer",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "units",
+    "value": "100",
+    "deps": []
+   },
+   {
+    "id": "retailer.adjustment_time",
+    "name": "adjustment_time",
+    "component": "retailer",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "wk",
+    "value": "4",
+    "deps": []
+   },
+   {
+    "id": "wholesaler.inventory",
+    "name": "inventory",
+    "component": "wholesaler",
+    "kind": "stock",
+    "dims": [],
+    "unit": "units",
+    "initialValue": "100",
+    "inflows": [
+     "wholesaler.receiving"
+    ],
+    "outflows": [
+     "wholesaler.shipping"
+    ],
+    "deps": [
+     "wholesaler.receiving",
+     "wholesaler.shipping"
+    ]
+   },
+   {
+    "id": "wholesaler.receiving",
+    "name": "receiving",
+    "component": "wholesaler",
+    "kind": "flow",
+    "dims": [],
+    "unit": "units/wk",
+    "equation": "wholesaler.shipments_in",
+    "deps": [
+     "wholesaler.shipments_in"
+    ]
+   },
+   {
+    "id": "wholesaler.shipping",
+    "name": "shipping",
+    "component": "wholesaler",
+    "kind": "flow",
+    "dims": [],
+    "unit": "units/wk",
+    "equation": "min(wholesaler.orders_in, wholesaler.inventory)",
+    "deps": [
+     "wholesaler.orders_in",
+     "wholesaler.inventory"
+    ]
+   },
+   {
+    "id": "wholesaler.orders_in",
+    "name": "orders_in",
+    "component": "wholesaler",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "input": true,
+    "inputDefault": "10",
+    "equation": "retailer.orders_out",
+    "deps": [
+     "retailer.orders_out"
+    ]
+   },
+   {
+    "id": "wholesaler.shipments_in",
+    "name": "shipments_in",
+    "component": "wholesaler",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "input": true,
+    "inputDefault": "10",
+    "equation": "factory.shipments_out",
+    "deps": [
+     "factory.shipments_out"
+    ]
+   },
+   {
+    "id": "wholesaler.orders_out",
+    "name": "orders_out",
+    "component": "wholesaler",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "output": true,
+    "equation": "wholesaler.orders_in + (wholesaler.target - wholesaler.inventory) / wholesaler.adjustment_time",
+    "deps": [
+     "wholesaler.orders_in",
+     "wholesaler.target",
+     "wholesaler.inventory",
+     "wholesaler.adjustment_time"
+    ]
+   },
+   {
+    "id": "wholesaler.shipments_out",
+    "name": "shipments_out",
+    "component": "wholesaler",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "output": true,
+    "equation": "wholesaler.shipping",
+    "deps": [
+     "wholesaler.shipping"
+    ]
+   },
+   {
+    "id": "wholesaler.target",
+    "name": "target",
+    "component": "wholesaler",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "units",
+    "value": "100",
+    "deps": []
+   },
+   {
+    "id": "wholesaler.adjustment_time",
+    "name": "adjustment_time",
+    "component": "wholesaler",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "wk",
+    "value": "4",
+    "deps": []
+   },
+   {
+    "id": "factory.inventory",
+    "name": "inventory",
+    "component": "factory",
+    "kind": "stock",
+    "dims": [],
+    "unit": "units",
+    "initialValue": "100",
+    "inflows": [
+     "factory.receiving"
+    ],
+    "outflows": [
+     "factory.shipping"
+    ],
+    "deps": [
+     "factory.receiving",
+     "factory.shipping"
+    ]
+   },
+   {
+    "id": "factory.receiving",
+    "name": "receiving",
+    "component": "factory",
+    "kind": "flow",
+    "dims": [],
+    "unit": "units/wk",
+    "equation": "factory.shipments_in",
+    "deps": [
+     "factory.shipments_in"
+    ]
+   },
+   {
+    "id": "factory.shipping",
+    "name": "shipping",
+    "component": "factory",
+    "kind": "flow",
+    "dims": [],
+    "unit": "units/wk",
+    "equation": "min(factory.orders_in, factory.inventory)",
+    "deps": [
+     "factory.orders_in",
+     "factory.inventory"
+    ]
+   },
+   {
+    "id": "factory.orders_in",
+    "name": "orders_in",
+    "component": "factory",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "input": true,
+    "inputDefault": "10",
+    "equation": "wholesaler.orders_out",
+    "deps": [
+     "wholesaler.orders_out"
+    ]
+   },
+   {
+    "id": "factory.shipments_in",
+    "name": "shipments_in",
+    "component": "factory",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "input": true,
+    "inputDefault": "10",
+    "equation": "factory.production",
+    "deps": [
+     "factory.production"
+    ]
+   },
+   {
+    "id": "factory.orders_out",
+    "name": "orders_out",
+    "component": "factory",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "output": true,
+    "equation": "factory.orders_in + (factory.target - factory.inventory) / factory.adjustment_time",
+    "deps": [
+     "factory.orders_in",
+     "factory.target",
+     "factory.inventory",
+     "factory.adjustment_time"
+    ]
+   },
+   {
+    "id": "factory.shipments_out",
+    "name": "shipments_out",
+    "component": "factory",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "output": true,
+    "equation": "factory.shipping",
+    "deps": [
+     "factory.shipping"
+    ]
+   },
+   {
+    "id": "factory.target",
+    "name": "target",
+    "component": "factory",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "units",
+    "value": "100",
+    "deps": []
+   },
+   {
+    "id": "factory.adjustment_time",
+    "name": "adjustment_time",
+    "component": "factory",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "wk",
+    "value": "4",
+    "deps": []
+   },
+   {
+    "id": "factory.production",
+    "name": "production",
+    "component": "factory",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "smooth(factory.orders_out, 3)",
+    "extra": {
+     "operators": [
+      "smooth"
+     ]
+    },
+    "deps": [
+     "factory.orders_out"
+    ]
+   }
+  ],
+  "code": []
+ },
+ "layout": {
+  "format": "pysdstudio-layout/1",
+  "nodes": {},
+  "flows": {},
+  "clouds": {},
+  "regions": {},
+  "links": {},
+  "lenses": [],
+  "stories": []
+ }
+}

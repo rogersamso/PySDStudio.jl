@@ -5,6 +5,7 @@ import type { Variable } from "../doc/types";
 import { useProject } from "../store/project";
 import { countRender } from "./perf";
 import { fmt, useRunView } from "./runView";
+import { PORT_STEP, PORT_TOP } from "./build";
 import { editKey, useCanvas } from "./state";
 import { isIdentifier } from "./model";
 
@@ -22,6 +23,12 @@ export interface RegionData extends Record<string, unknown> {
   stocks: number; flows: number; vars: number;
   color?: string;
   isComponent: boolean;
+  isModule?: boolean;
+  depth?: number;
+  components?: number;
+  submodules?: number;
+  inputs?: string;    // real components: input variable ids, "|"-separated (ports on the left edge)
+  outputs?: string;   // output variable ids (ports on the right edge)
 }
 export type VarNode = Node<VarData, "stock" | "flow" | "var">;
 export type CloudNode = Node<CloudData, "cloud">;
@@ -220,28 +227,50 @@ export const CloudNodeView = memo(function CloudNodeView({ selected }: NodeProps
   );
 });
 
+/** A real component's input or output, on its region's edge. */
+function Port({ id, side, i }: { id: string; side: "in" | "out"; i: number }) {
+  const name = id.slice(id.lastIndexOf(".") + 1).replace(/_/g, " ");
+  return (
+    <div className={`sf-port sf-port-${side}`} style={{ top: PORT_TOP + i * PORT_STEP }} title={`${side === "in" ? "input" : "output"}: ${id}`}
+      onClick={() => useProject.getState().select([id])}>
+      <span className="sf-port-dot" />
+      <span className="sf-port-label">{name}</span>
+    </div>
+  );
+}
+
 export const RegionNodeView = memo(function RegionNodeView({ data, selected }: NodeProps<RegionNode>) {
   countRender("RegionNodeView");
-  const style = data.color ? ({ "--island": data.color } as CSSProperties) : undefined;
+  const style = { "--d": data.depth ?? 0, ...(data.color ? { "--island": data.color } : {}) } as CSSProperties;
+  const mod = data.isModule ? " module" : "";
   if (data.collapsed) {
     return (
-      <div className={"sf-island-card" + (selected ? " selected" : "")} style={style}>
+      <div className={"sf-island-card" + mod + (selected ? " selected" : "")} style={style}>
         <Anchors />
         <div className="sf-card-inner">
+          {data.isModule && <div className="sf-card-kind">{data.depth ? "submodule" : "module"}</div>}
           <div className="sf-card-title">{data.title}</div>
           <div className="sf-card-counts">
+            {data.isModule && !!data.submodules && <span><b>{data.submodules}</b> submodules</span>}
+            {data.isModule && <span><b>{data.components}</b> components</span>}
             <span><b>{data.stocks}</b> stocks</span>
             <span><b>{data.flows}</b> flows</span>
-            <span><b>{data.vars}</b> variables</span>
+            {!data.isModule && <span><b>{data.vars}</b> variables</span>}
           </div>
         </div>
       </div>
     );
   }
   return (
-    <div className={"sf-island" + (selected ? " selected" : "")} style={style}>
+    <div className={"sf-island" + mod + (selected ? " selected" : "")} style={style}>
       <Anchors />
-      <div className="sf-island-title sf-region-handle">{data.title}</div>
+      {data.isModule ? (
+        <div className="sf-island-band sf-region-handle"><span className="sf-island-title">{data.title}</span></div>
+      ) : (
+        <div className="sf-island-title sf-region-handle">{data.title}</div>
+      )}
+      {data.inputs && data.inputs.split("|").map((id, i) => <Port key={id} id={id} side="in" i={i} />)}
+      {data.outputs && data.outputs.split("|").map((id, i) => <Port key={id} id={id} side="out" i={i} />)}
     </div>
   );
 });

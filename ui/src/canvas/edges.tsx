@@ -1,6 +1,7 @@
 // The notation's edges: double-line pipes, curved info links, aggregated region links.
 import { memo, useState } from "react";
 import { RIBBON_DEFAULT, useRunView } from "./runView";
+import { portPoint } from "./build";
 import { useInternalNode, useReactFlow, type Edge, type EdgeProps, type InternalNode } from "@xyflow/react";
 import type { Point } from "../doc/types";
 import { useProject } from "../store/project";
@@ -19,7 +20,9 @@ export interface AggData extends Record<string, unknown> { count: number }
 export type PipeEdge = Edge<PipeData, "pipe">;
 export type LinkEdge = Edge<LinkData, "link">;
 export type AggEdge = Edge<AggData, "agg">;
-export type MapEdge = PipeEdge | LinkEdge | AggEdge;
+export interface PortData extends Record<string, unknown> { from: string; to: string; fromIndex: number; toIndex: number; hl?: boolean }
+export type PortEdge = Edge<PortData, "port">;
+export type MapEdge = PipeEdge | LinkEdge | AggEdge | PortEdge;
 
 export function rectOf(n: InternalNode | undefined): Rect | null {
   if (!n) return null;
@@ -127,4 +130,22 @@ export const AggEdgeView = memo(function AggEdgeView({ source, target, data }: E
   );
 });
 
-export const edgeTypes = { pipe: PipeEdgeView, link: LinkEdgeView, agg: AggEdgeView };
+/** A connection between real components: from an output port to an input port. */
+export const PortEdgeView = memo(function PortEdgeView({ source, target, data, selected }: EdgeProps<PortEdge>) {
+  const s = useInternalNode(source), t = useInternalNode(target);
+  if (!s || !t) return null;
+  const sb = { ...s.internals.positionAbsolute, w: s.measured.width ?? s.width ?? 0 };
+  const tb = { ...t.internals.positionAbsolute, w: t.measured.width ?? t.width ?? 0 };
+  const a = portPoint(sb, "out", data!.fromIndex), z = portPoint(tb, "in", data!.toIndex);
+  const k = Math.max(60, Math.abs(z.x - a.x) * 0.45);
+  const d = `M${a.x},${a.y} C${a.x + k},${a.y} ${z.x - k},${z.y} ${z.x - 9},${z.y}`;
+  return (
+    <g className={"sf-conn" + (selected || data!.hl ? " hl" : "")}>
+      <path className="sf-conn-path" d={d} />
+      <path className="sf-conn-head" d={arrowHead(z, 0, 9, 4.5)} />
+      <path className="react-flow__edge-interaction" d={d} strokeWidth={14} fill="none" strokeOpacity={0} />
+    </g>
+  );
+});
+
+export const edgeTypes = { pipe: PipeEdgeView, link: LinkEdgeView, agg: AggEdgeView, port: PortEdgeView };
