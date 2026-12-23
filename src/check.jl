@@ -79,8 +79,8 @@ function build_model_dir(project::AbstractDict; session::Session = session())
 end
 
 function _build(main)
+    # a bare module: the model's files do all the `using` they need, as outside the engine
     mod = Module(:StudioBuild)
-    Core.eval(mod, :(using PySD, DimensionalData, Unitful))
     Core.eval(mod, :(include(p) = Base.include($mod, p)))
     m = Base.include(mod, main)
     m isa PySD.Model || error("$(basename(main)) doesn't end with a Model")

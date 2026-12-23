@@ -167,7 +167,9 @@ export type Op =
       };
     }
   | { op: "setLenses"; lenses: Lens[] }
-  | { op: "setStories"; stories: Story[] };
+  | { op: "setStories"; stories: Story[] }
+  /** components without a group whose titles start with a module ("CLIMATE-Carbon cycle"): group + title from it (§3.4) */
+  | { op: "groupByTitlePrefix"; seps?: string[] };
 
 // ---- API answers ---------------------------------------------------------------
 
