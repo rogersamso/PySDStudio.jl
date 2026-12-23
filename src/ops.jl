@@ -822,6 +822,7 @@ function _group_by_title_prefix!(p, seps)
     n = count(i -> splits[i] !== nothing, cands)
     (n > 0 && 2n > length(cands)) || return p
     names = Dict{String,String}()       # (lowercase prefix → module name, from the first)
+    grouped = Int[]
     for i in cands
         sp = splits[i]
         sp === nothing && continue
@@ -830,8 +831,42 @@ function _group_by_title_prefix!(p, seps)
         x["group"] = g
         x["title"] = sp[2]
         comps[i] = _follow_module!(x, comps[i], Dict())
+        push!(grouped, i)
     end
+    _nest_submodules!(comps, grouped, seps)
     return p
+end
+
+# Inside a module, titles that again share prefixes ("SUPPLY-Coal", "SUPPLY-Oil") make
+# submodules ("Energy/Supply"), recursively.  A prefix is a submodule only when at least
+# two of the module's components have it, so a separator inside a name ("CO2-eq") stays.
+function _nest_submodules!(comps, idx, seps)
+    bygroup = Dict{String,Vector{Int}}()
+    for i in idx
+        push!(get!(bygroup, comps[i]["group"], Int[]), i)
+    end
+    for (g, members) in bygroup
+        length(members) >= 2 || continue
+        splits = Dict(i => _title_split(comps[i]["title"], seps) for i in members)
+        counts = Dict{String,Int}()
+        for sp in values(splits)
+            sp === nothing || (counts[lowercase(sp[1])] = get(counts, lowercase(sp[1]), 0) + 1)
+        end
+        names = Dict{String,String}()
+        nested = Int[]
+        for i in members
+            sp = splits[i]
+            (sp === nothing || counts[lowercase(sp[1])] < 2) && continue
+            sub = get!(names, lowercase(sp[1]), _module_name(sp[1]))
+            x = copy(comps[i])
+            x["group"] = g * "/" * sub
+            x["title"] = sp[2]
+            comps[i] = _follow_module!(x, comps[i], Dict())
+            push!(nested, i)
+        end
+        isempty(nested) || _nest_submodules!(comps, nested, seps)
+    end
+    return comps
 end
 
 _OPS["groupByTitlePrefix"] = function (p, op, st)

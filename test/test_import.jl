@@ -60,7 +60,7 @@ end
         py = get(ENV, "PYSDSTUDIO_PYTHON", "python3")
         if Sys.which(py) !== nothing || isfile(py)
             e = try S.import_model(src; into = mktempdir(), python = py, pythonpath = fake) catch e; e end
-            @test e isa S.TranslationError && occursin("translate_to_julia", e.msg)
+            @test e isa S.TranslationError && occursin("PySD 3.15", e.msg)
         end
         @test_throws ArgumentError S.import_model(joinpath(MODELS_DIR, "LICENSE-test-models"))
         @test_throws ArgumentError S.import_model("/nonexistent/model.mdl")
