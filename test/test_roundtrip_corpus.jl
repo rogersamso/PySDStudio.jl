@@ -11,6 +11,15 @@ using JSON3, Tables, Dates, PySD
 
 const CORPUS = joinpath(@__DIR__, "models")
 const CORPUS_RTOL = 1e-9
+# the folder of the .mdl corpus models (found by its teacup.mdl while it is being renamed)
+if !@isdefined(MDL_DIR)
+    const MDL_DIR = let root = joinpath(@__DIR__, "models")
+        d = joinpath(root, "mdl")
+        isfile(joinpath(d, "teacup.mdl")) ? d :
+            only(p for p in readdir(root; join = true) if isfile(joinpath(p, "teacup.mdl")))
+    end
+end
+_corpus_name(file) = startswith(file, MDL_DIR * "/") ? "mdl/" * relpath(file, MDL_DIR) : relpath(file, CORPUS)
 
 """The corpus's model files: the .mdl models, the features' `test_*.mdl`, the XMILE models."""
 function corpus_models()
@@ -106,7 +115,7 @@ Every step of the round trip for one model file: `"yes"`, `"no"`, `"n/a"`,
 with notes on what failed.
 """
 function corpus_row(file)
-    row = Dict{Symbol,Any}(:model => relpath(file, CORPUS), :translated => "no", :read => "n/a",
+    row = Dict{Symbol,Any}(:model => _corpus_name(file), :translated => "no", :read => "n/a",
                            :roundtrip => "n/a", :results => "n/a", :notes => String[])
     note(s) = push!(row[:notes], _short(s))
     into = mktempdir()
@@ -131,7 +140,9 @@ function corpus_row(file)
         note("translated model doesn't run: " * sprint(showerror, e)); nothing
     end
     if row[:read] == "yes" && isdefined(S, :write_project)
-        out = mktempdir()
+        # next to the translated folder: data files keep their relative paths
+        out = joinpath(dirname(folder), "roundtrip")
+        mkpath(out)
         try
             Base.invokelatest(S.write_project, p1, out)
             p2 = S.read_project(out)

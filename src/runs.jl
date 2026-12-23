@@ -198,6 +198,8 @@ _clean(xs) = Union{Float64,Nothing}[_finite(x) for x in xs]
 
 _isconstant(var) = var.kind in (:parameter, :constant)
 _tabular(x) = x isa Number || x isa AbstractArray{<:Number}
+# a parameter's stored value (`r[name]` can't wrap an array of lookups in a DimArray)
+_stored(r, var) = getfield(r.par, var.id)
 
 function _labels(var)
     isempty(var.dims) && return [""]
@@ -222,7 +224,7 @@ function run_variables(project, r)
     for id in ids
         var = get(m.byname, Symbol(id), nothing)
         var === nothing && continue
-        _isconstant(var) && !_tabular(r[var.name]) && continue
+        _isconstant(var) && !_tabular(_stored(r, var)) && continue
         push!(out, Dict{String,Any}("id" => id, "dims" => [String(DimensionalData.name(d)) for d in var.dims],
                                     "elements" => _labels(var)))
     end
@@ -242,8 +244,8 @@ function run_series(r, ids)
     for id in ids
         var = get(r.model.byname, Symbol(id), nothing)
         var === nothing && continue
-        x = r[var.name]
         c = _isconstant(var)
+        x = c ? _stored(r, var) : r[var.name]
         c && !_tabular(x) && continue
         if isempty(var.dims)
             series[id] = Dict{String,Any}("" => _clean(c ? fill(x, n) : x))
