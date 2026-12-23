@@ -212,6 +212,7 @@ export class SceneBuilder {
       const n: VarNode = {
         id: v.id, type, position: { x: xy.x, y: xy.y }, selected: selection.has(v.id), data,
         className: v.kind === "stock" ? "sf-node-stock" : undefined,
+        zIndex: v.kind === "flow" ? 2 : undefined,   // the valve pill sits over tanks it touches
         width: v.kind === "stock" ? nodeSize(v, L.nodes[v.id]).w : undefined,
         height: v.kind === "stock" ? nodeSize(v, L.nodes[v.id]).h : undefined,
       };
