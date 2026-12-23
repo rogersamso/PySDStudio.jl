@@ -1,0 +1,69 @@
+// Project-level actions used by the toolbar, the dialogs and the keyboard shortcuts.
+import { api } from "../api/client";
+import { useProject } from "../store/project";
+import { useUi } from "./ui";
+
+function fail(e: unknown) {
+  useProject.getState().setError((e as Error).message);
+}
+
+/** Commit whatever is being typed (editors commit on blur) before a project action. */
+function commitTyping() {
+  const a = document.activeElement as HTMLElement | null;
+  if (a && a !== document.body) a.blur();
+}
+
+export async function save(path?: string): Promise<boolean> {
+  commitTyping();
+  const p = useProject.getState().project;
+  if (!p) return false;
+  if (!path && !p.path) { useUi.getState().setDialog("saveAs"); return false; }
+  // let blur commits reach the engine first
+  await new Promise((r) => setTimeout(r, 150));
+  try {
+    const r = await api.save(path);
+    const cur = useProject.getState().project;
+    if (cur) useProject.setState({ project: { ...cur, path: r.path, dirty: false } });
+    return true;
+  } catch (e) { fail(e); return false; }
+}
+
+export async function openProject(path: string) {
+  try { useProject.getState().load(await api.open(path)); } catch (e) { fail(e); }
+}
+export async function importModel(path: string, into?: string) {
+  try { useProject.getState().load(await api.import(path, into)); } catch (e) { fail(e); }
+}
+export async function newProject(name: string) {
+  try { useProject.getState().load(await api.newProject(name)); } catch (e) { fail(e); }
+}
+export async function undo() {
+  commitTyping();
+  try { await api.undo(); } catch (e) { fail(e); }
+}
+export async function redo() {
+  commitTyping();
+  try { await api.redo(); } catch (e) { fail(e); }
+}
+
+/** Delete the selected variables (regions are left to the canvas). */
+export async function deleteSelection() {
+  const s = useProject.getState();
+  const ids = s.selection.filter((id) => s.vars.has(id));
+  if (!ids.length) return;
+  await s.send(ids.map((id) => ({ op: "deleteVariable" as const, id })));
+  s.select(s.selection.filter((id) => !ids.includes(id)));
+}
+
+export async function checkModel() {
+  try {
+    const r = await api.check(true);
+    useUi.setState({ check: { at: Date.now(), ok: r.ok, global: r.global, byVar: r.diagnostics } });
+  } catch (e) { fail(e); }
+}
+
+/** Ask before throwing away unsaved changes. */
+export function confirmDiscard(): boolean {
+  const p = useProject.getState().project;
+  return !p?.dirty || window.confirm("The model has unsaved changes. Continue without saving?");
+}

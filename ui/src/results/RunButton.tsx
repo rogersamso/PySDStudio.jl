@@ -24,7 +24,7 @@ export function RunButton({ compact = false }: { compact?: boolean }) {
     keyOwners.push(token);
     const onKey = (e: KeyboardEvent) => {
       if (keyOwners[0] !== token) return;
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(); }
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !e.defaultPrevented) { e.preventDefault(); run(); }
     };
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); keyOwners.splice(keyOwners.indexOf(token), 1); };

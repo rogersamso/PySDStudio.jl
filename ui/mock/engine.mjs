@@ -38,6 +38,33 @@ function recompute(v) {
   return v;
 }
 
+// updateVariable/updateComponent: a field set to null is removed
+function dropNulls(o) { for (const k of Object.keys(o)) if (o[k] === null) delete o[k]; return o; }
+
+// expr/deps: names that are neither variables, functions, dimensions, keywords nor kwargs
+const KNOWN = new Set(["t", "t₀", "Δt", "∂t", "At", "Not", "Inf", "NaN", "true", "false", "π", "pi", "init", "order", "seed", "method",
+  "transpose", "dims", "lagged_times", "abs", "sqrt", "exp", "log", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh",
+  "min", "max", "clamp", "mod", "trunc", "round", "floor", "ceil", "inv", "length", "sum", "prod", "maximum", "minimum", "ifelse",
+  "smooth", "delay", "trend", "sample_if_true", "random_0_1", "random_uniform", "random_normal", "random_exponential", "xidz", "zidz",
+  "sum_over", "prod_over", "maximum_over", "minimum_over", "previous", "vector_sort_order", "vector_rank", "vector_reorder",
+  "vector_select", "allocate_by_priority", "allocate_available", "piecewise_linear", "constant", "lookup", "data", "parents", "u", "NoUnits"]);
+function unknownNames(expr, component) {
+  const text = (expr ?? "").replace(/"(?:[^"\\]|\\.)*"/g, '""').replace(/:[A-Za-zÀ-￿_][\wÀ-￿]*/g, "");
+  const out = new Set();
+  const ids = names();
+  const local = new Set(project.doc.variables.filter((v) => v.component === component).map((v) => v.name));
+  const dims = new Set(project.doc.dimensions.map((d) => d.name));
+  const inputs = new Set(project.doc.inputs.map((i) => i.name));
+  const code = new Set(project.doc.code.flatMap((b) => [...b.source.matchAll(/^\s*(?:const\s+|function\s+)?([A-Za-z_À-￿][\wÀ-￿!]*)\s*[(=]/gm)].map((m) => m[1])));
+  for (const m of text.matchAll(/(?<![\wÀ-￿.])([A-Za-z_À-￿][\w.À-￿!]*)(\s*=(?!=))?/g)) {
+    const w = m[1];
+    if (m[2]) continue;                      // keyword argument / selector dimension
+    if (/^\d/.test(w) || KNOWN.has(w) || ids.has(w) || local.has(w) || dims.has(w) || inputs.has(w) || code.has(w)) continue;
+    out.add(w);
+  }
+  return [...out];
+}
+
 function apply(op, patch) {
   const d = project.doc, L = project.layout;
   const pv = (v) => ((patch.variables ??= {})[v.id] = v);
@@ -52,7 +79,7 @@ function apply(op, patch) {
     }
     case "updateVariable": {
       const v = varById(op.id); if (!v) throw new Error(`no ${op.id}`);
-      Object.assign(v, op.set); recompute(v); pv(v); break;
+      Object.assign(v, op.set); dropNulls(v); recompute(v); pv(v); break;
     }
     case "deleteVariable": {
       d.variables = d.variables.filter((v) => v.id !== op.id);
@@ -91,7 +118,22 @@ function apply(op, patch) {
     }
     case "addComponent": d.components.push(op.component); (patch.components ??= {})[op.component.id] = op.component;
       if (op.region) { L.regions[op.component.id] = op.region; pl("regions", op.component.id, op.region); } break;
-    case "updateComponent": { const c = d.components.find((c) => c.id === op.id); Object.assign(c, op.set); (patch.components ??= {})[c.id] = c; break; }
+    case "updateComponent": { const c = d.components.find((c) => c.id === op.id); Object.assign(c, op.set); dropNulls(c); (patch.components ??= {})[c.id] = c; break; }
+    case "deleteComponent": {
+      d.components = d.components.filter((c) => c.id !== op.id); (patch.components ??= {})[op.id] = null;
+      for (const v of [...d.variables]) if (v.component === op.id) {
+        if (op.moveVariablesTo) { v.component = op.moveVariablesTo; pv(v); }
+        else { d.variables = d.variables.filter((w) => w !== v); (patch.variables ??= {})[v.id] = null; }
+      }
+      if (L.regions[op.id]) { delete L.regions[op.id]; pl("regions", op.id, null); }
+      break;
+    }
+    case "moveToComponent": for (const id of op.ids) { const v = varById(id); if (v) { v.component = op.component; pv(v); } } break;
+    case "deleteInput": d.inputs = d.inputs.filter((x) => x.name !== op.name); (patch.inputs ??= {})[op.name] = null; break;
+    case "setUnit": d.units = d.units.filter((x) => x.symbol !== op.unit.symbol).concat(op.unit); (patch.units ??= {})[op.unit.symbol] = op.unit; break;
+    case "deleteUnit": d.units = d.units.filter((x) => x.symbol !== op.symbol); (patch.units ??= {})[op.symbol] = null; break;
+    case "setCode": d.code = d.code.filter((x) => x.id !== op.block.id).concat(op.block); (patch.code ??= {})[op.block.id] = op.block; break;
+    case "deleteCode": d.code = d.code.filter((x) => x.id !== op.id); (patch.code ??= {})[op.id] = null; break;
     case "setDimension": d.dimensions = d.dimensions.filter((x) => x.name !== op.dimension.name).concat(op.dimension);
       (patch.dimensions ??= {})[op.dimension.name] = op.dimension; break;
     case "deleteDimension": d.dimensions = d.dimensions.filter((x) => x.name !== op.name); (patch.dimensions ??= {})[op.name] = null; break;
@@ -199,30 +241,18 @@ function fakeRun(body) {
   return id;
 }
 
-function unknownNames(v) {
-  const known = names();
-  const out = new Set();
-  for (const e of [v.equation, v.value, v.rate, v.initialValue, ...(v.parts ?? []).map((p) => p.equation)]) {
-    if (!e) continue;
-    const s = String(e).replace(/u"[^"]*"/g, "").replace(/\w+\s*=(?!=)/g, " ");
-    for (const m of s.matchAll(/(?<![\w.\u00C0-\uFFFF"])[A-Za-z_\u00C0-\uFFFF][\w\u00C0-\uFFFF.]*/g)) {
-      const w = m[0];
-      if (/^\s*\(/.test(s.slice(m.index + w.length))) continue;     // a function call
-      if (!known.has(w) && !["t", "t₀", "π", "pi", "Inf", "NaN", "true", "false", "I"].includes(w)) out.add(w);
-    }
-  }
-  return [...out];
-}
-
 function checkModel() {
   const diagnostics = {};
   for (const v of project.doc.variables) {
-    const ds = unknownNames(v).map((w) => ({ severity: "error", message: `unknown name \`${w}\``, source: "parse" }));
+    const unk = [v.equation, v.value, v.rate, v.initialValue, ...(v.parts ?? []).map((x) => x.equation)].flatMap((e) => unknownNames(e, v.component));
+    const ds = [...new Set(unk)].map((w) => ({ severity: "error", message: `Unknown name: ${w}`, source: "parse" }));
     if (v.kind === "stock" && !v.initialValue) ds.push({ severity: "error", message: "stock without an initial value", source: "build" });
     if ((v.kind === "flow" || v.kind === "auxiliary") && !v.equation) ds.push({ severity: "error", message: "no equation", source: "build" });
     if (ds.length) diagnostics[v.id] = ds;
   }
-  return { ok: Object.keys(diagnostics).length === 0, diagnostics, global: [] };
+  const global = project.doc.variables.length ? [] : [{ severity: "warning", message: "The model has no variables", source: "build" }];
+  emit("diagnostics", { type: "diagnostics", diagnostics, global });
+  return { ok: Object.keys(diagnostics).length === 0, diagnostics, global };
 }
 
 function emptyProject(name) {
@@ -241,13 +271,60 @@ function exportCsv(r) {
   return lines.join("\n") + "\n";
 }
 
+// A rough DSL writer (the real engine writes the real thing): enough to show the code view.
+function generate() {
+  const d = project.doc, files = {};
+  const lim = (l) => `(${l.slice(0, 2).map((x) => (x == null ? "Inf" : x)).map((x, i) => (x === "Inf" && i === 0 ? "-Inf" : x)).join(", ")}${l[2] != null ? ", " + l[2] : ""})`;
+  const meta = (v) => [`unit = ${v.unit ? `u"${v.unit}"` : "NoUnits"}`, v.description && `description = ${JSON.stringify(v.description)}`,
+    v.title && `title = ${JSON.stringify(v.title)}`, v.limits && `limits = ${lim(v.limits)}`, v.nonnegative && "nonnegative = true",
+    v.input && "input = true", v.output && "output = true"].filter(Boolean).join(", ");
+  const decl = (v) => `${v.name}${["parameter", "lookup", "data", "initial"].includes(v.kind) ? "" : "(t)"}${v.dims.length ? `[${v.dims.join(", ")}]` : ""}`;
+  for (const c of d.components) {
+    const vs = d.variables.filter((v) => v.component === c.id).sort((a, b) => a.name.localeCompare(b.name));
+    const ps = vs.filter((v) => ["parameter", "lookup", "data"].includes(v.kind));
+    const xs = vs.filter((v) => !ps.includes(v));
+    const L = [`${c.id} = @equations ${c.name ? c.name + " " : ""}${c.title ? `title = ${JSON.stringify(c.title)} ` : ""}begin`];
+    if (ps.length) { L.push("    @parameters begin"); for (const v of ps) L.push(`        ${decl(v)} = ${v.value ?? 0}, [${meta(v)}]`); L.push("    end"); }
+    if (xs.length) { L.push("    @variables begin"); for (const v of xs) L.push(`        ${decl(v)}${v.input && v.inputDefault ? " = " + v.inputDefault : ""}, [${meta(v)}]`); L.push("    end"); }
+    L.push("");
+    for (const v of xs) {
+      if (v.kind === "stock") {
+        const rate = (v.inflows?.length || v.outflows?.length)
+          ? [...(v.inflows ?? []).map((f, i) => (i ? "+ " : "") + f), ...(v.outflows ?? []).map((f) => "- " + f)].join(" ") : v.rate ?? "0";
+        L.push(`    ∂t(${v.name}) ~ ${rate}`, `    ${v.name}(t₀) ~ ${v.initialValue ?? 0}`);
+      } else {
+        if (v.equation) L.push(`    ${v.name} ~ ${v.equation}`);
+        for (const pt of v.parts ?? []) L.push(`    ${v.name}[${pt.selector}] ~ ${pt.equation}`);
+      }
+    }
+    L.push("end");
+    files[c.file ?? `${c.id}.jl`] = L.join("\n") + "\n";
+  }
+  if (d.dimensions.length) files["dims.jl"] = d.dimensions.map((x) => `const ${x.name}_elements = [${x.elements.map((e) => ":" + e).join(", ")}]${x.subrangeOf ? `  # ⊂ ${x.subrangeOf}` : ""}\nconst ${x.name} = Dim{:${x.name}}(${x.name}_elements)`).join("\n") + "\n";
+  if (d.units.length) files["units.jl"] = d.units.map((u) => `@unit ${u.symbol} "${u.symbol}" ${u.name} ${u.definition || "1 false"}`).join("\n") + "\n";
+  if (d.inputs.length) files["inputs.jl"] = d.inputs.map((i) => `${i.name} = excel(joinpath(@__DIR__, ${JSON.stringify(i.file)}), ${JSON.stringify(i.sheet)})`).join("\n") + `\ninputs = (; ${d.inputs.map((i) => i.name).join(", ")})\n`;
+  for (const b of d.code) files[b.file] = (files[b.file] ? files[b.file] + "\n" : "") + b.source;
+  const t = d.time, ch = (x) => (typeof x === "string" ? ":" + x : x);
+  const changing = [t.start, t.stop, t.dt, t.saveat].some((x) => typeof x === "string");
+  const timeArg = changing ? `time = (${ch(t.start)}, ${ch(t.stop)}), dt = ${ch(t.dt)}` : `time = ${t.start}:${t.dt}:${t.stop}`;
+  files[`${project.name}.jl`] = ["using PySD, Unitful, DimensionalData", "", ...Object.keys(files).map((f) => `include("${f}")`), "",
+    `${project.name} = Model(${d.components.map((c) => c.id).join(", ")}; ${timeArg}, saveat = ${ch(t.saveat)}, time_unit = u"${t.unit}"${d.inputs.length ? ", inputs" : ""}${d.numerics === "python" ? ", numerics = :python" : ""})`].join("\n") + "\n";
+  return files;
+}
+
 const FUNCTIONS = [
   ["ifelse", "ifelse(c, a, b)", "IF THEN ELSE", "logic"], ["smooth", "smooth(x, τ; order = 1, init)", "SMOOTH", "memory"],
   ["delay", "delay(x, τ; order = 1, init)", "DELAY1", "memory"], ["trend", "trend(x, τ; init)", "TREND", "memory"],
   ["sample_if_true", "sample_if_true(c, x; init)", "SAMPLE IF TRUE", "memory"], ["piecewise_linear", "piecewise_linear(x1 => y1, …)", "lookup", "lookup"],
   ["sum_over", "sum_over(x, dim)", "SUM", "arrays"], ["min", "min(a, b)", "MIN", "math"], ["max", "max(a, b)", "MAX", "math"],
   ["exp", "exp(x)", "EXP", "math"], ["log", "log(x)", "LN", "math"],
+  ["xidz", "xidz(a, b, x)", "XIDZ", "math"], ["zidz", "zidz(a, b)", "ZIDZ", "math"],
+  ["random_uniform", "random_uniform(min, max; seed)", "RANDOM UNIFORM", "random"], ["random_normal", "random_normal(min, max, mean, sd; seed)", "RANDOM NORMAL", "random"],
+  ["prod_over", "prod_over(x, dim)", "PROD", "arrays"], ["vector_sort_order", "vector_sort_order(x, direction, dim)", "VECTOR SORT ORDER", "arrays"],
+  ["allocate_by_priority", "allocate_by_priority(request, priority, width, supply, dim)", "ALLOCATE BY PRIORITY", "arrays"],
 ].map(([name, signature, vensim, category]) => ({ name, signature, vensim, category, doc: signature }));
+
+project.doc.variables.forEach(recompute);
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
@@ -276,13 +353,20 @@ http.createServer(async (req, res) => {
         emit("project", { type: "project", project }); }
       return send(res, 200, { version: project.version });
     }
-    if (p === "/api/project/code") return send(res, 200, { files: { [`${project.name}.jl`]: "# mock engine: no code generation" } });
+    if (p === "/api/project/code") return send(res, 200, { files: generate() });
     if (p === "/api/project/save") {
-      project.path = json.path ?? project.path ?? `/tmp/mock/${project.name}`; project.dirty = false;
-      return send(res, 200, { path: project.path, files: [`${project.name}.jl`, `${project.name}.studio.json`] });
+      project.path = json.path ?? project.path ?? "/tmp/mock-" + project.name; project.dirty = false;
+      return send(res, 200, { path: project.path, files: Object.keys(generate()) });
     }
     if (p === "/api/check") return send(res, 200, checkModel());
-    if (p === "/api/expr/deps") { const ds = deps(json.expr); return send(res, 200, { deps: ds, unknown: [] }); }
+    if (p === "/api/expr/deps") { const ds = deps(json.expr); return send(res, 200, { deps: ds, unknown: unknownNames(json.expr, json.component) }); }
+    if (p === "/api/fs/list") {
+      const home = process.env.HOME ?? "/";
+      const dir = path.resolve(url.searchParams.get("path") || home);
+      if (!dir.startsWith(home)) return send(res, 403, { error: "only under the home folder" });
+      const entries = fs.readdirSync(dir, { withFileTypes: true }).map((e) => ({ name: e.name, dir: e.isDirectory() }));
+      return send(res, 200, { path: dir, entries });
+    }
     if (p === "/api/functions") return send(res, 200, FUNCTIONS);
     if (p === "/api/runs" && req.method === "POST") return send(res, 200, { id: fakeRun(json) });
     if (p === "/api/runs") return send(res, 200, runs.map((r) => ({ ...r, time: undefined, data: undefined })));
