@@ -19,7 +19,7 @@ PySD = "0.14"
 julia = "1.11"
 
 [extras]
-Test = "8dfdfd4c-6c19-48d9-9b4e-6e0b1bc6a7d2"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
 test = ["Test"]
