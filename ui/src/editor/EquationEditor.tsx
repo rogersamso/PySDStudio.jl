@@ -2,7 +2,7 @@
 // Enter or leaving the editor commits (onCommit), Esc reverts, Shift+Enter adds a line.
 import { useEffect, useRef } from "react";
 import { EditorState, Prec, Compartment } from "@codemirror/state";
-import { EditorView, keymap, placeholder as cmPlaceholder, lineNumbers } from "@codemirror/view";
+import { EditorView, keymap, placeholder as cmPlaceholder, lineNumbers, tooltips } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, insertNewlineAndIndent } from "@codemirror/commands";
 import { autocompletion, acceptCompletion, completionStatus, startCompletion } from "@codemirror/autocomplete";
 import { linter, type Diagnostic as CmDiagnostic } from "@codemirror/lint";
@@ -108,6 +108,8 @@ export function EquationEditor(props: EquationEditorProps) {
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         juliaLanguage, juliaHighlight, editorTheme, bracketMatching(),
+        // tooltips in <body>: the side panel scrolls and would clip them
+        tooltips({ parent: document.body, position: "fixed" }),
         autocompletion({ override: [equationCompletions(scope)], icons: false, activateOnTypingDelay: 50 }),
         ...lintExt,
         EditorView.lineWrapping,

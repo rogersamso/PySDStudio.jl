@@ -14,7 +14,7 @@ import { countDiagnostics } from "./lib/util";
 
 const TABS: { id: SideTab; label: string }[] = [
   { id: "inspector", label: "Inspector" }, { id: "model", label: "Model" }, { id: "dimensions", label: "Dims" },
-  { id: "inputs", label: "Inputs" }, { id: "units", label: "Units" }, { id: "components", label: "Components" },
+  { id: "inputs", label: "Inputs" }, { id: "units", label: "Units" }, { id: "components", label: "Comps" },
   { id: "code", label: "Code" }, { id: "diagnostics", label: "Problems" },
 ];
 

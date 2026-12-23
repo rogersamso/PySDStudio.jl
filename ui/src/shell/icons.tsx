@@ -25,7 +25,7 @@ export const Icon = {
   Parameter: (p: P) => <Svg {...p}><path d="M8 2.5 13.5 8 8 13.5 2.5 8z" /></Svg>,
   Lookup: (p: P) => <Svg {...p}><path d="M2 13.5h12M2 2.5v11" /><path d="M3.5 11.5 6 8l2.5 1.5 4-6" /></Svg>,
   Data: (p: P) => <Svg {...p}><circle cx="8" cy="8" r="6" /><path d="M8 4.5V8l2.5 1.5" /></Svg>,
-  Initial: (p: P) => <Svg {...p}><text x="1.5" y="12" fontSize="10" fill="currentColor" stroke="none" fontFamily="serif">t₀</text></Svg>,
+  Initial: (p: P) => <Svg {...p}><text x="0.5" y="12.5" fontSize="12" fill="currentColor" stroke="none" fontStyle="italic" fontFamily="Georgia, serif">t</text><text x="7" y="14.5" fontSize="8" fill="currentColor" stroke="none" fontFamily="sans-serif">0</text></Svg>,
   Link: (p: P) => <Svg {...p}><path d="M2.5 12.5C4 6 9 3.5 13 4" /><path d="m10.5 2 2.5 2-2 2.5" /></Svg>,
   Region: (p: P) => <Svg {...p}><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" strokeDasharray="2 1.6" /><path d="M1.5 5.5h13" /></Svg>,
   Check: (p: P) => <Svg {...p}><path d="m3 8.5 3 3 7-7" /></Svg>,

@@ -134,9 +134,12 @@ function VariableInspector({ v }: { v: Variable }) {
         {v.kind === "stock" && <StockBody v={v} upd={upd} />}
         {(v.kind === "auxiliary" || v.kind === "flow" || v.kind === "initial") && (
           <>
-            {!(v.parts?.length && !v.equation) && (
+            {v.parts?.length && !v.equation ? (
+              <div className="muted small row">Defined by the partial equations below.
+                <button className="link-btn" onClick={() => upd({ equation: "0" })}>add one for the rest</button></div>
+            ) : (
               <EquationEditor value={v.equation ?? ""} component={v.component} varId={v.id} acceptRefs ariaLabel="equation"
-                placeholder={v.parts?.length ? "equation for the rest (optional)" : "equation, e.g. a * b"} onCommit={(equation) => upd({ equation })} />
+                placeholder={v.parts?.length ? "equation for the rest (optional)" : "equation, e.g. a * b"} onCommit={(equation) => upd({ equation: equation || (v.parts?.length ? CLEAR : "") })} />
             )}
             {v.kind === "initial" && <small className="muted">Computed once, at the start (no (t)).</small>}
           </>

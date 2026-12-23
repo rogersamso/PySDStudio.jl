@@ -16,7 +16,7 @@ function bounds(pts: LookupPoint[]) {
   return { x0, x1, y0: y0 - (y0 === 0 ? 0 : py), y1: y1 + py };
 }
 
-function ticks(a: number, b: number, n = 4): number[] {
+function ticks(a: number, b: number, n = 6): number[] {
   const step = niceStep((b - a) * 100 / n) ;
   const out: number[] = [];
   for (let v = Math.ceil(a / step) * step; v <= b + 1e-9; v += step) out.push(Number(v.toPrecision(10)));

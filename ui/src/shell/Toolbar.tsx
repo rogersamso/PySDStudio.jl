@@ -8,9 +8,12 @@ import { installShortcuts } from "./shortcuts";
 import { save, undo, redo, confirmDiscard } from "./actions";
 import { FileDialog } from "./FileDialog";
 import { CodeView } from "./CodeView";
-// Run button: owned by the results agent. When ui/src/results/RunButton.tsx exists, import it here:
-//   import { RunButton } from "../results/RunButton";
-// and render <RunButton/> in the "run" slot below. (TODO at merge.)
+import type { ComponentType } from "react";
+// Run button: owned by the results part (ui/src/results/RunButton.tsx). Loaded with a glob so this
+// file builds whether or not that file is there yet; once merged this is a plain static import.
+const runButtonModule = Object.values(import.meta.glob<{ RunButton?: ComponentType<{ compact?: boolean }> }>(
+  "../results/RunButton.tsx", { eager: true }))[0];
+const RunButton = runButtonModule?.RunButton;
 
 const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 const MOD = isMac ? "⌘" : "Ctrl+";
@@ -84,7 +87,7 @@ export function Toolbar() {
       <div className="tb-group">
         <Btn title="Show the generated DSL code" active={codeOpen} onClick={toggleCode} label="Code"><Icon.Code /></Btn>
       </div>
-      <div className="tb-group tb-run">{/* run slot: <RunButton/> (results agent) */}</div>
+      <div className="tb-group tb-run">{RunButton && <RunButton />}</div>
       {dialog && <FileDialog mode={dialog} onClose={() => setDialog(null)} />}
       {codeOpen && <CodeView onClose={toggleCode} />}
     </div>
