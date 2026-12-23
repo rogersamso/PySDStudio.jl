@@ -245,7 +245,8 @@ export const RegionNodeView = memo(function RegionNodeView({ data, selected }: N
   const mod = data.isModule ? " module" : "";
   if (data.collapsed) {
     return (
-      <div className={"sf-island-card" + mod + (selected ? " selected" : "")} style={style}>
+      <div className={"sf-island-card" + mod + (selected ? " selected" : "")}
+        style={{ ...style, "--chars": Math.max(4, data.title.length) } as CSSProperties}>
         <Anchors />
         <div className="sf-card-inner">
           {data.isModule && <div className="sf-card-kind">{data.depth ? "submodule" : "module"}</div>}

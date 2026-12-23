@@ -12,7 +12,7 @@ import { useTool, type Tool } from "./tools";
 import { editKey, useCanvas } from "./state";
 import { nodeTypes, type MapNode } from "./nodes";
 import { edgeTypes, rectOf, type MapEdge } from "./edges";
-import { SceneBuilder, type RegionBox } from "./build";
+import { SceneBuilder, computeScene, type RegionBox } from "./build";
 import { autoName, cloudKey, cloudNodeId as cloudNodeIdOf, newVariable, regionNodeId } from "./model";
 import { clipToRect, nodeSize, pipeRoute } from "./geometry";
 import { planModules, planPlacement, unplaced } from "./autolayout";
@@ -21,7 +21,7 @@ import { Navigator } from "./Navigator";
 import { useCanvasKeys } from "./keys";
 import { tidyUp } from "./tidy";
 import { perf } from "./perf";
-import { buildHierarchy, descendants, FULL_ZOOM, isModule, zoomLevel } from "./hierarchy";
+import { descendants, FULL_ZOOM, isModule } from "./hierarchy";
 import { fmt, useRunViewSync } from "./runView";
 import { applyNodeChanges } from "./rfchanges";
 import { requestInsertRef } from "./events";
@@ -30,6 +30,8 @@ const DEBUG = new URLSearchParams(typeof location !== "undefined" ? location.sea
 
 /** Below this zoom, regions collapse to cards. */
 export const COLLAPSE_ZOOM = FULL_ZOOM;
+/** A module opens (shows its children) when its card would be wider or taller than this on screen. */
+const OPEN_W = 640, OPEN_H = 420;
 /** From this zoom on, parameters show their value after the name. */
 export const DETAIL_ZOOM = 0.9;
 
@@ -92,9 +94,27 @@ function MapInner() {
   const selection = useProject((s) => s.selection);
   const tool = useTool((s) => s.tool);
   const placed = useCanvas((s) => s.placed);
-  const levels = useMemo(() => (project ? buildHierarchy(project).levels : 1), [project?.doc.components, project?.layout.regions]); // eslint-disable-line react-hooks/exhaustive-deps
-  const level = useViewportStore((s) => zoomLevel(s.transform[2], levels));
-  const collapsed = level !== null;
+  // the scene (positions, region boxes, hierarchy) is computed once per change and shared with the build
+  const pos = useCallback((id: string): Point | undefined => {
+    const L = project?.layout;
+    if (!L) return undefined;
+    if (id.startsWith("cloud:")) return placed[id] ?? L.clouds[id.slice(6)];
+    return placed[id] ?? L.nodes[id];
+  }, [project, placed]);
+  const scene = useMemo(() => (project ? computeScene(project, vars, pos) : null), [project, vars, pos]);
+  // semantic zoom by size: a module opens when its card would be big on screen; variables from FULL_ZOOM
+  const openKey = useViewportStore((s) => {
+    const z = s.transform[2];
+    if (z >= FULL_ZOOM || !scene) return "*";
+    const out: string[] = [];
+    for (const m of scene.hier.modules) {
+      const b = scene.regionBoxes.get(m);
+      if (b && (b.w * z > OPEN_W || b.h * z > OPEN_H)) out.push(m);
+    }
+    return out.join("|");
+  });
+  const expanded = useMemo(() => (openKey === "*" ? null : new Set(openKey.split("|").filter(Boolean))), [openKey]);
+  const collapsed = expanded !== null;
   const detail = useViewportStore((s) => s.transform[2] >= DETAIL_ZOOM);
   const motion = useCanvas((s) => s.motion);
   const runData = useRunViewSync();
@@ -121,20 +141,15 @@ function MapInner() {
   }, [rf]);
 
   const built = useMemo(() => {
-    if (!project) return { nodes: [] as MapNode[], edges: [] as MapEdge[] };
+    if (!project || !scene) return { nodes: [] as MapNode[], edges: [] as MapEdge[] };
     const t0 = performance.now();
-    const L = project.layout;
-    const pos = (id: string): Point | undefined => {
-      if (id.startsWith("cloud:")) return placed[id] ?? L.clouds[id.slice(6)];
-      return placed[id] ?? L.nodes[id];
-    };
     const r = builder.current.build({
-      project, vars, pos, selection: selSet, level, withRegions: true,
+      project, vars, pos, selection: selSet, level: null, expanded, scene, withRegions: true,
       regionVisible: visibleRegions ? (k) => visibleRegions.has(k) : undefined,
     });
     perf.record("build", performance.now() - t0, r.nodes.length + r.edges.length);
     return r;
-  }, [project, vars, placed, selSet, level, visibleRegions]);
+  }, [project, vars, pos, scene, selSet, expanded, visibleRegions]);
 
   const [nodes, setNodes] = useState<MapNode[]>([]);
   const [edges, setEdges] = useState<MapEdge[]>([]);
