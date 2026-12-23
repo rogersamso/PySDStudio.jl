@@ -231,7 +231,7 @@ Start PySDStudio: the engine on `host:port` with a new token, written with
 its URL and the process id to `~/.pysdstudio/server.json` (mode 600), and
 open the browser (`open`) at the UI. `path` opens a project folder (or its main
 `.jl`) first. In a script (`wait`) it serves until interrupted; in the REPL it
-returns the server (`close(server)` stops it).
+returns the server ([`stop_studio`](@ref) stops it).
 
 ```julia
 using PySDStudio
@@ -246,7 +246,7 @@ function studio(; port::Integer = 8765, open::Bool = true, path = nothing, host:
     if path !== nothing
         set_project!(s, read_project(expanduser(path)))
     end
-    s.server === nothing || (try close(s.server) catch end)
+    stop_studio(s)
     server = HTTP.serve!(req -> handle(s, req), host, port; listenany = port == 0)
     s.server = server
     realport = HTTP.port(server)
@@ -260,10 +260,32 @@ function studio(; port::Integer = 8765, open::Bool = true, path = nothing, host:
             Base.wait(server)
         catch e
             e isa InterruptException || rethrow()
-            close(server)
+            stop_studio(s)
         end
     end
     return server
+end
+
+"""
+    stop_studio(s = session())
+
+Stop the server: end the event streams (an open stream would keep `close`
+waiting), then close it.
+"""
+function stop_studio(s::Session = session())
+    lock(s.lock) do
+        for c in s.clients
+            try close(c) catch end
+        end
+        empty!(s.clients)
+    end
+    server, s.server = s.server, nothing
+    server === nothing && return nothing
+    try
+        HTTP.forceclose(server)
+    catch
+    end
+    return nothing
 end
 
 function _write_info(file, url, token)

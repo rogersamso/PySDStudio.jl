@@ -1,4 +1,4 @@
-using Test, PySDStudio, JSON3, HTTP
+using Test, PySDStudio, PySD, JSON3, HTTP
 const P = PySDStudio
 const FIXTURES = joinpath(@__DIR__, "fixtures")
 const DSL = joinpath(FIXTURES, "dsl")

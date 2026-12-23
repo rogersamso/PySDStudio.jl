@@ -12,7 +12,7 @@
         auth = ["Authorization" => "Bearer secret", "X-Client" => "ui-test", "Content-Type" => "application/json"]
         get(path; h = auth) = HTTP.get(url * path, h; status_exception = false)
         post(path, body; h = auth) = HTTP.post(url * path, h, JSON3.write(body); status_exception = false)
-        body(r) = JSON3.read(String(r.body))
+        body(r) = JSON3.read(String(copy(r.body)))
 
         @test get("/api/health"; h = []).status == 401
         @test get("/api/health?token=secret"; h = []).status == 401       # only events and export take ?token
@@ -54,7 +54,7 @@
         @test HTTP.post(url * "/api/ops", auth, "not json"; status_exception = false).status == 400
 
         @test body(post("/api/undo", Dict())).version == 2
-        @test body(get("/api/project")).doc.variables[end].value == "70"
+        @test only(v for v in body(get("/api/project")).doc.variables if v.id == "room_temperature").value == "70"
         @test body(post("/api/redo", Dict())).version == 3
 
         code = body(get("/api/project/code")).files
@@ -91,6 +91,6 @@
         @test r.status == 200 && body(r).ok
         @test get("/").status in (200, 404)
     finally
-        close(server)
+        P.stop_studio(s)
     end
 end
