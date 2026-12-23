@@ -1,10 +1,14 @@
 // A stand-in for the Julia engine, for UI development only: `node mock/engine.mjs [fixture.json]`.
 // Implements the API of docs/design.md §5 roughly: project, ops (with patches), events,
-// undo (snapshot), runs with made-up series, functions, expr/deps. Port $PORT (default 8765), no auth.
+// undo (snapshot), runs, functions, expr/deps. Port $PORT (default 8765), no auth.
+// Runs: scalar variables are simulated (sim.mjs, Euler); arrayed ones get made-up series.
+// A run goes queued → running → done/error with `run` events, $MOCK_RUN_MS apart (default 300).
+// An unknown name in an equation makes the run fail (like the engine), so error UIs can be tried.
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { simulate, SimError } from "./sim.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixture = process.argv[2] ?? path.join(here, "../../test/fixtures/teacup.project.json");
@@ -91,6 +95,21 @@ function apply(op, patch) {
     case "setDimension": d.dimensions = d.dimensions.filter((x) => x.name !== op.dimension.name).concat(op.dimension);
       (patch.dimensions ??= {})[op.dimension.name] = op.dimension; break;
     case "deleteDimension": d.dimensions = d.dimensions.filter((x) => x.name !== op.name); (patch.dimensions ??= {})[op.name] = null; break;
+    case "deleteComponent": {
+      d.components = d.components.filter((c) => c.id !== op.id); (patch.components ??= {})[op.id] = null;
+      for (const v of d.variables) if (v.component === op.id) {
+        if (op.moveVariablesTo) { v.component = op.moveVariablesTo; pv(v); }
+      }
+      if (!op.moveVariablesTo) for (const v of d.variables.filter((v) => v.component === op.id)) apply({ op: "deleteVariable", id: v.id }, patch);
+      if (L.regions[op.id]) { delete L.regions[op.id]; pl("regions", op.id, null); }
+      break;
+    }
+    case "moveToComponent": for (const id of op.ids) { const v = varById(id); if (!v) throw new Error(`no ${id}`); v.component = op.component; pv(v); } break;
+    case "deleteInput": d.inputs = d.inputs.filter((x) => x.name !== op.name); (patch.inputs ??= {})[op.name] = null; break;
+    case "setUnit": d.units = d.units.filter((x) => x.symbol !== op.unit.symbol).concat(op.unit); (patch.units ??= {})[op.unit.symbol] = op.unit; break;
+    case "deleteUnit": d.units = d.units.filter((x) => x.symbol !== op.symbol); (patch.units ??= {})[op.symbol] = null; break;
+    case "setCode": d.code = d.code.filter((x) => x.id !== op.block.id).concat(op.block); (patch.code ??= {})[op.block.id] = op.block; break;
+    case "deleteCode": d.code = d.code.filter((x) => x.id !== op.id); (patch.code ??= {})[op.id] = null; break;
     case "setInput": d.inputs = d.inputs.filter((x) => x.name !== op.input.name).concat(op.input); (patch.inputs ??= {})[op.input.name] = op.input; break;
     case "setTime": Object.assign(d.time, op.time); patch.time = d.time; break;
     case "setNumerics": d.numerics = op.numerics; patch.numerics = op.numerics; break;
@@ -113,22 +132,113 @@ function fullPatch() {
     layout: { nodes: L.nodes, flows: L.flows, clouds: L.clouds, regions: L.regions, links: L.links }, lenses: L.lenses, stories: L.stories };
 }
 
-function fakeRun(body) {
-  const id = "r" + (runs.length + 1);
-  const t = project.doc.time;
-  const n = Math.round((t.stop - t.start) / t.saveat) + 1;
-  const run = { id, name: body.name ?? `Run ${runs.length + 1}`, status: "done", createdAt: new Date().toISOString(),
-    params: body.params ?? {}, seconds: 0.1 };
-  run.time = Array.from({ length: n }, (_, i) => t.start + i * t.saveat);
-  run.data = {};
-  project.doc.variables.forEach((v, k) => {
-    const elems = v.dims.length ? project.doc.dimensions.find((d) => d.name === v.dims[0])?.elements ?? [""] : [""];
-    run.data[v.id] = Object.fromEntries(elems.map((e, j) => [e, run.time.map((x) =>
-      v.kind === "parameter" ? Number(body.params?.[v.id] ?? v.value) || 1 : 70 + (110 + 10 * j) * Math.exp(-x / (5 + k)))]));
+const RUN_MS = Number(process.env.MOCK_RUN_MS ?? 300);
+const publicRun = (r) => ({ ...r, time: undefined, data: undefined });
+let runCounter = 0;
+
+function arrayValue(value, j) {
+  if (Array.isArray(value)) return Number(value[j]) || 1;
+  const m = /^\s*\[(.*)\]\s*$/.exec(String(value ?? ""));
+  if (m) return Number(m[1].split(/[,;\s]+/).filter(Boolean)[j]) || 1;
+  return Number(value) || 1;
+}
+
+function fakeSeries(run, body, doc) {
+  const t = doc.time;
+  const num = (x) => (typeof x === "number" ? x : Number(doc.variables.find((v) => v.id === x)?.value ?? 0));
+  const [start, stop, saveat] = [num(t.start), num(t.stop), num(t.saveat) || num(t.dt) || 1];
+  const n = Math.round((stop - start) / saveat) + 1;
+  const time = Array.from({ length: n }, (_, i) => start + i * saveat);
+  const data = {};
+  doc.variables.forEach((v, k) => {
+    const elems = v.dims.length ? doc.dimensions.find((d) => d.name === v.dims[0])?.elements ?? [""] : [""];
+    data[v.id] = Object.fromEntries(elems.map((e, j) => [e, time.map((x) =>
+      v.kind === "parameter" ? arrayValue(body.params?.[v.id] ?? v.value, j) : 70 + (110 + 10 * j) * Math.exp(-x / (5 + k)))]));
   });
+  return { time, data };
+}
+
+function computeRun(run, body, doc) {
+  const fake = fakeSeries(run, body, doc);
+  try {
+    const r = simulate(doc, body.params ?? {});
+    run.time = r.time;
+    run.data = { ...r.data };
+    // arrayed variables: made-up series on the simulated time axis
+    for (const id of r.skipped) {
+      const f = fake.data[id];
+      run.data[id] = Object.fromEntries(Object.entries(f).map(([e, ys]) => [e, r.time.map((_, i) => ys[Math.min(i, ys.length - 1)])]));
+    }
+  } catch (e) {
+    if (e instanceof SimError && /UndefVarError|loop/.test(e.message)) throw e;
+    run.time = fake.time; run.data = fake.data;     // expressions the mini simulator can't read: fake it
+  }
+}
+
+function fakeRun(body) {
+  const id = "r" + ++runCounter;
+  const doc = clone(project.doc);
+  if (body.time) Object.assign(doc.time, body.time);
+  const run = { id, name: body.name ?? `Run ${runCounter}`, status: "queued", createdAt: new Date().toISOString(),
+    params: body.params ?? {} };
   runs.push(run);
-  emit("run", { type: "run", run: { ...run, time: undefined, data: undefined } });
+  emit("run", { type: "run", run: publicRun(run) });
+  const t0 = Date.now();
+  setTimeout(() => {
+    if (!runs.includes(run)) return;
+    run.status = "running";
+    emit("run", { type: "run", run: publicRun(run) });
+    setTimeout(() => {
+      if (!runs.includes(run)) return;
+      try { computeRun(run, body, doc); run.status = "done"; }
+      catch (e) { run.status = "error"; run.error = e.message; run.time = []; run.data = {}; }
+      run.seconds = (Date.now() - t0) / 1000;
+      emit("run", { type: "run", run: publicRun(run) });
+    }, RUN_MS);
+  }, Math.min(50, RUN_MS));
   return id;
+}
+
+function unknownNames(v) {
+  const known = names();
+  const out = new Set();
+  for (const e of [v.equation, v.value, v.rate, v.initialValue, ...(v.parts ?? []).map((p) => p.equation)]) {
+    if (!e) continue;
+    const s = String(e).replace(/u"[^"]*"/g, "").replace(/\w+\s*=(?!=)/g, " ");
+    for (const m of s.matchAll(/(?<![\w.\u00C0-\uFFFF"])[A-Za-z_\u00C0-\uFFFF][\w\u00C0-\uFFFF.]*/g)) {
+      const w = m[0];
+      if (/^\s*\(/.test(s.slice(m.index + w.length))) continue;     // a function call
+      if (!known.has(w) && !["t", "t₀", "π", "pi", "Inf", "NaN", "true", "false", "I"].includes(w)) out.add(w);
+    }
+  }
+  return [...out];
+}
+
+function checkModel() {
+  const diagnostics = {};
+  for (const v of project.doc.variables) {
+    const ds = unknownNames(v).map((w) => ({ severity: "error", message: `unknown name \`${w}\``, source: "parse" }));
+    if (v.kind === "stock" && !v.initialValue) ds.push({ severity: "error", message: "stock without an initial value", source: "build" });
+    if ((v.kind === "flow" || v.kind === "auxiliary") && !v.equation) ds.push({ severity: "error", message: "no equation", source: "build" });
+    if (ds.length) diagnostics[v.id] = ds;
+  }
+  return { ok: Object.keys(diagnostics).length === 0, diagnostics, global: [] };
+}
+
+function emptyProject(name) {
+  const cid = `${name}_view`;
+  return { format: "pysdstudio/1", name, path: null, version: project.version + 1, dirty: false,
+    doc: { time: { start: 0, stop: 100, dt: 0.25, saveat: 1, unit: "yr" }, numerics: "julia", dimensions: [], units: [],
+      inputs: [], components: [{ id: cid, name: null, title: name, metadata: {} }], variables: [], code: [] },
+    layout: { format: "pysdstudio-layout/1", nodes: {}, flows: {}, clouds: {}, regions: {}, links: {}, lenses: [], stories: [] } };
+}
+
+function exportCsv(r) {
+  const cols = [];
+  for (const [id, els] of Object.entries(r.data)) for (const e of Object.keys(els)) cols.push([e ? `${id}[${e}]` : id, els[e]]);
+  const lines = [["time", ...cols.map((c) => c[0])].join(",")];
+  r.time.forEach((t, i) => lines.push([t, ...cols.map((c) => c[1][i] ?? "")].join(",")));
+  return lines.join("\n") + "\n";
 }
 
 const FUNCTIONS = [
@@ -167,20 +277,49 @@ http.createServer(async (req, res) => {
       return send(res, 200, { version: project.version });
     }
     if (p === "/api/project/code") return send(res, 200, { files: { [`${project.name}.jl`]: "# mock engine: no code generation" } });
-    if (p === "/api/project/save") return send(res, 200, { path: "/tmp/mock", files: [] });
-    if (p === "/api/check") return send(res, 200, { ok: true, diagnostics: {}, global: [] });
+    if (p === "/api/project/save") {
+      project.path = json.path ?? project.path ?? `/tmp/mock/${project.name}`; project.dirty = false;
+      return send(res, 200, { path: project.path, files: [`${project.name}.jl`, `${project.name}.studio.json`] });
+    }
+    if (p === "/api/check") return send(res, 200, checkModel());
     if (p === "/api/expr/deps") { const ds = deps(json.expr); return send(res, 200, { deps: ds, unknown: [] }); }
     if (p === "/api/functions") return send(res, 200, FUNCTIONS);
     if (p === "/api/runs" && req.method === "POST") return send(res, 200, { id: fakeRun(json) });
     if (p === "/api/runs") return send(res, 200, runs.map((r) => ({ ...r, time: undefined, data: undefined })));
+    const x = /^\/api\/runs\/([^/]+)\/export$/.exec(p);
+    if (x) {
+      const r = runs.find((y) => y.id === x[1]); if (!r || r.status !== "done") return send(res, 404, { error: "no finished run " + x[1] });
+      const fmt = url.searchParams.get("format") ?? "csv";
+      if (fmt === "parquet") return send(res, 501, { error: "mock engine: parquet export not implemented" });
+      // the mock writes CSV for xlsx too (the engine writes a real workbook)
+      res.writeHead(200, { "Content-Type": fmt === "csv" ? "text/csv" : "application/octet-stream",
+        "Content-Disposition": `attachment; filename="${project.name}-${r.name.replace(/[^\w.-]+/g, "_")}.${fmt}"` });
+      return res.end(exportCsv(r));
+    }
     const m = /^\/api\/runs\/([^/]+)(\/series)?$/.exec(p);
     if (m) {
       const r = runs.find((x) => x.id === m[1]); if (!r) return send(res, 404, { error: "no run" });
       if (req.method === "DELETE") { runs.splice(runs.indexOf(r), 1); return send(res, 200, { ok: true }); }
-      if (m[2]) return send(res, 200, { time: r.time, series: Object.fromEntries(json.ids.map((i) => [i, r.data[i]])) });
-      return send(res, 200, { ...r, time: undefined, data: undefined, variables: project.doc.variables.map((v) => ({ id: v.id, dims: v.dims, elements: Object.keys(r.data[v.id] ?? {}) })) });
+      if (m[2]) {
+        if (r.status !== "done") return send(res, 409, { error: `run ${r.id} is ${r.status}` + (r.error ? `: ${r.error}` : "") });
+        return send(res, 200, { time: r.time, series: Object.fromEntries(json.ids.filter((i) => r.data[i]).map((i) => [i, r.data[i]])) });
+      }
+      return send(res, 200, { ...publicRun(r), variables: Object.keys(r.data ?? {}).map((id) => {
+        const v = varById(id); return { id, dims: v?.dims ?? [], elements: Object.keys(r.data[id]) }; }) });
     }
-    if (p === "/api/project/open" || p === "/api/project/new" || p === "/api/project/import") return send(res, 200, project);
+    if (p === "/api/project/new") {
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(json.name ?? "")) return send(res, 400, { error: `invalid model name ${JSON.stringify(json.name)}: use a Julia identifier` });
+      project = emptyProject(json.name); undo.length = 0; redo.length = 0;
+      emit("project", { type: "project", project });
+      return send(res, 200, project);
+    }
+    if (p === "/api/project/open" || p === "/api/project/import") {
+      if (json.path && fs.existsSync(json.path) && json.path.endsWith(".project.json")) {
+        project = { ...JSON.parse(fs.readFileSync(json.path, "utf8")), version: project.version + 1 };
+        emit("project", { type: "project", project });
+      }
+      return send(res, 200, project);
+    }
     send(res, 404, { error: `mock engine: ${p} not implemented` });
   } catch (e) {
     send(res, 400, { error: e.message });
