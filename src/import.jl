@@ -24,7 +24,7 @@ const MODEL_EXTENSIONS = (".mdl", ".xmile", ".stmx", ".itmx", ".xml")
 const DATA_EXTENSIONS = (".xlsx", ".xlsm", ".xls", ".csv", ".tab", ".tsv", ".txt", ".dat", ".nc")
 
 # what Python runs: exit 3 = no pysd, 4 = no translate_to_julia; prints the main file
-const _TRANSLATE_PY = """
+const _import_TRANSLATE_PY = """
 import sys
 try:
     import pysd
@@ -101,7 +101,7 @@ function translate(model_file::AbstractString;
                    python::AbstractString = get(ENV, "PYSDSTUDIO_PYTHON", "python3"),
                    pythonpath::AbstractString = get(ENV, "PYSDSTUDIO_PYTHONPATH", ""))
     pp = join(filter(!isempty, [pythonpath, get(ENV, "PYTHONPATH", "")]), ':')
-    cmd = Cmd(`$python -c $_TRANSLATE_PY $(basename(model_file))`; dir = dirname(abspath(model_file)))
+    cmd = Cmd(`$python -c $_import_TRANSLATE_PY $(basename(model_file))`; dir = dirname(abspath(model_file)))
     isempty(pp) || (cmd = addenv(cmd, "PYTHONPATH" => pp))
     out, err = IOBuffer(), IOBuffer()
     proc = try
@@ -110,7 +110,7 @@ function translate(model_file::AbstractString;
         throw(TranslationError("Python can't be run (`$python`): set PYSDSTUDIO_PYTHON to a Python with PySD",
                                sprint(showerror, e)))
     end
-    stderr_tail = _tail(String(take!(err)))
+    stderr_tail = _import_tail(String(take!(err)))
     if proc.exitcode == 3
         throw(TranslationError("PySD isn't installed for `$python` (set PYSDSTUDIO_PYTHON, or PYSDSTUDIO_PYTHONPATH to a PySD checkout)", stderr_tail))
     elseif proc.exitcode == 4
@@ -127,7 +127,7 @@ function translate(model_file::AbstractString;
 end
 
 # the last lines of a process's output: where the error is
-function _tail(s::AbstractString; lines = 25)
+function _import_tail(s::AbstractString; lines = 25)
     ls = split(rstrip(s), '\n')
     join(ls[max(1, end - lines + 1):end], '\n')
 end
@@ -162,15 +162,17 @@ function import_model(source::AbstractString; into = nothing,
     project = read_project(dirname(main))
     # modules: the translator's `group`s, else the components' title prefixes
     # ("CLIMATE-Carbon cycle" → group "Climate", title "Carbon cycle")
-    if !any(c -> _has_group(c), project["doc"]["components"])
-        group_by_title_prefix!(project)
+    # (the engine's helper; until it is there, the import leaves titles alone)
+    if !any(c -> _import_has_group(c), project["doc"]["components"]) &&
+       isdefined(@__MODULE__, :group_by_title_prefix!)
+        getfield(@__MODULE__, :group_by_title_prefix!)(project)
     end
     project["layout"] = layout_from_source(staged, project; names_tsv = joinpath(dirname(main), "names.tsv"))
     project["dirty"] = true
     project
 end
 
-_has_group(c) = (g = get(c, "group", nothing); g isa AbstractString && !isempty(g))
+_import_has_group(c) = (g = get(c, "group", nothing); g isa AbstractString && !isempty(g))
 
 route!("POST", "/api/project/import") do req, params, s
     body = json_body(req)

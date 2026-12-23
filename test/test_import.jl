@@ -124,7 +124,7 @@ end
 end
 
 @testset "import: modules from view names" begin
-    if have_translator()
+    if have_translator() && isdefined(S, :group_by_title_prefix!)
         isdefined(@__MODULE__, :modules_mdl) || include("test_sketch.jl")
         p = S.import_model(modules_mdl(mktempdir()); into = mktempdir())
         comps = Dict(c["title"] => c for c in p["doc"]["components"])

@@ -40,20 +40,20 @@ The session's runs (created the first time).
 """
 runstore(s) = lock(() -> get!(RunStore, s.cache, "runs")::RunStore, s.lock)
 
-_record(st::RunStore, id) = (i = findfirst(r -> r["id"] == id, st.records); i === nothing ? nothing : st.records[i])
+_runs_record(st::RunStore, id) = (i = findfirst(r -> r["id"] == id, st.records); i === nothing ? nothing : st.records[i])
 
 # what a run event and GET /api/runs show: a copy
-_public(rec) = Dict{String,Any}(k => v for (k, v) in rec)
+_runs_public(rec) = Dict{String,Any}(k => v for (k, v) in rec)
 
-function _set_status!(s, st::RunStore, id, status; kw...)
+function _runs_set_status!(s, st::RunStore, id, status; kw...)
     rec = lock(st.lock) do
-        r = _record(st, id)
+        r = _runs_record(st, id)
         r === nothing && return nothing
         r["status"] = status
         for (k, v) in kw
             r[String(k)] = v
         end
-        _public(r)
+        _runs_public(r)
     end
     rec === nothing || emit!(s, "run", Dict("type" => "run", "run" => rec))
     rec
@@ -70,13 +70,13 @@ first dimension slowest); `inputs`: input name → `Dict("file" => …, "sheet" 
 function submit_run(s; name = nothing, params = Dict{String,Any}(), inputs = Dict{String,Any}(),
                     time = Dict{String,Any}())
     project = deepcopy(s.project)
-    _check_params(project, params)
+    _runs_check_params(project, params)
     if !isempty(time)
         bad = setdiff(keys(time), ("start", "stop", "dt", "saveat", "unit"))
         isempty(bad) || throw(ApiError(400, "time: unknown settings $(join(bad, ", "))"))
         merge!(project["doc"]["time"], time)
     end
-    ins = _run_inputs(project, inputs)
+    ins = _runs_run_inputs(project, inputs)
     st = runstore(s)
     rec = lock(st.lock) do
         st.counter += 1
@@ -85,16 +85,16 @@ function submit_run(s; name = nothing, params = Dict{String,Any}(), inputs = Dic
                              "createdAt" => Dates.format(Dates.now(Dates.UTC), dateformat"yyyy-mm-ddTHH:MM:SS") * "Z",
                              "params" => params)
         push!(st.records, r)
-        st.jobs[id] = () -> _execute(s, st, id, project, params, ins)
-        _public(r)
+        st.jobs[id] = () -> _runs_execute(s, st, id, project, params, ins)
+        _runs_public(r)
     end
     emit!(s, "run", Dict("type" => "run", "run" => rec))
-    _ensure_worker!(st)
+    _runs_ensure_worker!(st)
     put!(st.queue, rec["id"])
     rec["id"]
 end
 
-function _check_params(project, params)
+function _runs_check_params(project, params)
     vars = project["doc"]["variables"]
     isempty(vars) && return     # (nothing to check against)
     kinds = Dict(String(v["id"]) => v["kind"] for v in vars)
@@ -106,7 +106,7 @@ function _check_params(project, params)
     end
 end
 
-function _run_inputs(project, inputs)
+function _runs_run_inputs(project, inputs)
     folder = something(project["path"], pwd())
     pairs = Pair{Symbol,Any}[]
     for (k, v) in inputs
@@ -119,7 +119,7 @@ function _run_inputs(project, inputs)
     pairs
 end
 
-function _ensure_worker!(st::RunStore)
+function _runs_ensure_worker!(st::RunStore)
     lock(st.lock) do
         (st.worker === nothing || istaskdone(st.worker)) || return
         # a thread of its own when there is one: the server stays responsive
@@ -135,30 +135,30 @@ function _ensure_worker!(st::RunStore)
     end
 end
 
-function _execute(s, st::RunStore, id, project, params, ins)
-    _set_status!(s, st, id, "running")
+function _runs_execute(s, st::RunStore, id, project, params, ins)
+    _runs_set_status!(s, st, id, "running")
     t0 = time()
     try
         m = build_model(project)
-        p = _model_params(m, params)
+        p = _runs_model_params(m, params)
         inputs = (; (k => PySD.excel(f, sh) for (k, (f, sh)) in ins)...)
         r = Base.invokelatest(run_model, m; params = p, inputs)
         secs = round(time() - t0; digits = 3)
         lock(st.lock) do
-            _record(st, id) === nothing || (st.results[id] = r)
+            _runs_record(st, id) === nothing || (st.results[id] = r)
         end
-        _set_status!(s, st, id, "done"; seconds = secs)
+        _runs_set_status!(s, st, id, "done"; seconds = secs)
     catch e
         msg = sprint(showerror, e)
         length(msg) > 4000 && (msg = msg[1:prevind(msg, 4000)] * " …")
-        _set_status!(s, st, id, "error"; error = msg, seconds = round(time() - t0; digits = 3))
+        _runs_set_status!(s, st, id, "error"; error = msg, seconds = round(time() - t0; digits = 3))
     end
-    _trim!(st)
+    _runs_trim!(st)
 end
 
 # params for run_model: Variable ids (= the model's names, "comp.name" for a
 # named component's) → numbers, arrays reshaped to the parameter's dims
-function _model_params(m, params)
+function _runs_model_params(m, params)
     ps = Pair{Symbol,Any}[]
     for (k, v) in params
         var = get(m.byname, Symbol(k), nothing)
@@ -168,17 +168,17 @@ function _model_params(m, params)
         else
             sz = Tuple(length(d) for d in var.dims)
             length(v) == prod(sz; init = 1) || error("`$k`: $(prod(sz; init = 1)) numbers needed, $(length(v)) given")
-            push!(ps, Symbol(k) => _unflat(Float64.(v), sz))
+            push!(ps, Symbol(k) => _runs_unflat(Float64.(v), sz))
         end
     end
     (; ps...)
 end
 
 # numbers listed first dimension slowest (as the element labels) → an array
-_unflat(v::Vector{Float64}, sz::Tuple) =
+_runs_unflat(v::Vector{Float64}, sz::Tuple) =
     length(sz) <= 1 ? v : permutedims(reshape(v, reverse(sz)), reverse(1:length(sz)))
 
-function _trim!(st::RunStore)
+function _runs_trim!(st::RunStore)
     lock(st.lock) do
         while length(st.records) > MAX_RUNS
             i = findfirst(r -> r["status"] in ("done", "error"), st.records)
@@ -192,16 +192,16 @@ end
 # ---------------------------------------------------------------------------
 # results
 
-_finite(x::Real) = isfinite(x) ? Float64(x) : nothing
-_finite(x) = nothing
-_clean(xs) = Union{Float64,Nothing}[_finite(x) for x in xs]
+_runs_finite(x::Real) = isfinite(x) ? Float64(x) : nothing
+_runs_finite(x) = nothing
+_runs_clean(xs) = Union{Float64,Nothing}[_runs_finite(x) for x in xs]
 
-_isconstant(var) = var.kind in (:parameter, :constant)
-_tabular(x) = x isa Number || x isa AbstractArray{<:Number}
+_runs_isconstant(var) = var.kind in (:parameter, :constant)
+_runs_tabular(x) = x isa Number || x isa AbstractArray{<:Number}
 # a parameter's stored value (`r[name]` can't wrap an array of lookups in a DimArray)
-_stored(r, var) = getfield(r.par, var.id)
+_runs_stored(r, var) = getfield(r.par, var.id)
 
-function _labels(var)
+function _runs_labels(var)
     isempty(var.dims) && return [""]
     labels = [string.(DimensionalData.lookup(d)) for d in var.dims]
     vec([join((labels[k][I[k]] for k in eachindex(I)), ",")
@@ -224,9 +224,9 @@ function run_variables(project, r)
     for id in ids
         var = get(m.byname, Symbol(id), nothing)
         var === nothing && continue
-        _isconstant(var) && !_tabular(_stored(r, var)) && continue
+        _runs_isconstant(var) && !_runs_tabular(_runs_stored(r, var)) && continue
         push!(out, Dict{String,Any}("id" => id, "dims" => [String(DimensionalData.name(d)) for d in var.dims],
-                                    "elements" => _labels(var)))
+                                    "elements" => _runs_labels(var)))
     end
     out
 end
@@ -244,17 +244,17 @@ function run_series(r, ids)
     for id in ids
         var = get(r.model.byname, Symbol(id), nothing)
         var === nothing && continue
-        c = _isconstant(var)
-        x = c ? _stored(r, var) : r[var.name]
-        c && !_tabular(x) && continue
+        c = _runs_isconstant(var)
+        x = c ? _runs_stored(r, var) : r[var.name]
+        c && !_runs_tabular(x) && continue
         if isempty(var.dims)
-            series[id] = Dict{String,Any}("" => _clean(c ? fill(x, n) : x))
+            series[id] = Dict{String,Any}("" => _runs_clean(c ? fill(x, n) : x))
         else
             d = Dict{String,Any}()
-            labels = _labels(var)
+            labels = _runs_labels(var)
             for (k, J) in enumerate(CartesianIndices(reverse(map(length, var.dims))))
                 I = CartesianIndex(reverse(Tuple(J)))
-                d[labels[k]] = _clean(c ? fill(parent(x)[I], n) : [parent(y)[I] for y in x])
+                d[labels[k]] = _runs_clean(c ? fill(parent(x)[I], n) : [parent(y)[I] for y in x])
             end
             series[id] = d
         end
@@ -274,8 +274,8 @@ function export_table(r)
     names, [Tables.getcolumn(cols, i) for i in eachindex(names)]
 end
 
-_csvfield(s::AbstractString) = occursin(r"[\",\n]", s) ? "\"" * replace(s, "\"" => "\"\"") * "\"" : s
-_csvnum(x) = x isa Real && isfinite(x) ? string(x) : x isa Real ? (isnan(x) ? "NaN" : x > 0 ? "Inf" : "-Inf") : string(x)
+_runs_csvfield(s::AbstractString) = occursin(r"[\",\n]", s) ? "\"" * replace(s, "\"" => "\"\"") * "\"" : s
+_runs_csvnum(x) = x isa Real && isfinite(x) ? string(x) : x isa Real ? (isnan(x) ? "NaN" : x > 0 ? "Inf" : "-Inf") : string(x)
 
 """
     export_csv(io, r)
@@ -284,9 +284,9 @@ Write a run's results as CSV (wide: a row per saved time).
 """
 function export_csv(io::IO, r)
     names, cols = export_table(r)
-    println(io, join(_csvfield.(names), ','))
+    println(io, join(_runs_csvfield.(names), ','))
     for i in eachindex(r.time)
-        join(io, (_csvnum(c[i]) for c in cols), ',')
+        join(io, (_runs_csvnum(c[i]) for c in cols), ',')
         println(io)
     end
 end
@@ -314,15 +314,15 @@ end
 # ---------------------------------------------------------------------------
 # routes
 
-function _get_run(s, id)
+function _runs_get_run(s, id)
     st = runstore(s)
-    rec = lock(() -> _record(st, id), st.lock)
+    rec = lock(() -> _runs_record(st, id), st.lock)
     rec === nothing && throw(ApiError(404, "no run $id"))
     st, rec
 end
 
-function _get_results(s, id)
-    st, rec = _get_run(s, id)
+function _runs_get_results(s, id)
+    st, rec = _runs_get_run(s, id)
     r = lock(() -> get(st.results, id, nothing), st.lock)
     r === nothing && throw(ApiError(409, "run $id has no results (it is $(rec["status"]))"))
     rec, r
@@ -342,12 +342,12 @@ end
 
 route!("GET", "/api/runs") do req, params, s
     st = runstore(s)
-    lock(() -> [_public(r) for r in st.records], st.lock)
+    lock(() -> [_runs_public(r) for r in st.records], st.lock)
 end
 
 route!("GET", "/api/runs/:id") do req, params, s
-    st, rec = _get_run(s, params["id"])
-    out = lock(() -> _public(rec), st.lock)
+    st, rec = _runs_get_run(s, params["id"])
+    out = lock(() -> _runs_public(rec), st.lock)
     r = lock(() -> get(st.results, params["id"], nothing), st.lock)
     out["variables"] = r === nothing ? Any[] : run_variables(s.project, r)
     out
@@ -357,17 +357,17 @@ route!("POST", "/api/runs/:id/series") do req, params, s
     body = json_body(req)
     ids = get(body, "ids", nothing)
     ids isa AbstractVector && all(x -> x isa AbstractString, ids) || throw(ApiError(400, "`ids`: a list of variable ids"))
-    _, r = _get_results(s, params["id"])
+    _, r = _runs_get_results(s, params["id"])
     run_series(r, ids)
 end
 
 route!("DELETE", "/api/runs/:id") do req, params, s
-    st, rec = _get_run(s, params["id"])
+    st, rec = _runs_get_run(s, params["id"])
     gone = lock(st.lock) do
         filter!(r -> r["id"] != params["id"], st.records)
         delete!(st.results, params["id"])
         delete!(st.jobs, params["id"])      # a queued run won't start
-        g = _public(rec)
+        g = _runs_public(rec)
         g["status"] = "deleted"
         g
     end
@@ -378,7 +378,7 @@ end
 
 route!("GET", "/api/runs/:id/export") do req, params, s
     format = get(query_params(req), "format", "csv")
-    rec, r = _get_results(s, params["id"])
+    rec, r = _runs_get_results(s, params["id"])
     fname = replace(rec["name"], r"[^\w\-. ]" => "_")
     io = IOBuffer()
     if format == "csv"
