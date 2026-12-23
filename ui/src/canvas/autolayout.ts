@@ -325,11 +325,14 @@ export function planModules(p: Project, vars: Map<string, Variable>, extra: Reco
   const scene = computeScene(p, vars, pos);
   const h = scene.hier;
   // modules the layout lacks, or whose saved box no longer holds its children (one joined from elsewhere)
+  // (a child "is inside" when its centre is: drawn boxes grow a little past saved ones, imports included)
   const holds = (m: string) => {
     const r = L.regions[m];
     return !!r && (h.children.get(m) ?? []).every((k) => {
-      const b = scene.regionBoxes.get(k);
-      return !b || (b.x >= r.x - 1 && b.y >= r.y - 1 && b.x + b.w <= r.x + r.w + 1 && b.y + b.h <= r.y + r.h + 1);
+      const b = L.regions[k] ?? scene.regionBoxes.get(k);
+      if (!b) return true;
+      const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+      return cx >= r.x && cy >= r.y && cx <= r.x + r.w && cy <= r.y + r.h;
     });
   };
   const missing = h.modules.filter((m) => scene.regionBoxes.has(m) && !holds(m));

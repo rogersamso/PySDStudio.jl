@@ -152,21 +152,23 @@
   font-size: calc(15px * var(--inv-zoom)); letter-spacing: .14em; opacity: calc(1 - var(--d, 0) * 0.12);
 }
 .sf-island-card {
+  container-type: size;
   width: 100%; height: 100%; border-radius: calc(26px * min(var(--inv-zoom), 6)); display: flex; align-items: center; justify-content: center;
   background: color-mix(in srgb, var(--island-title) calc(var(--d, 0) * 3.5%), var(--island)); overflow: hidden; cursor: pointer;
 }
 .sf-island-card.module { background: color-mix(in srgb, var(--island-title) calc(var(--d, 0) * 3.5% + 5%), var(--module)); }
 .sf-island-card.selected { box-shadow: 0 0 0 calc(3px * var(--inv-zoom)) var(--island-sel); }
-.sf-card-inner { text-align: center; padding: 4%; max-width: 100%; }
-.sf-card-kind { font-size: calc(10px * var(--inv-zoom)); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin-bottom: calc(2px * var(--inv-zoom)); }
+.sf-card-inner { text-align: center; padding: 4%; width: 100%; max-height: 100%; overflow: hidden; }
+/* card text: a fixed size on screen, but never larger than the card (container units) */
+.sf-card-kind { font-size: min(calc(10px * var(--inv-zoom)), 4.2cqw, 9cqh); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.2em; white-space: nowrap; }
 .sf-card-title {
-  font-size: calc(17px * var(--inv-zoom)); font-weight: 700; line-height: 1.15; letter-spacing: .1em;
-  font-variant: small-caps; text-transform: lowercase; color: var(--island-title); overflow-wrap: anywhere;
+  font-size: min(calc(17px * var(--inv-zoom)), calc(118cqw / var(--chars)), 26cqh); font-weight: 700; line-height: 1.15; letter-spacing: .1em;
+  font-variant: small-caps; text-transform: lowercase; color: var(--island-title); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.sf-island-card.module .sf-card-title { font-size: calc(20px * var(--inv-zoom)); }
+.sf-island-card.module .sf-card-title { font-size: min(calc(20px * var(--inv-zoom)), calc(118cqw / var(--chars)), 28cqh); }
 .sf-card-counts {
-  margin-top: calc(6px * var(--inv-zoom)); display: flex; gap: calc(10px * var(--inv-zoom)); justify-content: center; flex-wrap: wrap;
-  font-size: calc(11.5px * var(--inv-zoom)); color: var(--muted);
+  margin-top: 0.5em; display: flex; gap: 0 0.9em; justify-content: center; flex-wrap: wrap;
+  font-size: min(calc(11.5px * var(--inv-zoom)), 4.6cqw, 9cqh); color: var(--muted);
 }
 .sf-card-counts b { color: var(--island-title); font-weight: 700; }
 

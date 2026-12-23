@@ -7,7 +7,7 @@ import {
   cloudKey, cloudNodeId, flowEnds, infoLinksInto, linkKey, regionKeys, regionNodeId, regionOf, regionTitle,
   type FlowEnds,
 } from "./model";
-import { buildHierarchy, cardOf, isModule, type Hierarchy } from "./hierarchy";
+import { buildHierarchy, isModule, type Hierarchy } from "./hierarchy";
 import { bounds, CLOUD, DEFAULT_BEND, directionAt, nodeSize, pipeRoute, type Rect } from "./geometry";
 
 export const REGION_PAD = 28;
@@ -86,18 +86,39 @@ export function computeScene(
     if (box) regionBoxes.set(key, box);
   };
   const leaves = regionKeys(p);
+  // A saved box grows to fit its members. If growing by the full node sizes would run into another
+  // saved region (an imported sketch's boxes fit its own, smaller symbols), it grows only for members
+  // whose centre falls outside it. Without a saved box, the box fits the members.
+  const union = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => {
+    const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y);
+    return { x: x0, y: y0, w: Math.max(a.x + a.w, b.x + b.w) - x0, h: Math.max(a.y + a.h, b.y + b.h) - y0 };
+  };
+  const hits = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const storedLeaves = leaves.filter((k) => L.regions[k]);
   for (const key of leaves) {
     const stored = L.regions[key];
-    const b = bounds(members.get(key) ?? []);
-    let box: RegionBox | null = stored ? { key, x: stored.x, y: stored.y, w: stored.w, h: stored.h } : null;
-    if (b) {
-      const need = { x: b.x - REGION_PAD, y: b.y - REGION_PAD - REGION_TITLE, w: b.w + 2 * REGION_PAD, h: b.h + 2 * REGION_PAD + REGION_TITLE };
-      if (!box) box = { key, ...need };
-      else {
-        const x0 = Math.min(box.x, need.x), y0 = Math.min(box.y, need.y);
-        const x1 = Math.max(box.x + box.w, need.x + need.w), y1 = Math.max(box.y + box.h, need.y + need.h);
-        box = { key, x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    const ms = members.get(key) ?? [];
+    const full = bounds(ms);
+    let box: RegionBox | null = null;
+    if (!stored) {
+      if (full) box = { key, x: full.x - REGION_PAD, y: full.y - REGION_PAD - REGION_TITLE, w: full.w + 2 * REGION_PAD, h: full.h + 2 * REGION_PAD + REGION_TITLE };
+    } else {
+      let b = { x: stored.x, y: stored.y, w: stored.w, h: stored.h };
+      if (full) {
+        const grown = union(b, { x: full.x - REGION_PAD, y: full.y - REGION_PAD - REGION_TITLE, w: full.w + 2 * REGION_PAD, h: full.h + 2 * REGION_PAD + REGION_TITLE });
+        const g = p.doc.components.find((c) => c.id === key)?.group;
+        const parentBox = L.regions[stored.parent ?? (g ? "group:" + g : "")];
+        const outside = !!parentBox && !(grown.x >= parentBox.x && grown.y >= parentBox.y &&
+          grown.x + grown.w <= parentBox.x + parentBox.w && grown.y + grown.h <= parentBox.y + parentBox.h);
+        const clash = outside || storedLeaves.some((k) => k !== key && !hits(b, L.regions[k]) && hits(grown, L.regions[k]));
+        if (!clash) b = grown;
+        else {
+          const c = bounds(ms.map((r) => ({ x: r.x, y: r.y, w: 24, h: 24 })));
+          if (c) b = union(b, c);
+        }
       }
+      box = { key, ...b };
     }
     if (box) regionBoxes.set(key, box);
   }
@@ -109,7 +130,9 @@ export function computeScene(
     if (kids.length) {
       const x0 = Math.min(...kids.map((b) => b.x)), y0 = Math.min(...kids.map((b) => b.y));
       const x1 = Math.max(...kids.map((b) => b.x + b.w)), y1 = Math.max(...kids.map((b) => b.y + b.h));
-      need = { key, x: x0 - MODULE_PAD, y: y0 - MODULE_PAD - MODULE_TITLE, w: x1 - x0 + 2 * MODULE_PAD, h: y1 - y0 + 2 * MODULE_PAD + MODULE_TITLE };
+      const st = L.regions[key];   // a saved module box only grows if a child sticks out of it
+      const pad = st ? 0 : MODULE_PAD, title = st ? 0 : MODULE_TITLE;
+      need = { key, x: x0 - pad, y: y0 - pad - title, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad + title };
     }
     grow(key, L.regions[key], need);
   }
@@ -123,6 +146,11 @@ export interface BuildOptions {
   selection: Set<string>;
   /** semantic zoom: the card level shown (0 = top modules), or null = variables */
   level: number | null;
+  /** semantic zoom by size (overrides level when given): the modules drawn open; the rest are cards.
+   *  null = everything open, variables shown. */
+  expanded?: Set<string> | null;
+  /** a scene computed already for the same input (saves recomputing it) */
+  scene?: Scene & { cloudPos: Map<string, Point> };
   /** lens: only these variables, no regions; ghost = drawn faded */
   only?: Set<string>;
   ghost?: (id: string) => boolean;
@@ -172,10 +200,21 @@ export class SceneBuilder {
 
   build(o: BuildOptions): { nodes: MapNode[]; edges: MapEdge[] } {
     const { project: p, vars, pos, selection, level } = o;
-    const collapsed = level !== null;
     const L = p.layout;
-    const scene = computeScene(p, vars, (id) => (o.only && !o.only.has(id) && !id.startsWith("cloud:") ? undefined : pos(id)));
+    const scene = o.scene ?? computeScene(p, vars, (id) => (o.only && !o.only.has(id) && !id.startsWith("cloud:") ? undefined : pos(id)));
     this.scene = scene;
+    const hh = scene.hier;
+    // which modules are open: by size (expanded) or by depth (level)
+    const open: Set<string> | null = o.expanded !== undefined ? o.expanded
+      : level === null ? null : new Set(hh.modules.filter((m) => (hh.depth.get(m) ?? 0) < level));
+    const collapsed = open !== null;
+    const shown = (k: string) => { for (let a = hh.parent.get(k); a; a = hh.parent.get(a)) if (!open!.has(a)) return false; return true; };
+    const cardOfLeaf = (leaf: string) => {
+      const chain: string[] = [];
+      for (let a = hh.parent.get(leaf); a; a = hh.parent.get(a)) chain.unshift(a);
+      for (const a of chain) if (!open!.has(a)) return a;
+      return leaf;
+    };
     const rv = o.regionVisible;
     const included = (id: string) => (!o.only || o.only.has(id)) && !!pos(id) &&
       (!rv || rv(scene.regionOfVar.get(id) ?? ""));
@@ -200,8 +239,9 @@ export class SceneBuilder {
       for (const [key, box] of scene.regionBoxes) {
         const isMod = isModule(key);
         const d = h.depth.get(key) ?? 0;
-        const card = collapsed && (d === level || (!isMod && d < level!));
-        const island = !collapsed || (isMod && d < level!);
+        const vis = !collapsed || shown(key);
+        const card = collapsed && vis && !(isMod && open!.has(key));
+        const island = !collapsed || (vis && isMod && open!.has(key));
         if (!card && !island) continue;
         const c = counts.get(key) ?? { stocks: 0, flows: 0, vars: 0, components: 0 };
         const pr = ports.get(key);
@@ -230,7 +270,7 @@ export class SceneBuilder {
       const cardCache = new Map<string, string>();
       const card = (leaf: string) => {
         let c = cardCache.get(leaf);
-        if (c === undefined) cardCache.set(leaf, (c = cardOf(scene.hier, leaf, level!)));
+        if (c === undefined) cardCache.set(leaf, (c = cardOfLeaf(leaf)));
         return c;
       };
       const bump = (a0: string, b0: string) => {

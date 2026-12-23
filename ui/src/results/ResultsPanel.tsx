@@ -27,7 +27,8 @@ function useShownIds(): string[] {
     const pk = picked.filter((id) => vars.has(id));
     if (pk.length || !followSelection) return pk;
     const stocks = [...vars.values()].filter((v) => v.kind === "stock").map((v) => v.id);
-    return (stocks.length ? stocks : [...vars.keys()].filter((id) => vars.get(id)!.kind !== "lookup").slice(0, 4)).slice(0, 8);
+    // default: a handful, never every stock of a large model
+    return (stocks.length ? stocks : [...vars.keys()].filter((id) => vars.get(id)!.kind !== "lookup")).slice(0, 6);
   }, [vars, selection, followSelection, picked]);
 }
 
