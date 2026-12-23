@@ -1,0 +1,57 @@
+// Run button (Ctrl+Enter anywhere): starts a run of the open model; spinner while
+// any run is queued/running (from `run` events); popover with the error of a failed run.
+// Exported for the toolbar: `import { RunButton } from "../results/RunButton"`.
+import { useCallback, useEffect } from "react";
+import { api } from "../api/client";
+import { useProject } from "../store/project";
+import { runButtonState, useResults } from "./state";
+
+/** Start a run of the model (as the Run button does). Returns the run id. */
+export async function startRun(opts: { name?: string; params?: Record<string, number> } = {}): Promise<string | null> {
+  const { dispatch } = useResults.getState();
+  try {
+    const { id } = await api.run({ name: opts.name, params: opts.params });
+    dispatch({ type: "started", id, bySlider: false });
+    return id;
+  } catch (e) {
+    useProject.getState().setError(`Run failed to start: ${(e as Error).message}`);
+    return null;
+  }
+}
+
+export function RunButton({ compact = false }: { compact?: boolean }) {
+  const runs = useProject((s) => s.runs);
+  const hasProject = useProject((s) => !!s.project);
+  const myRuns = useResults((s) => s.myRuns);
+  const dismissedError = useResults((s) => s.dismissedError);
+  const dispatch = useResults((s) => s.dispatch);
+  const { busy, error } = runButtonState(runs, { myRuns, dismissedError });
+  const run = useCallback(() => { void startRun(); }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [run]);
+
+  return (
+    <span className="run-button-wrap">
+      <button className="run-button" onClick={run} disabled={!hasProject} title="Run the model (Ctrl+Enter)"
+        aria-busy={busy} data-testid="run-button">
+        {busy ? <span className="run-spinner" aria-label="running" /> : <span className="run-icon" aria-hidden>▶</span>}
+        {!compact && <span>{busy ? "Running…" : "Run"}</span>}
+      </button>
+      {error && (
+        <div className="run-error" role="alert" data-testid="run-error">
+          <div className="run-error-head">
+            <strong>{error.name} failed</strong>
+            <button className="res-x" onClick={() => dispatch({ type: "dismissError", id: error.id })} aria-label="close">×</button>
+          </div>
+          <pre>{error.text}</pre>
+        </div>
+      )}
+    </span>
+  );
+}
