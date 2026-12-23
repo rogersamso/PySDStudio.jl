@@ -107,6 +107,8 @@ function straightenPipes(positions: Map<string, Point>, ends: Map<string, { sour
 
 export interface Placement {
   nodes: Record<string, Point>;
+  /** for variables whose component isn't drawn as a region: the (view) region they go in */
+  nodeRegions: Record<string, string>;
   clouds: Record<string, Point>;
   regions: Record<string, { x: number; y: number; w: number; h: number; title: string }>;
 }
@@ -146,12 +148,32 @@ export async function planPlacement(p: Project, vars: Map<string, Variable>, ext
   const L: Layout = p.layout;
   const pos = (id: string): Point | undefined => extra[id] ?? L.nodes[id];
   const todo = unplaced(p, extra);
-  const out: Placement = { nodes: {}, clouds: {}, regions: {} };
+  const out: Placement = { nodes: {}, nodeRegions: {}, clouds: {}, regions: {} };
   if (!todo.length) return out;
 
   const byRegion = new Map<string, string[]>();
+  // a component that isn't drawn (imports with views): the region most of its neighbours are in
+  const drawn = new Set<string>(Object.keys(L.regions));
+  for (const v of vars.values()) if (L.nodes[v.id]) drawn.add(regionOf(v, L));
+  const dependents = new Map<string, string[]>();
+  for (const v of vars.values()) for (const d of v.deps ?? []) {
+    if (!dependents.has(d)) dependents.set(d, []);
+    dependents.get(d)!.push(v.id);
+  }
+  const regionFor = (v: Variable): string => {
+    const r = regionOf(v, L);
+    if (drawn.has(r) || !drawn.size) return r;
+    const votes = new Map<string, number>();
+    for (const n of [...(v.deps ?? []), ...(dependents.get(v.id) ?? [])]) {
+      const w = vars.get(n);
+      if (w && L.nodes[n]) { const k = regionOf(w, L); votes.set(k, (votes.get(k) ?? 0) + 1); }
+    }
+    const best = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (best && best !== r) { out.nodeRegions[v.id] = best; return best; }
+    return r;
+  };
   for (const id of todo) {
-    const r = regionOf(vars.get(id)!, L);
+    const r = regionFor(vars.get(id)!);
     if (!byRegion.has(r)) byRegion.set(r, []);
     byRegion.get(r)!.push(id);
   }
@@ -160,7 +182,7 @@ export async function planPlacement(p: Project, vars: Map<string, Variable>, ext
   // regions laid out from scratch
   const fresh: { key: string; res: LayeredResult; ids: string[] }[] = [];
   const placedRegions = new Set<string>();
-  for (const v of vars.values()) if (pos(v.id)) placedRegions.add(regionOf(v, L));
+  for (const v of vars.values()) if (pos(v.id)) placedRegions.add(out.nodeRegions[v.id] ?? regionOf(v, L));
   const jobs: Promise<void>[] = [];
   for (const [r, ids] of byRegion) {
     if (placedRegions.has(r)) continue;

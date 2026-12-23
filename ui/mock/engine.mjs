@@ -88,6 +88,17 @@ function apply(op, patch) {
     case "addComponent": d.components.push(op.component); (patch.components ??= {})[op.component.id] = op.component;
       if (op.region) { L.regions[op.component.id] = op.region; pl("regions", op.component.id, op.region); } break;
     case "updateComponent": { const c = d.components.find((c) => c.id === op.id); Object.assign(c, op.set); (patch.components ??= {})[c.id] = c; break; }
+    case "moveToComponent": // canvas agent: ids kept (the mock doesn't re-prefix named components)
+      for (const id of op.ids) { const v = varById(id); if (!v) throw new Error(`no ${id}`); v.component = op.component; pv(v); }
+      break;
+    case "deleteComponent": {
+      const left = d.variables.filter((v) => v.component === op.id);
+      if (left.length && !op.moveVariablesTo) throw new Error(`component ${op.id} is not empty`);
+      for (const v of left) { v.component = op.moveVariablesTo; pv(v); }
+      d.components = d.components.filter((c) => c.id !== op.id); (patch.components ??= {})[op.id] = null;
+      if (L.regions[op.id]) { delete L.regions[op.id]; pl("regions", op.id, null); }
+      break;
+    }
     case "setDimension": d.dimensions = d.dimensions.filter((x) => x.name !== op.dimension.name).concat(op.dimension);
       (patch.dimensions ??= {})[op.dimension.name] = op.dimension; break;
     case "deleteDimension": d.dimensions = d.dimensions.filter((x) => x.name !== op.name); (patch.dimensions ??= {})[op.name] = null; break;

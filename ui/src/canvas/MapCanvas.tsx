@@ -14,7 +14,7 @@ import { nodeTypes, type MapNode } from "./nodes";
 import { edgeTypes, rectOf, type MapEdge } from "./edges";
 import { SceneBuilder, type RegionBox } from "./build";
 import { autoName, cloudKey, newVariable } from "./model";
-import { nodeSize, pipeRoute } from "./geometry";
+import { clipToRect, nodeSize, pipeRoute } from "./geometry";
 import { planPlacement, unplaced } from "./autolayout";
 import { SearchBox } from "./SearchBox";
 import { useCanvasKeys } from "./keys";
@@ -163,9 +163,11 @@ function MapInner() {
       await new Promise((r) => setTimeout(r, 80 + Math.random() * 500));
       const cur = useProject.getState().project;
       if (!cur) return;
-      const nodesSet: Record<string, { x: number; y: number }> = {};
+      const nodesSet: Record<string, { x: number; y: number; region?: string }> = {};
       for (const [id, q] of Object.entries(plan.nodes)) {
-        if (!cur.layout.nodes[id] && cur.doc.variables.some((v) => v.id === id)) nodesSet[id] = q;
+        if (!cur.layout.nodes[id] && cur.doc.variables.some((v) => v.id === id)) {
+          nodesSet[id] = plan.nodeRegions[id] ? { ...q, region: plan.nodeRegions[id] } : q;
+        }
       }
       if (!Object.keys(nodesSet).length) return;
       const clouds: Record<string, Point> = {};
@@ -430,7 +432,11 @@ function finishFlow(p: Project, from: string | null, start: Point, target: MapNo
   const dir = Math.sign(z.x - a.x) || 1;
   const ax = a.x + dir * half(src), zx = z.x - dir * half(dst);
   const gapX = (ax + zx) / 2;
-  const valve = { x: Math.round(level ? gapX : (a.x + z.x) / 2), y: Math.round(level ? a.y : (a.y + z.y) / 2) };
+  // off level: halfway between the ends' box edges facing each other
+  const rectOf2 = (id: string | null, p: Point) => (id && vars.get(id) ? { ...p, ...nodeSize(vars.get(id)!, L.nodes[id]) } : null);
+  const ra = rectOf2(src, a), rz = rectOf2(dst, z);
+  const ea = ra ? clipToRect(ra, z) : a, ez = rz ? clipToRect(rz, a) : z;
+  const valve = { x: Math.round(level ? gapX : (ea.x + ez.x) / 2), y: Math.round(level ? a.y : (ea.y + ez.y) / 2) };
   const sc = b.scene;
   const { component, region } = componentAt(p, sc?.regionBoxes.values() ?? [], valve, sc?.regionOfVar ?? new Map());
   if (!component) return;
@@ -472,6 +478,7 @@ function commitMoves(p: Project, moved: Set<string>, rfNodes: MapNode[], b: Scen
   const sc = b.scene;
   const placedNow: Record<string, Point> = { ...useCanvas.getState().placed };
   const draggedRegions = new Set<string>();
+  const newRegionOf = new Map<string, string>();
 
   for (const id of moved) {
     const n = byId.get(id);
@@ -501,6 +508,7 @@ function commitMoves(p: Project, moved: Set<string>, rfNodes: MapNode[], b: Scen
     if (!r) continue;
     const curBox = cur ? sc.regionBoxes.get(cur) : undefined;
     if (curBox && innermostRegion([curBox, r], n.position) === curBox) continue;
+    newRegionOf.set(id, r.key);
     const isComp = p.doc.components.some((c) => c.id === r.key);
     const v = p.doc.variables.find((x) => x.id === id);
     if (isComp) {
@@ -527,10 +535,8 @@ function commitMoves(p: Project, moved: Set<string>, rfNodes: MapNode[], b: Scen
   }
   // grow regions that their members now overflow
   if (sc) {
-    const pos = (id: string): Point | undefined => placedNow[id] ?? L.nodes[id] ?? (id.startsWith("cloud:") ? L.clouds[id.slice(6)] : undefined);
-    void pos;
     for (const id of moved) {
-      const key = sc.regionOfVar.get(id);
+      const key = newRegionOf.get(id) ?? sc.regionOfVar.get(id);
       if (!key || draggedRegions.has(key) || !L.regions[key]) continue;
       const n = byId.get(id);
       if (!n || n.type === "region") continue;
