@@ -47,11 +47,16 @@ export function sliderFor(v: Variable): SliderSpec | null {
   return { id: v.id, label: v.title || v.name, unit: v.unit, min, max, step, value };
 }
 
+function decimalsOf(x: number): number {
+  const m = /\.(\d+)|e-(\d+)/.exec(String(x));
+  return m ? (m[1]?.length ?? Number(m[2])) : 0;
+}
+
 /** Snap x to the slider grid (min + k·step) within [min, max], without float noise. */
 export function snap(spec: Pick<SliderSpec, "min" | "max" | "step">, x: number): number {
   const k = Math.round((x - spec.min) / spec.step);
   const y = Math.min(spec.max, Math.max(spec.min, spec.min + k * spec.step));
-  const decimals = Math.max(0, -Math.floor(Math.log10(spec.step)) + 1);
+  const decimals = Math.max(decimalsOf(spec.step), decimalsOf(spec.min));
   return Number(y.toFixed(Math.min(decimals, 12)));
 }
 
