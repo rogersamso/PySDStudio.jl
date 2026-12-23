@@ -86,7 +86,7 @@ function split_sketch_fields(line::AbstractString)
 end
 
 _sketch_num(s) = something(tryparse(Float64, strip(s)), 0.0)
-_int(s) = something(tryparse(Int, strip(s)), 0)
+_sketch_int(s) = something(tryparse(Int, strip(s)), 0)
 
 """
     mdl_sketch_text(mdl_text) -> String
@@ -128,7 +128,7 @@ function parse_mdl_sketch(text::AbstractString)
     arrows = Vector{Vector{String}}()
     function finish!()
         cur === nothing && return
-        push!(views, _mdl_view(cur, recs, order, arrows))
+        push!(views, _sketch_mdl_view(cur, recs, order, arrows))
         empty!(recs); empty!(order); empty!(arrows)
     end
     for raw in eachsplit(mdl_sketch_text(text), '\n')
@@ -143,9 +143,9 @@ function parse_mdl_sketch(text::AbstractString)
         else
             f = split_sketch_fields(line)
             length(f) < 4 && continue
-            code = _int(f[1])
+            code = _sketch_int(f[1])
             if code in (10, 11, 12)
-                id = _int(f[2])
+                id = _sketch_int(f[2])
                 recs[id] = f
                 push!(order, id)
             elseif code == 1
@@ -158,7 +158,7 @@ function parse_mdl_sketch(text::AbstractString)
 end
 
 # the (x, y) points listed at the end of an arrow record: `n|(x,y)|(x,y)|`
-function _arrow_points(f::Vector{String})
+function _sketch_arrow_points(f::Vector{String})
     s = join(f, ",")
     pts = Pt[]
     for m in eachmatch(r"\((-?[\d.]+),(-?[\d.]+)\)", s)
@@ -167,30 +167,30 @@ function _arrow_points(f::Vector{String})
     pts
 end
 
-_isvar(r) = r !== nothing && _int(r[1]) == 10 && length(r) >= 9
-_isvalve(r) = r !== nothing && _int(r[1]) == 11
-_iscloud(r) = r !== nothing && _int(r[1]) == 12 && strip(r[3]) == "48"
-_shape(r) = _int(r[8])
-_isshadow(r) = iseven(_int(r[9]))
-_onvalve(r) = _shape(r) & 32 != 0
-_isstock(r) = _isvar(r) && !_onvalve(r) && _shape(r) & 3 == 3 && !_isshadow(r)
-_pt(r) = (_sketch_num(r[4]), _sketch_num(r[5]))
-_vname(r) = strip(replace(r[3], "\\n" => " ", '\n' => ' '))
+_sketch_isvar(r) = r !== nothing && _sketch_int(r[1]) == 10 && length(r) >= 9
+_sketch_isvalve(r) = r !== nothing && _sketch_int(r[1]) == 11
+_sketch_iscloud(r) = r !== nothing && _sketch_int(r[1]) == 12 && strip(r[3]) == "48"
+_sketch_shape(r) = _sketch_int(r[8])
+_sketch_isshadow(r) = iseven(_sketch_int(r[9]))
+_sketch_onvalve(r) = _sketch_shape(r) & 32 != 0
+_sketch_isstock(r) = _sketch_isvar(r) && !_sketch_onvalve(r) && _sketch_shape(r) & 3 == 3 && !_sketch_isshadow(r)
+_sketch_pt(r) = (_sketch_num(r[4]), _sketch_num(r[5]))
+_sketch_vname(r) = strip(replace(r[3], "\\n" => " ", '\n' => ' '))
 
-function _mdl_view(name, recs, order, arrows)
+function _sketch_mdl_view(name, recs, order, arrows)
     # valve id → flow variable record id
     valve_flow = Dict{Int,Int}()
     for id in order
         r = recs[id]
-        _isvalve(r) || continue
+        _sketch_isvalve(r) || continue
         nxt = get(recs, id + 1, nothing)
-        if _isvar(nxt) && _onvalve(nxt)
+        if _sketch_isvar(nxt) && _sketch_onvalve(nxt)
             valve_flow[id] = id + 1
         else   # fall back: the nearest variable attached to a valve
             best, bd = 0, Inf
             for (j, q) in recs
-                (_isvar(q) && _onvalve(q)) || continue
-                d = hypot((_pt(q) .- _pt(r))...)
+                (_sketch_isvar(q) && _sketch_onvalve(q)) || continue
+                d = hypot((_sketch_pt(q) .- _sketch_pt(r))...)
                 d < bd && ((best, bd) = (j, d))
             end
             best != 0 && (valve_flow[id] = best)
@@ -201,15 +201,15 @@ function _mdl_view(name, recs, order, arrows)
     nodes = RawNode[]
     for id in order
         r = recs[id]
-        (_isvar(r) && !_isshadow(r)) || continue
-        nm = _vname(r)
+        (_sketch_isvar(r) && !_sketch_isshadow(r)) || continue
+        nm = _sketch_vname(r)
         isempty(nm) && continue
         if haskey(flow_valve, id)
-            v = _pt(recs[flow_valve[id]])
-            dx, dy = _pt(r) .- v
+            v = _sketch_pt(recs[flow_valve[id]])
+            dx, dy = _sketch_pt(r) .- v
             lp = abs(dy) >= abs(dx) ? (dy >= 0 ? "bottom" : "top") : (dx >= 0 ? "right" : "left")
             push!(nodes, RawNode(; name = nm, x = v[1], y = v[2], labelPos = lp))
-        elseif _isstock(r)
+        elseif _sketch_isstock(r)
             push!(nodes, RawNode(; name = nm, x = _sketch_num(r[4]), y = _sketch_num(r[5]),
                                  w = 2_sketch_num(r[6]), h = 2_sketch_num(r[7])))
         else
@@ -222,58 +222,58 @@ function _mdl_view(name, recs, order, arrows)
     links = Tuple{String,String,Float64}[]
     for f in arrows
         length(f) < 8 && continue
-        from, to = _int(f[3]), _int(f[4])
+        from, to = _sketch_int(f[3]), _sketch_int(f[4])
         rf, rt = get(recs, from, nothing), get(recs, to, nothing)
         (rf === nothing || rt === nothing) && continue
-        pts = _arrow_points(f)
-        ispipe(a, b) = _isvalve(a) && (_isvar(b) && !_onvalve(b) || _iscloud(b))
-        if _int(f[8]) != 0 && (ispipe(rf, rt) || ispipe(rt, rf))
-            valve, other = _isvalve(rf) ? (from, rt) : (to, rf)
+        pts = _sketch_arrow_points(f)
+        ispipe(a, b) = _sketch_isvalve(a) && (_sketch_isvar(b) && !_sketch_onvalve(b) || _sketch_iscloud(b))
+        if _sketch_int(f[8]) != 0 && (ispipe(rf, rt) || ispipe(rt, rf))
+            valve, other = _sketch_isvalve(rf) ? (from, rt) : (to, rf)
             # the points run from the arrow's origin to its end; we want valve → end
-            path = _isvalve(rf) ? pts : reverse(pts)
-            head = _int(f[5]) == 100 ? false : true
-            _isvalve(rf) || (head = !head)    # the head is drawn at the arrow's end
-            vpt = _pt(recs[valve])
+            path = _sketch_isvalve(rf) ? pts : reverse(pts)
+            head = _sketch_int(f[5]) == 100 ? false : true
+            _sketch_isvalve(rf) || (head = !head)    # the head is drawn at the arrow's end
+            vpt = _sketch_pt(recs[valve])
             # drop the single "anchor" point an MDL sketch has on straight pipes
-            path = [p for p in path if !_collinear(vpt, p, _pt(other))]
-            e = _iscloud(other) ? FlowEnd(; kind = :cloud, pt = _pt(other), path, head) :
-                FlowEnd(; kind = :stock, stock = _vname(other), pt = _pt(other), path, head,
-                        box = _shape(other) & 3 == 3 ? (2_sketch_num(other[6]), 2_sketch_num(other[7])) : nothing)
+            path = [p for p in path if !_sketch_collinear(vpt, p, _sketch_pt(other))]
+            e = _sketch_iscloud(other) ? FlowEnd(; kind = :cloud, pt = _sketch_pt(other), path, head) :
+                FlowEnd(; kind = :stock, stock = _sketch_vname(other), pt = _sketch_pt(other), path, head,
+                        box = _sketch_shape(other) & 3 == 3 ? (2_sketch_num(other[6]), 2_sketch_num(other[7])) : nothing)
             push!(get!(pipes, valve, FlowEnd[]), e)
         else
-            a = _isvalve(rf) ? get(recs, get(valve_flow, from, 0), nothing) : rf
-            b = _isvalve(rt) ? get(recs, get(valve_flow, to, 0), nothing) : rt
-            (_isvar(a) && _isvar(b)) || continue
-            pa = _isvalve(rf) ? _pt(rf) : _pt(a)
-            pb = _isvalve(rt) ? _pt(rt) : _pt(b)
-            bend = isempty(pts) ? 0.0 : _bend(pa, pb, pts[1])
-            push!(links, (_vname(a), _vname(b), bend))
+            a = _sketch_isvalve(rf) ? get(recs, get(valve_flow, from, 0), nothing) : rf
+            b = _sketch_isvalve(rt) ? get(recs, get(valve_flow, to, 0), nothing) : rt
+            (_sketch_isvar(a) && _sketch_isvar(b)) || continue
+            pa = _sketch_isvalve(rf) ? _sketch_pt(rf) : _sketch_pt(a)
+            pb = _sketch_isvalve(rt) ? _sketch_pt(rt) : _sketch_pt(b)
+            bend = isempty(pts) ? 0.0 : _sketch_bend(pa, pb, pts[1])
+            push!(links, (_sketch_vname(a), _sketch_vname(b), bend))
         end
     end
     flows = RawFlow[]
     for (valve, ends) in sort!(collect(pipes); by = first)
         fid = get(valve_flow, valve, 0)
         r = get(recs, fid, nothing)
-        _isvar(r) || continue
-        push!(flows, RawFlow(_vname(r), _pt(recs[valve]), ends))
+        _sketch_isvar(r) || continue
+        push!(flows, RawFlow(_sketch_vname(r), _sketch_pt(recs[valve]), ends))
     end
     RawView(; name = String(name), nodes, flows, links)
 end
 
-function _collinear(a::Pt, p::Pt, b::Pt; tol = 2.0)
+function _sketch_collinear(a::Pt, p::Pt, b::Pt; tol = 2.0)
     L = hypot((b .- a)...)
     L == 0 && return true
     abs((b[1] - a[1]) * (p[2] - a[2]) - (b[2] - a[2]) * (p[1] - a[1])) / L <= tol
 end
 
 """
-    _bend(a, b, p) -> Float64
+    _sketch_bend(a, b, p) -> Float64
 
 Curvature of an arc from `a` to `b` through `p` (screen coordinates, y down):
 signed distance of `p` from the chord over half the chord, positive when `p`
 is on the left of the a→b direction as seen on screen. Clamped to [-1, 1].
 """
-function _bend(a::Pt, b::Pt, p::Pt)
+function _sketch_bend(a::Pt, b::Pt, p::Pt)
     L = hypot((b .- a)...)
     L == 0 && return 0.0
     cross = (b[1] - a[1]) * (p[2] - a[2]) - (b[2] - a[2]) * (p[1] - a[1])
@@ -283,12 +283,12 @@ end
 # ---------------------------------------------------------------------------
 # XMILE views
 
-_xchildren(n) = [c for c in XML.children(n) if XML.nodetype(c) == XML.Element]
-_xtag(n) = (t = XML.tag(n); t === nothing ? "" : last(split(t, ':')))
-_xattr(n, k, default = nothing) = (a = XML.attributes(n); a === nothing ? default : get(a, k, default))
-_xnum(n, k) = (v = _xattr(n, k); v === nothing ? nothing : tryparse(Float64, v))
-_xfind(n, tag) = (i = findfirst(c -> _xtag(c) == tag, _xchildren(n)); i === nothing ? nothing : _xchildren(n)[i])
-function _xtext(n)
+_sketch_xchildren(n) = [c for c in XML.children(n) if XML.nodetype(c) == XML.Element]
+_sketch_xtag(n) = (t = XML.tag(n); t === nothing ? "" : last(split(t, ':')))
+_sketch_xattr(n, k, default = nothing) = (a = XML.attributes(n); a === nothing ? default : get(a, k, default))
+_sketch_xnum(n, k) = (v = _sketch_xattr(n, k); v === nothing ? nothing : tryparse(Float64, v))
+_sketch_xfind(n, tag) = (i = findfirst(c -> _sketch_xtag(c) == tag, _sketch_xchildren(n)); i === nothing ? nothing : _sketch_xchildren(n)[i])
+function _sketch_xtext(n)
     n === nothing && return ""
     io = IOBuffer()
     for c in XML.children(n)
@@ -310,19 +310,19 @@ top-left corner (as Stella writes them), converted to the centre.
 """
 function parse_xmile_views(text::AbstractString)
     doc = parse(XML.Node, text)
-    root = only(c for c in _xchildren(doc) if _xtag(c) == "xmile")
+    root = only(c for c in _sketch_xchildren(doc) if _sketch_xtag(c) == "xmile")
     views = RawView[]
-    for model in _xchildren(root)
-        _xtag(model) == "model" || continue
-        mname = something(_xattr(model, "name"), "main")
-        vs = _xfind(model, "views")
+    for model in _sketch_xchildren(root)
+        _sketch_xtag(model) == "model" || continue
+        mname = something(_sketch_xattr(model, "name"), "main")
+        vs = _sketch_xfind(model, "views")
         vs === nothing && continue
         k = 0
-        for v in _xchildren(vs)
-            _xtag(v) == "view" || continue
-            (something(_xattr(v, "type"), "stock_flow") == "stock_flow" &&
-             _xattr(v, "name") != "interface") || continue
-            rv = _xmile_view(v, mname)
+        for v in _sketch_xchildren(vs)
+            _sketch_xtag(v) == "view" || continue
+            (something(_sketch_xattr(v, "type"), "stock_flow") == "stock_flow" &&
+             _sketch_xattr(v, "name") != "interface") || continue
+            rv = _sketch_xmile_view(v, mname)
             isempty(rv.nodes) && isempty(rv.flows) && continue
             k += 1
             push!(views, k == 1 ? rv : RawView(; name = "$(rv.name) $k", rv.nodes, rv.flows, rv.links))
@@ -331,34 +331,34 @@ function parse_xmile_views(text::AbstractString)
     views
 end
 
-function _xcentre(n)
-    x, y = something(_xnum(n, "x"), 0.0), something(_xnum(n, "y"), 0.0)
-    w, h = _xnum(n, "width"), _xnum(n, "height")
+function _sketch_xcentre(n)
+    x, y = something(_sketch_xnum(n, "x"), 0.0), something(_sketch_xnum(n, "y"), 0.0)
+    w, h = _sketch_xnum(n, "width"), _sketch_xnum(n, "height")
     w !== nothing && h !== nothing ? (x + w / 2, y + h / 2, w, h) : (x, y, w, h)
 end
 
-function _xmile_view(v, mname)
+function _sketch_xmile_view(v, mname)
     nodes = RawNode[]
     flows = RawFlow[]
     pos = Dict{String,Pt}()
     connectors = Tuple{String,String,Union{Nothing,Float64}}[]
-    for o in _xchildren(v)
-        t = _xtag(o)
+    for o in _sketch_xchildren(v)
+        t = _sketch_xtag(o)
         if t in ("stock", "aux", "module", "flow")
-            nm = _xattr(o, "name")
+            nm = _sketch_xattr(o, "name")
             nm === nothing && continue
-            x, y, w, h = _xcentre(o)
+            x, y, w, h = _sketch_xcentre(o)
             pos[xmile_key(nm)] = (x, y)
-            ls = _xattr(o, "label_side")
+            ls = _sketch_xattr(o, "label_side")
             lp = ls in ("top", "bottom", "left", "right", "center") ? ls : nothing
             if t == "stock"
                 push!(nodes, RawNode(; name = nm, x, y, w = something(w, 45.0), h = something(h, 35.0), labelPos = lp))
             elseif t == "flow"
                 push!(nodes, RawNode(; name = nm, x, y, labelPos = lp))
-                ptsn = _xfind(o, "pts")
+                ptsn = _sketch_xfind(o, "pts")
                 pts = ptsn === nothing ? Pt[] :
-                      [(something(_xnum(p, "x"), 0.0), something(_xnum(p, "y"), 0.0))
-                       for p in _xchildren(ptsn) if _xtag(p) == "pt"]
+                      [(something(_sketch_xnum(p, "x"), 0.0), something(_sketch_xnum(p, "y"), 0.0))
+                       for p in _sketch_xchildren(ptsn) if _sketch_xtag(p) == "pt"]
                 length(pts) >= 2 || continue
                 push!(flows, RawFlow(nm, nothing,
                     [FlowEnd(; kind = :unknown, pt = pts[1], head = false),
@@ -367,11 +367,11 @@ function _xmile_view(v, mname)
                 push!(nodes, RawNode(; name = nm, x, y, labelPos = lp))
             end   # a module is not a variable: only its position (for connectors) is kept
         elseif t == "connector"
-            fn, tn = _xfind(o, "from"), _xfind(o, "to")
+            fn, tn = _sketch_xfind(o, "from"), _sketch_xfind(o, "to")
             (fn === nothing || tn === nothing) && continue
             # a connector from/to an alias names it by uid: skip
-            (any(c -> _xtag(c) == "alias", _xchildren(fn)) || any(c -> _xtag(c) == "alias", _xchildren(tn))) && continue
-            push!(connectors, (_xtext(fn), _xtext(tn), _xnum(o, "angle")))
+            (any(c -> _sketch_xtag(c) == "alias", _sketch_xchildren(fn)) || any(c -> _sketch_xtag(c) == "alias", _sketch_xchildren(tn))) && continue
+            push!(connectors, (_sketch_xtext(fn), _sketch_xtext(tn), _sketch_xnum(o, "angle")))
         end
     end
     links = Tuple{String,String,Float64}[]
@@ -405,7 +405,7 @@ function normalize_name(s::AbstractString)
 end
 
 """Julia identifier rule (as PySD's): lower case, runs of other characters → `_`."""
-_ident_rule(s) = strip(replace(lowercase(replace(s, "\\n" => " ", '"' => "")), r"[^\p{L}\p{N}]+" => "_"), '_')
+_sketch_ident_rule(s) = strip(replace(lowercase(replace(s, "\\n" => " ", '"' => "")), r"[^\p{L}\p{N}]+" => "_"), '_')
 
 """
     NameIndex(project; names_tsv = nothing)
@@ -430,7 +430,7 @@ function NameIndex(project::AbstractDict; names_tsv = nothing)
     # least to most reliable: later writes win
     for v in vars
         id = String(v["id"])
-        rule[_ident_rule(String(v["name"]))] = id
+        rule[_sketch_ident_rule(String(v["name"]))] = id
         idx[normalize_name(String(v["name"]))] = id
         idx[normalize_name(id)] = id
     end
@@ -456,7 +456,7 @@ end
 function lookup_id(ix::NameIndex, name::AbstractString)
     id = get(ix.byname, normalize_name(name), nothing)
     id !== nothing && return id
-    get(ix.byname, "rule:" * _ident_rule(name), nothing)
+    get(ix.byname, "rule:" * _sketch_ident_rule(name), nothing)
 end
 
 # ---------------------------------------------------------------------------
@@ -480,19 +480,25 @@ Base.@kwdef mutable struct SketchReport
     clouds::Int = 0
     links::Int = 0
     unmatched::Vector{String} = String[]
-    grid::Tuple{Int,Int} = (0, 0)      # rows, columns
+    grid::Tuple{Int,Int} = (0, 0)      # rows, columns of the top level
+    modules::Int = 0                   # module regions ("group:<path>")
+    depth::Int = 0                     # deepest nesting of regions (1 = no modules)
+    top::Int = 0                       # regions at the top level (the cards of the far zoom)
 end
 
-_point(p::Pt) = Dict{String,Any}("x" => p[1], "y" => p[2])
+_sketch_point(p::Pt) = Dict{String,Any}("x" => p[1], "y" => p[2])
 
 """
     layout_from_views(views, project; names_tsv = nothing) -> (layout, report)
 
 Turn source views into a layout keyed by the project's Variable ids. Each
-view becomes a region: keyed by the id of the component whose title is the
-view's name (PySD's translator makes one equation set per view, titled after
-it), by the only component when there's one view and one component, else by
-`"view:<name>"`. A variable drawn in several views keeps its first position.
+view becomes a region: keyed by the id of the component whose title (with its
+module path in front, or its id) is the view's name (PySD's translator makes
+one equation set per view), by the only component when there's one view and
+one component, else by `"view:<name>"`. A variable drawn in several views
+keeps its first position. Components with a `group` go inside module regions
+`"group:<path>"` (nested modules nest; `parent` is the enclosing region's
+key); each level is a grid, sized by its children (docs/design.md §3.4).
 """
 function layout_from_views(views::Vector{RawView}, project::AbstractDict; names_tsv = nothing)
     ix = NameIndex(project; names_tsv)
@@ -539,15 +545,15 @@ function layout_from_views(views::Vector{RawView}, project::AbstractDict; names_
         for f in v.flows
             id = lookup_id(ix, f.name)
             (id === nothing || id in placed || haskey(flows, id)) && continue
-            r = _orient(f, id, ix, src_of, snk_of)
+            r = _sketch_orient(f, id, ix, src_of, snk_of)
             r === nothing && continue
             (src, snk), (srcrole, snkrole) = r
-            pts = Pt[_end_pt(src, f.valve)]
+            pts = Pt[_sketch_end_pt(src, f.valve)]
             append!(pts, reverse(src.path))
             f.valve === nothing || push!(pts, f.valve)
             append!(pts, snk.path)
-            push!(pts, _end_pt(snk, f.valve))
-            flows[id] = _simplify(pts)
+            push!(pts, _sketch_end_pt(snk, f.valve))
+            flows[id] = _sketch_simplify(pts)
             srcrole == :cloud && (clouds[id * ":source"] = src.pt)
             snkrole == :cloud && (clouds[id * ":sink"] = snk.pt)
         end
@@ -561,59 +567,44 @@ function layout_from_views(views::Vector{RawView}, project::AbstractDict; names_
         end
         union!(placed, keys(nodes))
         isempty(nodes) && isempty(flows) && continue
-        push!(contents, (v.name, nodes, flows, clouds, links, _bbox(nodes, flows, clouds)))
+        push!(contents, (v.name, nodes, flows, clouds, links, _sketch_bbox(nodes, flows, clouds)))
     end
 
-    # grid: ⌈√n⌉ columns; column widths and row heights from the largest view
     n = length(contents)
     report.views = n
     n == 0 && return layout, report
-    ncol = ceil(Int, sqrt(n))
-    nrow = cld(n, ncol)
-    report.grid = (nrow, ncol)
-    cellw = zeros(ncol); cellh = zeros(nrow)
-    for (k, c) in enumerate(contents)
-        r, col = fldmod1(k, ncol)
-        bb = c[6]
-        cellw[col] = max(cellw[col], bb[3] - bb[1] + 2REGION_PAD)
-        cellh[r] = max(cellh[r], bb[4] - bb[2] + 2REGION_PAD + REGION_TITLE)
-    end
-    colx = cumsum([0.0; cellw[1:end-1] .+ REGION_GAP])
-    rowy = cumsum([0.0; cellh[1:end-1] .+ REGION_GAP])
 
+    # each view's component: by title (with its module path), or by id
     single = n == 1 && length(comps) == 1
-    bytitle = Dict{String,String}()
+    bykey = Dict{String,Any}()
     for c in comps
         t = get(c, "title", nothing)
-        t isa AbstractString && (bytitle[normalize_name(t)] = String(c["id"]))
-    end
-    for (k, (vname, nodes, flows, clouds, links, bb)) in enumerate(contents)
-        r, col = fldmod1(k, ncol)
-        ox = colx[col] + REGION_PAD - bb[1]
-        oy = rowy[r] + REGION_PAD + REGION_TITLE - bb[2]
-        key = single ? String(comps[1]["id"]) : get(bytitle, normalize_name(vname), "view:" * vname)
-        layout["regions"][key] = Dict{String,Any}(
-            "x" => colx[col], "y" => rowy[r],
-            "w" => bb[3] - bb[1] + 2REGION_PAD,
-            "h" => bb[4] - bb[2] + 2REGION_PAD + REGION_TITLE,
-            "title" => vname)
-        for (id, d) in nodes
-            d["x"] = round(d["x"] + ox; digits = 1)
-            d["y"] = round(d["y"] + oy; digits = 1)
-            d["region"] = key
-            layout["nodes"][id] = d
-        end
-        for (id, pts) in flows
-            layout["flows"][id] = Dict{String,Any}("points" =>
-                [_point((round(p[1] + ox; digits = 1), round(p[2] + oy; digits = 1))) for p in pts])
-        end
-        for (ck, p) in clouds
-            layout["clouds"][ck] = _point((p[1] + ox, p[2] + oy))
-        end
-        for (lk, b) in links
-            layout["links"][lk] = Dict{String,Any}("bend" => b)
+        g = _sketch_group_path(c)
+        id = String(c["id"])
+        bykey[_sketch_alnum(replace(id, r"_view$" => ""))] = c
+        if t isa AbstractString
+            bykey[_sketch_alnum(t)] = c
+            g === nothing || (bykey[_sketch_alnum(replace(g, '/' => ' ') * " " * t)] = c)
         end
     end
+    boxes = _sketch_Box[]
+    for (k, c) in enumerate(contents)
+        vname, bb = c[1], c[6]
+        comp = single ? comps[1] : get(bykey, _sketch_alnum(vname), nothing)
+        key = comp === nothing ? "view:" * vname : String(comp["id"])
+        t = comp === nothing ? nothing : get(comp, "title", nothing)
+        title = t isa AbstractString && !single ? t : vname
+        push!(boxes, _sketch_Box(; key, title, path = comp === nothing ? nothing : _sketch_group_path(comp), content = k,
+                          w = bb[3] - bb[1] + 2REGION_PAD, h = bb[4] - bb[2] + 2REGION_PAD + REGION_TITLE))
+    end
+    top = _sketch_module_tree(boxes)
+    report.modules = count(b -> b.content == 0, _sketch_all_boxes(top))
+    report.depth = maximum(_sketch_depth, top; init = 0)
+    report.top = length(top)
+    # the top level: a grid of modules and ungrouped components
+    gw, gh, ncol = _sketch_grid!(top, REGION_GAP)
+    report.grid = (cld(length(top), ncol), ncol)
+    _sketch_place!(top, 0.0, 0.0, ncol, REGION_GAP, nothing, layout, contents)
     report.nodes = length(layout["nodes"])
     report.flows = length(layout["flows"])
     report.clouds = length(layout["clouds"])
@@ -621,9 +612,127 @@ function layout_from_views(views::Vector{RawView}, project::AbstractDict; names_
     layout, report
 end
 
+# ---------------------------------------------------------------------------
+# The hierarchy: module regions "group:<path>" enclose their submodules and
+# components; each level is a grid (⌈√n⌉ columns, column widths and row
+# heights from the largest child), with padding and a title band.
+
+const GROUP_GAP = 40.0       # space between the children of a module
+
+Base.@kwdef mutable struct _sketch_Box
+    key::String
+    title::String
+    path::Union{Nothing,String} = nothing   # module path of a component; a module's own path
+    content::Int = 0                         # index into the views' contents; 0 = a module
+    children::Vector{_sketch_Box} = _sketch_Box[]
+    w::Float64 = 0.0
+    h::Float64 = 0.0
+end
+
+_sketch_alnum(s) = lowercase(replace(s, r"[^\p{L}\p{N}]+" => ""))
+
+function _sketch_group_path(c)
+    g = get(c, "group", nothing)
+    g isa AbstractString || return nothing
+    g = strip(g, '/')
+    isempty(g) ? nothing : String(g)
+end
+
+# components into module boxes, in the order they first appear
+function _sketch_module_tree(boxes::Vector{_sketch_Box})
+    top = _sketch_Box[]
+    mods = Dict{String,_sketch_Box}()
+    function module_box(path)
+        get!(mods, path) do
+            parts = split(path, '/')
+            b = _sketch_Box(; key = "group:" * path, title = String(parts[end]), path)
+            push!(length(parts) == 1 ? top : module_box(join(parts[1:end-1], '/')).children, b)
+            b
+        end
+    end
+    for b in boxes
+        push!(b.path === nothing ? top : module_box(b.path).children, b)
+    end
+    foreach(_sketch_measure!, top)
+    top
+end
+
+_sketch_all_boxes(bs) = Iterators.flatten((b, _sketch_all_boxes(b.children)...) for b in bs)
+_sketch_depth(b::_sketch_Box) = 1 + maximum(_sketch_depth, b.children; init = 0)
+
+function _sketch_measure!(b::_sketch_Box)
+    b.content != 0 && return b
+    foreach(_sketch_measure!, b.children)
+    gw, gh, _ = _sketch_grid!(b.children, GROUP_GAP)
+    b.w = gw + 2REGION_PAD
+    b.h = gh + 2REGION_PAD + REGION_TITLE
+    b
+end
+
+# the size of a grid of boxes, and its number of columns
+function _sketch_grid!(bs::Vector{_sketch_Box}, gap)
+    isempty(bs) && return 0.0, 0.0, 1
+    ncol = ceil(Int, sqrt(length(bs)))
+    cw, rh = _sketch_cells(bs, ncol)
+    sum(cw) + gap * (length(cw) - 1), sum(rh) + gap * (length(rh) - 1), ncol
+end
+
+function _sketch_cells(bs, ncol)
+    nrow = cld(length(bs), ncol)
+    cw = zeros(min(ncol, length(bs))); rh = zeros(nrow)
+    for (k, b) in enumerate(bs)
+        r, c = fldmod1(k, ncol)
+        cw[c] = max(cw[c], b.w); rh[r] = max(rh[r], b.h)
+    end
+    cw, rh
+end
+
+# put boxes in a grid at (x, y): regions, then the components' content
+function _sketch_place!(bs::Vector{_sketch_Box}, x, y, ncol, gap, parent, layout, contents)
+    isempty(bs) && return
+    cw, rh = _sketch_cells(bs, ncol)
+    colx = x .+ cumsum([0.0; cw[1:end-1] .+ gap])
+    rowy = y .+ cumsum([0.0; rh[1:end-1] .+ gap])
+    for (k, b) in enumerate(bs)
+        r, c = fldmod1(k, ncol)
+        bx, by = colx[c], rowy[r]
+        reg = Dict{String,Any}("x" => bx, "y" => by, "w" => b.w, "h" => b.h, "title" => b.title)
+        parent === nothing || (reg["parent"] = parent)
+        layout["regions"][b.key] = reg
+        if b.content == 0
+            _, _, nc = _sketch_grid!(b.children, GROUP_GAP)
+            _sketch_place!(b.children, bx + REGION_PAD, by + REGION_PAD + REGION_TITLE, nc, GROUP_GAP, b.key, layout, contents)
+        else
+            _sketch_place_content!(layout, contents[b.content], b.key, bx, by)
+        end
+    end
+end
+
+function _sketch_place_content!(layout, content, key, rx, ry)
+    _, nodes, flows, clouds, links, bb = content
+    ox = rx + REGION_PAD - bb[1]
+    oy = ry + REGION_PAD + REGION_TITLE - bb[2]
+    for (id, d) in nodes
+        d["x"] = round(d["x"] + ox; digits = 1)
+        d["y"] = round(d["y"] + oy; digits = 1)
+        d["region"] = key
+        layout["nodes"][id] = d
+    end
+    for (id, pts) in flows
+        layout["flows"][id] = Dict{String,Any}("points" =>
+            [_sketch_point((round(p[1] + ox; digits = 1), round(p[2] + oy; digits = 1))) for p in pts])
+    end
+    for (ck, p) in clouds
+        layout["clouds"][ck] = _sketch_point((p[1] + ox, p[2] + oy))
+    end
+    for (lk, b) in links
+        layout["links"][lk] = Dict{String,Any}("bend" => b)
+    end
+end
+
 # Decide which end of a pipe is the source and which the sink, and whether
 # each is a stock or a cloud. Returns ((src, snk), (srcrole, snkrole)).
-function _orient(f::RawFlow, id, ix, src_of, snk_of)
+function _sketch_orient(f::RawFlow, id, ix, src_of, snk_of)
     length(f.ends) == 2 || return nothing
     a, b = f.ends
     srcs, snks = get(src_of, id, String[]), get(snk_of, id, String[])
@@ -646,15 +755,15 @@ function _orient(f::RawFlow, id, ix, src_of, snk_of)
 end
 
 # a pipe end: stock ends are clipped to the stock's box, towards the next point
-function _end_pt(e::FlowEnd, valve)
+function _sketch_end_pt(e::FlowEnd, valve)
     e.box === nothing && return e.pt
     toward = isempty(e.path) ? valve : e.path[end]
     toward === nothing && return e.pt
-    _clip_box(e.pt, e.box, toward)
+    _sketch_clip_box(e.pt, e.box, toward)
 end
 
 # where the segment from the centre `c` of a w×h box towards `p` leaves the box
-function _clip_box(c::Pt, (w, h)::NTuple{2,Float64}, p::Pt)
+function _sketch_clip_box(c::Pt, (w, h)::NTuple{2,Float64}, p::Pt)
     dx, dy = p .- c
     (dx == 0 && dy == 0) && return c
     t = min(dx == 0 ? Inf : (w / 2) / abs(dx), dy == 0 ? Inf : (h / 2) / abs(dy))
@@ -662,7 +771,7 @@ function _clip_box(c::Pt, (w, h)::NTuple{2,Float64}, p::Pt)
 end
 
 # drop repeated and collinear interior points
-function _simplify(pts::Vector{Pt})
+function _sketch_simplify(pts::Vector{Pt})
     out = Pt[]
     for p in pts
         (!isempty(out) && hypot((p .- out[end])...) < 0.5) && continue
@@ -671,13 +780,13 @@ function _simplify(pts::Vector{Pt})
     length(out) <= 2 && return out
     keep = Pt[out[1]]
     for i in 2:length(out)-1
-        _collinear(keep[end], out[i], out[i+1]; tol = 0.5) || push!(keep, out[i])
+        _sketch_collinear(keep[end], out[i], out[i+1]; tol = 0.5) || push!(keep, out[i])
     end
     push!(keep, out[end])
     keep
 end
 
-function _bbox(nodes, flows, clouds)
+function _sketch_bbox(nodes, flows, clouds)
     x0, y0, x1, y1 = Inf, Inf, -Inf, -Inf
     for d in values(nodes)
         w, h = get(d, "w", NODE_W), get(d, "h", NODE_H)
@@ -717,7 +826,7 @@ diagram get no entry (the UI places them). `names_tsv` defaults to the
 `names.tsv` the translator writes in the project folder.
 """
 function layout_from_source(source::AbstractString, project::AbstractDict;
-                            names_tsv = _default_names_tsv(project))
+                            names_tsv = _sketch_default_names_tsv(project))
     first(layout_and_report(source, project; names_tsv))
 end
 
@@ -728,11 +837,11 @@ As [`layout_from_source`](@ref), also returning what was placed and the
 source names that match no variable.
 """
 function layout_and_report(source::AbstractString, project::AbstractDict;
-                           names_tsv = _default_names_tsv(project))
+                           names_tsv = _sketch_default_names_tsv(project))
     layout_from_views(read_source_views(source), project; names_tsv)
 end
 
-function _default_names_tsv(project)
+function _sketch_default_names_tsv(project)
     p = get(project, "path", nothing)
     p isa AbstractString || return nothing
     f = joinpath(isdir(p) ? p : dirname(p), "names.tsv")

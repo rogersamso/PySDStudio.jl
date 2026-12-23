@@ -122,3 +122,17 @@ end
     end
 end
 end
+
+@testset "import: modules from view names" begin
+    if have_translator() && isdefined(S, :group_by_title_prefix!)
+        isdefined(@__MODULE__, :modules_mdl) || include("test_sketch.jl")
+        p = S.import_model(modules_mdl(mktempdir()); into = mktempdir())
+        comps = Dict(c["title"] => c for c in p["doc"]["components"])
+        @test comps["Coal"]["group"] == "Energy/Supply" && comps["Carbon cycle"]["group"] == "Climate"
+        regs = p["layout"]["regions"]
+        @test haskey(regs, "group:Energy/Supply") && regs["group:Energy/Supply"]["parent"] == "group:Energy"
+        @test regs[comps["Coal"]["id"]]["parent"] == "group:Energy/Supply"
+        @test length(p["layout"]["nodes"]) == 2 * length(MODULE_VIEWS)
+        check_hierarchy(p["layout"])
+    end
+end
