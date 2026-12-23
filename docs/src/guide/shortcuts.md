@@ -1,0 +1,130 @@
+# Keyboard shortcuts and mouse gestures
+
+On a Mac, use Cmd (⌘) wherever this page says Ctrl.
+
+## Everywhere
+
+| Keys | Action | Notes |
+|---|---|---|
+| Ctrl+S | Save | Also works while you type (the field is saved first). A model never saved opens Save as. |
+| Ctrl+Z | Undo | Not while typing in a field or an equation: there it undoes the typing. |
+| Ctrl+Shift+Z or Ctrl+Y | Redo | As for undo. |
+| Ctrl+Enter | Run the model | Not inside an equation or code box. |
+| Delete or Backspace | Delete the selection | Variables (with their pipes, clouds and links) and empty regions. Not while the keyboard is in the side panel, the toolbar or the results panel. |
+| / | Find a variable | Opens the search box on the map. |
+
+## Drawing tools
+
+These work when you are not typing in a field (and without Shift, Ctrl or
+Alt).
+
+| Key | Tool |
+|---|---|
+| V or Esc | Select |
+| S | Stock |
+| F | Flow |
+| A | Auxiliary |
+| P | Parameter |
+| K | Lookup |
+| L | Link |
+| R | Region (component) |
+
+## On the map
+
+| Keys | Action |
+|---|---|
+| F2 or Enter | Rename the selected variable |
+| Enter (while renaming) | Confirm the new name |
+| Esc (while renaming) | Cancel the rename |
+| Esc | Close the rename box or the search box, and go back to the Select tool |
+| ↑ / ↓ (in the search box) | Move through the results |
+| Enter (in the search box) | Fly to the chosen variable and select it |
+
+## Equations
+
+| Keys | Action |
+|---|---|
+| Enter | Save the equation (or accept the highlighted suggestion when the list is open) |
+| Shift+Enter | New line |
+| Esc | Close the suggestion list; otherwise put back the equation as it was |
+| Tab | Accept the suggestion; turn `\Delta`-style names into characters (`Δ`); jump to the next placeholder of an inserted template |
+| Ctrl+Space | Show suggestions |
+| Ctrl+Z, Ctrl+Shift+Z | Undo and redo the typing |
+
+In the code blocks of the Code tab, Enter starts a new line and
+**Ctrl+Enter** saves the block.
+
+## Fields of the side panel
+
+| Keys | Action |
+|---|---|
+| Enter | Save a one-line field |
+| Ctrl+Enter | Save a multi-line field (such as Description) |
+| Esc | Put back what the field had |
+
+## Lookup graph
+
+| Keys or gesture | Action |
+|---|---|
+| Drag a point | Move it |
+| Double-click | Add a point |
+| Click a point | Select it |
+| Delete or Backspace | Remove the selected point |
+| Right-click a point | Remove it |
+| Arrow keys | Move the selected point one grid step (with Shift, ten) |
+
+## File dialogs (Open, Import, Save as)
+
+| Keys or gesture | Action |
+|---|---|
+| Click | Select a folder or file |
+| Double-click | Go into a folder, or open/import a file |
+| ↑ / ↓ | Select the previous or next item (in the list) |
+| Enter | Go into the selected folder or open the selected file; in the folder box, show that folder |
+| Backspace | Go to the parent folder (in the list) |
+| Esc | Close the dialog |
+
+## Mouse on the map
+
+| Gesture | Action |
+|---|---|
+| Click | Select a stock, flow or variable; click a pipe to select its flow; click a region's title to select the region |
+| Ctrl+click | Add to the selection |
+| Shift+drag | Select everything in a box |
+| Drag (Select tool) | Move a stock, variable, flow valve, cloud or region (by its title); on an empty spot, pan the map |
+| Alt+drag a valve | Slide it along its pipe |
+| Mouse wheel or pinch | Zoom |
+| Double-click a variable | Rename it |
+| Double-click a card | Zoom to that module or component |
+| Click a link, then drag its handle | Bend the link |
+| Click a port | Select that input or output variable |
+| Click (Stock, Auxiliary, Parameter, Lookup tool) | Add one there |
+| Drag (Flow tool) | Draw a flow from a stock or cloud to a stock or cloud |
+| Drag (Link tool) | Use the first variable in the second one's equation |
+| Drag (Region tool) | Draw a new region |
+| Shift held when you click or release | Keep the tool for another one |
+| Drag or scroll in the overview map | Pan or zoom the map |
+| Drag the time cursor | Choose the moment of the run shown in tanks and ribbons |
+
+## Other gestures
+
+| Where | Gesture | Action |
+|---|---|---|
+| Module navigator | Click / double-click a row | Fly to it / zoom to fit it |
+| Lens | Drag | Move things in the lens only |
+| Lens | Double-click a variable | Rename it |
+| Saved lens | Click / double-click its name | Show it / rename it |
+| Plot | Drag across | Zoom into a stretch of time |
+| Plot | Double-click | Zoom out again |
+| Results panel | Drag its top edge | Make it taller or shorter |
+| Side panel | Drag its left edge | Make it wider or narrower |
+| Runs list | Click a finished run | Make it the active run |
+| Insert menu | Enter / Esc | Insert the first match / close the menu |
+
+## Current limitations
+
+- While the keyboard focus is inside the lens window (for example after
+  clicking a variable there), the shortcuts of the "Everywhere" and
+  "Drawing tools" tables do nothing, except Ctrl+Enter. Click the map
+  first.
+- The keys can't be changed.

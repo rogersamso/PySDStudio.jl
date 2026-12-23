@@ -1,0 +1,58 @@
+# AI assistants
+
+PySDStudio comes with an [MCP](https://modelcontextprotocol.io) server, a
+small program that lets an AI assistant such as Claude (Claude Code,
+Claude Desktop) or Codex work on the model **you have open in the editor**.
+
+The assistant can read the model, add and change stocks, flows and
+variables, set the time, check the model, run it and read the results.
+Every change it makes goes through the editor like your own edits:
+
+- it appears on the map straight away, and new variables are placed
+  automatically;
+- it can be undone with Ctrl+Z;
+- its runs show up in the results panel.
+
+The tools it gets:
+
+| Group | Tools |
+|---|---|
+| read | `get_model`, `get_variable`, `list_dimensions`, `list_functions`, `get_code`, `check_model`, `list_runs`, `get_results` |
+| edit | `add_stock`, `add_flow`, `add_variable`, `update_variable`, `rename_variable`, `delete_variable`, `connect_flow`, `add_component`, `set_dimension`, `set_time`, `set_input`, `apply_ops`, `undo`, `redo` |
+| project | `new_model`, `open_model`, `import_model`, `save_model` |
+| run | `run_model` (with parameter values for that run only, if you like) |
+
+## Set it up
+
+The MCP server needs Node.js 20 or newer. You build it once and register it
+with your assistant; the steps for Claude Code, Claude Desktop and Codex
+are in
+[mcp/README.md](https://github.com/rogersamso/PySDStudio.jl/blob/main/mcp/README.md).
+
+Start the editor first (`using PySDStudio; studio()`). The MCP server finds
+it by itself through the file `~/.pysdstudio/server.json`, which `studio()`
+writes, so restarting the editor is fine.
+
+## Example: ask for a model
+
+With the editor open, ask your assistant something like:
+
+> Build a predator–prey model: rabbits and foxes, rabbits grow 110 % a
+> year, foxes die at 40 % a year, and each fox eats rabbits in proportion to
+> how many there are. Give the parameters limits so I get sliders. Run it
+> for 50 years.
+
+The assistant starts a new model, sets the time, adds the two stocks, the
+four flows and their parameters, checks the model and runs it. You watch it
+appear on the map, and the run lands in the results panel. From there you
+can carry on by hand, or ask for changes ("make the foxes' death rate a
+lookup of the number of rabbits").
+
+![A predator–prey model built with the MCP server’s tools (new_model, set_time, add_stock, add_flow, add_variable, check_model, run_model), after Tidy up](../assets/guide/mcp-built.png)
+
+The editor places the new variables automatically, and the result can be
+crowded: select the region (click its title) and click **Tidy up**, as in
+the picture above, or move things by hand.
+
+Remember that an assistant works on the open model: save your work before
+asking it to start a new model or open another one.

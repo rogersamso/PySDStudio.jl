@@ -1,0 +1,130 @@
+# Running and results
+
+## Set the simulation time
+
+The **Model** tab of the side panel holds the time settings:
+
+| Field | Meaning |
+|---|---|
+| Start (t₀) | the initial time |
+| Stop | the final time |
+| Time step (Δt) | the step of the simulation |
+| Save every | how often results are saved |
+| Time unit | the unit of time, in Unitful notation: `yr`, `month`, `wk`, `d`, `minute` |
+
+Below them, the tab shows how many steps of Δt the run will take.
+
+![The Model tab](../assets/guide/model-tab.png)
+
+Each of the four times is usually a number. Switch it to **variable** to
+read it from a scalar variable of the model instead (a setting that
+changes during the run, as some models from other SD tools have).
+
+Under **Numerics**, "Maths" chooses between `julia` (Julia's own
+mathematical functions, the default) and `python` (results that match
+Python PySD's digit for digit).
+
+## Run the model
+
+Click **Run** (in the toolbar or at the top of the results panel), or press
+**Ctrl+Enter** (Cmd+Enter on a Mac) anywhere except inside an equation
+box. The button shows "Running…" until the run ends.
+
+The first run builds the model, which can take a while for a large model.
+Later runs of the same model start straight away; the model is built again
+only after you change it.
+
+If a run fails, a box under the Run button shows the error; × closes it.
+
+## The results panel
+
+![Two runs compared: the slider run (solid lines) and the baseline (dashed)](../assets/guide/results-compare.png)
+
+The panel at the bottom of the window has three columns:
+
+- on the left, the **runs**, newest first;
+- in the middle, the **plot** (or the table);
+- on the right, the **variables** to show, or the **sliders**.
+
+Click "▾ Results" to fold the panel away, and drag its top edge to make it
+taller or shorter.
+
+The panel shows the newest finished run as soon as it ends, including runs
+started from another browser tab or by an AI assistant. Click another
+finished run to make it the active run; the map then shows its values too
+(see [The map](map.md)).
+
+### Choose what to plot
+
+With **follow canvas** ticked (the default), the plot shows the variables
+selected on the map. When nothing is selected, it shows the first few
+stocks.
+
+Tick variables in the list to choose them yourself (this turns "follow
+canvas" off); type in "Search variables…" to find them. For an array, the
+element buttons under its name choose which elements to plot. Lookups
+can't be plotted.
+
+### Read the plot
+
+- Each variable has its own colour. The active run is drawn with solid
+  lines; compared runs with dashed or dotted lines.
+- The legend under the plot shows the values under the mouse.
+- Drag across the plot to zoom into a stretch of time; double-click to zoom
+  out again.
+- When the variables have different units, the axis says "mixed units" and
+  the legend gives each unit.
+
+**Table** (top right of the panel) shows the same series as numbers. Long
+runs show only some of the rows; export the run to get them all.
+
+## Compare runs
+
+Tick the box in front of a run to draw it on top of the active run. You can
+compare as many runs as you like.
+
+To keep track of runs, click a run's name and type a new one. The new name
+is only shown in this browser tab: it isn't saved, and exported files keep
+the original name.
+
+## Try other parameter values with sliders
+
+![Sliders for the parameters with limits](../assets/guide/sliders.png)
+
+The **Sliders** tab (next to Variables) has a slider for each parameter
+that has a plain number as its value and **limits** (minimum and maximum,
+and optionally a step) in the Inspector. A missing bound is replaced by a
+range around the current value.
+
+- With **live** ticked, moving a slider starts a run named "Sliders" a
+  moment after you stop. Each new slider run replaces the previous one, so
+  the runs list doesn't fill up. Click **keep** on a slider run to keep it.
+- With **live** unticked, set the sliders and click **Run with these
+  values**.
+- **Reset** puts the sliders back to the model's values.
+
+Slider values apply to those runs only: the model itself doesn't change.
+To change a parameter for good, edit its value in the Inspector.
+
+## Export a run
+
+Each finished run has **CSV** and **XLSX** links in the runs list, which
+download the run's results as a CSV file or an Excel workbook.
+
+## Delete a run
+
+Click × at the end of a run in the list.
+
+Runs are kept in memory while the editor runs (the last 50 of them). They
+are not saved with the project and are gone when you stop the editor.
+
+## Current limitations
+
+- Parquet export isn't available yet; only CSV and XLSX.
+- From the interface, parameter values can only be changed for a run with
+  the sliders (scalar parameters with limits). Other per-run changes are
+  not in the interface yet: other time settings for one run (possible with
+  the AI assistant tools) and another input sheet for one run, a scenario
+  (possible through the engine's HTTP API).
+- Run names you type are not saved.
+- There is no button to save results with the project; export them.
