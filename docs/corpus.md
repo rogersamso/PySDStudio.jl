@@ -8,7 +8,7 @@ and their results compared (largest relative difference, tolerance 1.0e-9).
 Made by `test/test_roundtrip_corpus.jl` (`CORPUS_WRITE=1 julia --project=. test/run_import_tests.jl corpus`)
 on 2026-12-23.
 
-Totals: 33 models; translated 28, read 28, round trip equal 28, results equal 18.
+Totals: 33 models; translated 28, read 28, round trip equal 28, results equal 25.
 
 | model | translated? | read? | round-trip equal? | results equal? | notes |
 |---|---|---|---|---|---|
@@ -20,28 +20,28 @@ Totals: 33 models; translated 28, read 28, round trip equal 28, results equal 18
 | features/lookups/test_lookups.mdl | yes | yes | yes | yes |  |
 | features/lookups/test_lookups.stmx | no | n/a | n/a | n/a | PySD couldn't translate test_lookups.stmx: <Node matching ")"> |
 | features/lookups/test_lookups.xmile | yes | yes | yes | yes |  |
-| features/lookups/test_lookups_no-indirect.stmx | yes | yes | yes | n/a | translated model doesn't run: LoadError: ArgumentError: Model needs at least one set of @equations in expression starting at /tmp/jl_YG5Wis/test_lookups_no-indi… |
-| features/lookups/test_lookups_no-indirect.xmile | yes | yes | yes | n/a | write/read/run: LoadError: UndefVarError: `Unitful` not defined in `Main.var"##corpus#695"` Suggestion: check for spelling errors or missing imports. Hint: Unit…; translated model runs |
+| features/lookups/test_lookups_no-indirect.stmx | yes | yes | yes | n/a | translated model doesn't run: LoadError: ArgumentError: Model needs at least one set of @equations in expression starting at /tmp/jl_14UHkV/test_lookups_no-indi… |
+| features/lookups/test_lookups_no-indirect.xmile | yes | yes | yes | yes |  |
 | features/lookups/test_lookups_xpts_sep.xmile | yes | yes | yes | yes |  |
 | features/lookups/test_lookups_xscale.xmile | yes | yes | yes | yes |  |
 | features/lookups/test_lookups_ypts_sep.xmile | yes | yes | yes | yes |  |
 | features/sample_if_true/test_sample_if_true.mdl | yes | yes | yes | yes |  |
 | features/smooth/test_smooth.mdl | yes | yes | yes | yes |  |
 | features/subscript_2d_arrays/test_subscript_2d_arrays.mdl | yes | yes | yes | yes |  |
-| features/subscript_mapping_simple/test_subscript_mapping_simple.mdl | yes | yes | yes | n/a | write/read/run: LoadError: UndefVarError: `Unitful` not defined in `Main.var"##corpus#790"` Suggestion: check for spelling errors or missing imports. Hint: Unit…; translated model runs |
+| features/subscript_mapping_simple/test_subscript_mapping_simple.mdl | yes | yes | yes | yes |  |
 | features/subscript_subranges/test_subscript_subrange.mdl | yes | yes | yes | yes |  |
 | features/subscript_subranges/test_subscript_subrange.stmx | no | n/a | n/a | n/a | PySD couldn't translate test_subscript_subrange.stmx: parsimonious.exceptions.ParseError: Rule 'expr_type' didn't match at '???' (line 1, column 1). |
 | features/subscript_subranges/test_subscript_subrange.xmile | no | n/a | n/a | n/a | PySD couldn't translate test_subscript_subrange.xmile: parsimonious.exceptions.ParseError: Rule 'expr_type' didn't match at '???' (line 1, column 1). |
 | features/subscripted_delays/test_subscripted_delays.mdl | yes | yes | yes | yes |  |
-| features/trend/test_trend.mdl | yes | yes | yes | n/a | write/read/run: LoadError: UndefVarError: `Unitful` not defined in `Main.var"##corpus#829"` Suggestion: check for spelling errors or missing imports. Hint: Unit…; translated model runs |
+| features/trend/test_trend.mdl | yes | yes | yes | yes |  |
 | features/vector_order/test_vector_order.mdl | yes | yes | yes | yes |  |
-| mdl/Lotka_Volterra.mdl | yes | yes | yes | n/a | write/read/run: LoadError: UndefVarError: `Unitful` not defined in `Main.var"##corpus#858"` Suggestion: check for spelling errors or missing imports. Hint: Unit…; translated model runs |
+| mdl/Lotka_Volterra.mdl | yes | yes | yes | yes |  |
 | mdl/SIR.mdl | yes | yes | yes | yes |  |
 | mdl/subscripted_population.mdl | yes | yes | yes | yes |  |
 | mdl/teacup.mdl | yes | yes | yes | yes |  |
-| mdl/workforce.mdl | yes | yes | yes | n/a | write/read/run: LoadError: UndefVarError: `Unitful` not defined in `Main.var"##corpus#911"` Suggestion: check for spelling errors or missing imports. Hint: Unit…; translated model runs |
-| xmile/SIR.stmx | yes | yes | yes | n/a | write/read/run: LoadError: UndefVarError: `Unitful` not defined in `Main.var"##corpus#922"` Suggestion: check for spelling errors or missing imports. Hint: Unit…; translated model runs |
-| xmile/SIR.xmile | yes | yes | yes | n/a | write/read/run: LoadError: UndefVarError: `Unitful` not defined in `Main.var"##corpus#933"` Suggestion: check for spelling errors or missing imports. Hint: Unit…; translated model runs |
+| mdl/workforce.mdl | yes | yes | yes | yes |  |
+| xmile/SIR.stmx | yes | yes | yes | yes |  |
+| xmile/SIR.xmile | yes | yes | yes | yes |  |
 | xmile/hares_and_lynxes_modules/model.stmx | no | n/a | n/a | n/a | PySD couldn't translate model.stmx: parsimonious.exceptions.ParseError: Rule 'expr_type' didn't match at '{Enter equation for ' (line 1, column 1). |
 | xmile/hares_and_lynxes_modules/model.xmile | no | n/a | n/a | n/a | PySD couldn't translate model.xmile: parsimonious.exceptions.ParseError: Rule 'expr_type' didn't match at '{Enter equation for ' (line 1, column 1). |
-| xmile/hares_and_lynxes_modules/model_legacy.stmx | yes | yes | yes | n/a | translated model doesn't run: LoadError: ArgumentError: Model needs at least one set of @equations in expression starting at /tmp/jl_34VYvp/model_legacy_dsl/mod… |
+| xmile/hares_and_lynxes_modules/model_legacy.stmx | yes | yes | yes | n/a | translated model doesn't run: LoadError: ArgumentError: Model needs at least one set of @equations in expression starting at /tmp/jl_XQaGyE/model_legacy_dsl/mod… |
