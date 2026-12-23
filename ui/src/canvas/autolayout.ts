@@ -6,31 +6,38 @@ import { cloudKey, cloudNodeId, flowEnds, infoLinksInto, regionOf } from "./mode
 import { CLOUD, layoutSize, nodeSize, type Rect } from "./geometry";
 import { REGION_PAD, REGION_TITLE, computeScene } from "./build";
 
-let elkPromise: Promise<ELK> | null = null;
+let pool: Promise<ELK[]> | null = null;
+let turn = 0;
 
-/** ELK in a web worker when the browser has one (tests: in-process). */
-export function getElk(): Promise<ELK> {
-  if (!elkPromise) {
-    elkPromise = (async () => {
-      if (typeof Worker !== "undefined" && typeof window !== "undefined" && !("process" in globalThis && (globalThis as { process?: { env?: Record<string, string> } }).process?.env?.VITEST)) {
+/** ELK instances: a small pool of web workers in the browser (regions are laid out in parallel),
+ *  in-process under tests. */
+export async function getElk(): Promise<ELK> {
+  if (!pool) {
+    pool = (async () => {
+      const inBrowser = typeof Worker !== "undefined" && typeof window !== "undefined" &&
+        !(globalThis as { process?: { env?: Record<string, string> } }).process?.env?.VITEST;
+      if (inBrowser) {
         const { default: ElkApi } = await import("elkjs/lib/elk-api");
-        const url = new URL("elkjs/lib/elk-worker.min.js", import.meta.url);
-        return new ElkApi({ workerFactory: () => new Worker(url) }) as ELK;
+        const { default: url } = await import("elkjs/lib/elk-worker.min.js?url");
+        const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+        return Array.from({ length: n }, () => new ElkApi({ workerFactory: () => new Worker(url) }) as ELK);
       }
       const { default: Elk } = await import("elkjs/lib/elk.bundled.js");
-      return new Elk() as ELK;
+      return [new Elk() as ELK];
     })();
   }
-  return elkPromise;
+  const elks = await pool;
+  return elks[turn++ % elks.length];
 }
 
 const LAYERED = {
   "elk.algorithm": "layered",
   "elk.direction": "RIGHT",
   "elk.edgeRouting": "POLYLINE",
-  "elk.spacing.nodeNode": "36",
-  "elk.layered.spacing.nodeNodeBetweenLayers": "70",
-  "elk.layered.nodePlacement.strategy": "NETWORK_SIMPLEX",
+  "elk.spacing.nodeNode": "24",
+  "elk.layered.spacing.nodeNodeBetweenLayers": "50",
+  "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
+  "elk.layered.thoroughness": "2",
   "elk.layered.cycleBreaking.strategy": "GREEDY",
   "elk.separateConnectedComponents": "true",
   "elk.spacing.componentComponent": "60",
@@ -136,12 +143,15 @@ export async function planPlacement(p: Project, vars: Map<string, Variable>, ext
 
   // regions laid out from scratch
   const fresh: { key: string; res: LayeredResult; ids: string[] }[] = [];
+  const placedRegions = new Set<string>();
+  for (const v of vars.values()) if (pos(v.id)) placedRegions.add(regionOf(v, L));
+  const jobs: Promise<void>[] = [];
   for (const [r, ids] of byRegion) {
-    const anyPlaced = [...vars.values()].some((v) => regionOf(v, L) === r && pos(v.id));
-    if (anyPlaced) continue;
-    fresh.push({ key: r, res: await layeredLayout(ids, vars), ids });
+    if (placedRegions.has(r)) continue;
+    jobs.push(layeredLayout(ids, vars).then((res) => { fresh.push({ key: r, res, ids }); }));
     byRegion.delete(r);
   }
+  await Promise.all(jobs);
   if (fresh.length) {
     // grid after the existing regions: start right of everything that exists
     let x0 = 0, y0 = 0;
@@ -151,7 +161,7 @@ export async function planPlacement(p: Project, vars: Map<string, Variable>, ext
     const order = p.doc.components.map((c) => c.id);
     fresh.sort((a, b) => (order.indexOf(a.key) + 1 || 1e9) - (order.indexOf(b.key) + 1 || 1e9) || a.key.localeCompare(b.key));
     const cols = Math.max(1, Math.ceil(Math.sqrt(fresh.length)));
-    const GAP = 140;
+    const GAP = 320;
     const colW: number[] = [], rowH: number[] = [];
     fresh.forEach((f, i) => {
       const c = i % cols, r = Math.floor(i / cols);

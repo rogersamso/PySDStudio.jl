@@ -3,6 +3,7 @@ import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import type { Variable } from "../doc/types";
 import { useProject } from "../store/project";
+import { countRender } from "./perf";
 import { useCanvas } from "./state";
 import { isIdentifier } from "./model";
 
@@ -119,6 +120,7 @@ function classes(v: Variable, selected: boolean, ghost?: boolean) {
 }
 
 export const StockNode = memo(function StockNode({ data, selected }: NodeProps<VarNode>) {
+  countRender("StockNode");
   const { v, ghost } = data;
   const { cls, title } = classes(v, selected, ghost);
   return (
@@ -131,6 +133,7 @@ export const StockNode = memo(function StockNode({ data, selected }: NodeProps<V
 });
 
 export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<VarNode>) {
+  countRender("FlowNode");
   const { v, ghost, vertical } = data;
   const { cls, title } = classes(v, selected, ghost);
   return (
@@ -176,6 +179,7 @@ function KindIcon({ v }: { v: Variable }) {
 }
 
 export const AuxNode = memo(function AuxNode({ data, selected }: NodeProps<VarNode>) {
+  countRender("AuxNode");
   const { v, ghost } = data;
   const { cls, title } = classes(v, selected, ghost);
   return (
@@ -200,6 +204,7 @@ export const CloudNodeView = memo(function CloudNodeView({ selected }: NodeProps
 });
 
 export const RegionNodeView = memo(function RegionNodeView({ data, selected }: NodeProps<RegionNode>) {
+  countRender("RegionNodeView");
   const style = data.color ? ({ "--region-color": data.color } as CSSProperties) : undefined;
   if (data.collapsed) {
     return (

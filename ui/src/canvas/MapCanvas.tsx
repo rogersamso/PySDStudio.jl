@@ -21,6 +21,8 @@ import { useCanvasKeys } from "./keys";
 import { tidyUp } from "./tidy";
 import { perf } from "./perf";
 
+const DEBUG = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
+
 /** Below this zoom, regions collapse to cards. */
 export const COLLAPSE_ZOOM = 0.45;
 
@@ -88,6 +90,19 @@ function MapInner() {
   const draggingIds = useRef<Set<string>>(new Set());
 
   const selSet = useMemo(() => new Set(selection), [selection]);
+  // regions near the viewport: only their contents go to React Flow (fluid with thousands of variables)
+  const [visibleRegions, setVisibleRegions] = useState<Set<string> | null>(null);
+  const updateVisibleRegions = useCallback(() => {
+    const boxes = builder.current.scene?.regionBoxes;
+    const el = wrapper.current;
+    if (!boxes || !el) return;
+    const { x, y, zoom } = rf.getViewport();
+    const w = el.clientWidth / zoom, h = el.clientHeight / zoom;
+    const vx = -x / zoom - w * 0.5, vy = -y / zoom - h * 0.5, vw = w * 2, vh = h * 2;   // half a screen of margin
+    const next = new Set<string>();
+    for (const b of boxes.values()) if (b.x < vx + vw && b.x + b.w > vx && b.y < vy + vh && b.y + b.h > vy) next.add(b.key);
+    setVisibleRegions((cur) => (cur && cur.size === next.size && [...next].every((k) => cur.has(k)) ? cur : next));
+  }, [rf]);
 
   const built = useMemo(() => {
     if (!project) return { nodes: [] as MapNode[], edges: [] as MapEdge[] };
@@ -97,10 +112,13 @@ function MapInner() {
       if (id.startsWith("cloud:")) return placed[id] ?? L.clouds[id.slice(6)];
       return placed[id] ?? L.nodes[id];
     };
-    const r = builder.current.build({ project, vars, pos, selection: selSet, collapsed, withRegions: true });
+    const r = builder.current.build({
+      project, vars, pos, selection: selSet, collapsed, withRegions: true,
+      regionVisible: visibleRegions ? (k) => visibleRegions.has(k) : undefined,
+    });
     perf.record("build", performance.now() - t0, r.nodes.length + r.edges.length);
     return r;
-  }, [project, vars, placed, selSet, collapsed]);
+  }, [project, vars, placed, selSet, collapsed, visibleRegions]);
 
   const [nodes, setNodes] = useState<MapNode[]>([]);
   const [edges, setEdges] = useState<MapEdge[]>([]);
@@ -114,6 +132,8 @@ function MapInner() {
     setEdges(built.edges);
   }, [built]);
 
+  useEffect(() => { updateVisibleRegions(); }, [project, updateVisibleRegions]);
+
   // fit the view once per loaded project
   const fitted = useRef<Project | null>(null);
   useEffect(() => {
@@ -121,8 +141,8 @@ function MapInner() {
     const f = fitted.current;
     if (f && f.name === project.name && f.path === project.path && project.version >= f.version) return;
     fitted.current = project;
-    requestAnimationFrame(() => rf.fitView({ padding: 0.12, duration: 0 }));
-  }, [project, nodes.length, rf]);
+    requestAnimationFrame(() => rf.fitView({ padding: 0.12, duration: 0 }).then(updateVisibleRegions));
+  }, [project, nodes.length, rf, updateVisibleRegions]);
 
   // ---- auto-placement of variables with no position -------------------------------
   const placing = useRef(false);
@@ -161,9 +181,10 @@ function MapInner() {
 
   // ---- React Flow change handling --------------------------------------------------
   const onNodesChange = useCallback((changes: NodeChangeset<MapNode>) => {
+    if (import.meta.env.DEV) for (const c of changes) perf.record("change:" + c.type, 0);
     setNodes((ns) => {
       const before = new Map(ns.map((n) => [n.id, n]));
-      let next = changes.applyTo(ns);
+      let next = applyNodeChanges(changes, ns);
       // dragging a region drags its members
       const shifts = new Map<string, Point>();
       for (const n of next) {
@@ -182,6 +203,7 @@ function MapInner() {
           return s ? { ...n, position: { x: n.position.x + s.x, y: n.position.y + s.y } } : n;
         });
       }
+      builder.current.adopt(next);
       return next;
     });
   }, []);
@@ -291,9 +313,10 @@ function MapInner() {
 
   // keep the inverse zoom in a CSS variable: collapsed cards scale their text with it
   const onMove = useCallback((_: unknown, vp: { zoom: number }) => {
-    wrapper.current?.style.setProperty("--inv-zoom", String(1 / vp.zoom));
+    if (!DEBUG.has("noinv")) wrapper.current?.style.setProperty("--inv-zoom", String(1 / vp.zoom));
     perf.frame();
-  }, []);
+    updateVisibleRegions();
+  }, [updateVisibleRegions]);
 
   const tidy = () => {
     const p = useProject.getState().project;
@@ -324,7 +347,7 @@ function MapInner() {
         nodeOrigin={[0.5, 0.5]}
         minZoom={0.03}
         maxZoom={4}
-        onlyRenderVisibleElements
+        onlyRenderVisibleElements={!DEBUG.has("allvisible")}
         nodesDraggable={selectMode}
         nodesConnectable={false}
         elementsSelectable
@@ -336,10 +359,10 @@ function MapInner() {
         elevateNodesOnSelect={false}
         proOptions={{ hideAttribution: true }}
       >
-        <Background gap={24} size={1} />
+        {!DEBUG.has("nobg") && <Background gap={24} size={1} />}
         <Controls showInteractive={false} position="bottom-left" />
-        <MiniMap pannable zoomable position="bottom-right" nodeStrokeWidth={2}
-          nodeColor={(n) => (n.type === "region" ? "transparent" : n.type === "stock" ? "var(--stock)" : "var(--muted)")} />
+        {!DEBUG.has("nominimap") && <MiniMap pannable zoomable position="bottom-right" nodeStrokeWidth={2}
+          nodeColor={(n) => (n.type === "region" ? "rgba(47,111,223,0.18)" : n.type === "stock" ? "var(--stock)" : "var(--muted)")} />}
         {drag && <DragPreview drag={drag} />}
       </ReactFlow>
       <div className="sf-map-actions">
@@ -350,6 +373,32 @@ function MapInner() {
       <NotationDefs />
     </div>
   );
+}
+
+/** Apply React Flow's node changes, creating new objects only for the nodes they touch
+ *  (Changeset.applyTo copies every node, which re-renders them all on each measurement). */
+function applyNodeChanges(changes: NodeChangeset<MapNode>, ns: MapNode[]): MapNode[] {
+  const simple = new Map<string, MapNode>();
+  const index = new Map(ns.map((n, i) => [n.id, i]));
+  for (const c of changes) {
+    if (c.type !== "dimensions" && c.type !== "position" && c.type !== "select") return changes.applyTo(ns);
+    const i = index.get(c.id);
+    if (i === undefined) continue;
+    const n = simple.get(c.id) ?? { ...ns[i] };
+    if (c.type === "dimensions") {
+      if (c.dimensions) n.measured = { ...c.dimensions };
+      if (c.dimensions && c.setAttributes) {
+        if (c.setAttributes === true || c.setAttributes === "width") n.width = c.dimensions.width;
+        if (c.setAttributes === true || c.setAttributes === "height") n.height = c.dimensions.height;
+      }
+    } else if (c.type === "position") {
+      if (c.position) n.position = c.position;
+      if (c.dragging !== undefined) n.dragging = c.dragging;
+    } else n.selected = c.selected;
+    simple.set(c.id, n as MapNode);
+  }
+  if (!simple.size) return ns;
+  return ns.map((n) => simple.get(n.id) ?? n);
 }
 
 function DragPreview({ drag }: { drag: DragState }) {

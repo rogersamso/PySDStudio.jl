@@ -31,3 +31,10 @@ class Perf {
 
 export const perf = new Perf();
 if (typeof window !== "undefined") (window as unknown as { __pysdPerf: Perf }).__pysdPerf = perf;
+
+/** dev: render counters per component, window.__pysdRenders */
+const renders: Record<string, number> = {};
+if (typeof window !== "undefined") (window as unknown as { __pysdRenders: Record<string, number> }).__pysdRenders = renders;
+export function countRender(name: string) {
+  if (import.meta.env.DEV) renders[name] = (renders[name] ?? 0) + 1;
+}

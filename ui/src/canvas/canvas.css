@@ -103,6 +103,11 @@
 .sf-link.selected .sf-link-path { stroke: var(--accent); stroke-width: 2; }
 .sf-link.selected .sf-link-head { fill: var(--accent); }
 .sf-link.ghost { opacity: 0.4; }
+.sf-link.cross { opacity: 0.22; }
+.sf-link.cross .sf-link-path { stroke-dasharray: 6 4; }
+.sf-link.hl { opacity: 1; }
+.sf-link.hl .sf-link-path { stroke: color-mix(in srgb, var(--accent) 70%, var(--link)); stroke-width: 1.5; }
+.sf-link.hl .sf-link-head { fill: color-mix(in srgb, var(--accent) 70%, var(--link)); }
 .sf-bend-handle { fill: var(--panel); stroke: var(--accent); stroke-width: 2; cursor: grab; pointer-events: all; }
 
 /* regions */

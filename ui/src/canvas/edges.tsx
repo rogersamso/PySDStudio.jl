@@ -3,12 +3,17 @@ import { memo, useState } from "react";
 import { useInternalNode, useReactFlow, type Edge, type EdgeProps, type InternalNode } from "@xyflow/react";
 import type { Point } from "../doc/types";
 import { useProject } from "../store/project";
+import { countRender } from "./perf";
 import {
   bendFromPoint, clipToRect, directionAt, linkGeometry, pipeRoute, polylinePath, type Rect,
 } from "./geometry";
 
 export interface PipeData extends Record<string, unknown> { flow: string; points?: Point[] }
-export interface LinkData extends Record<string, unknown> { key: string; bend: number; ghost?: boolean; editable?: boolean }
+export interface LinkData extends Record<string, unknown> {
+  key: string; bend: number; ghost?: boolean; editable?: boolean;
+  cross?: boolean;   // between two regions: drawn faint unless highlighted
+  hl?: boolean;      // an end is selected
+}
 export interface AggData extends Record<string, unknown> { count: number }
 export type PipeEdge = Edge<PipeData, "pipe">;
 export type LinkEdge = Edge<LinkData, "link">;
@@ -24,6 +29,7 @@ export function rectOf(n: InternalNode | undefined): Rect | null {
 
 /** A pipe: source stock/cloud → valve → sink stock/cloud, drawn as a double line with an arrowhead. */
 export const PipeEdgeView = memo(function PipeEdgeView({ id, source, target, data, selected }: EdgeProps<PipeEdge>) {
+  countRender("PipeEdgeView");
   const s = rectOf(useInternalNode(source));
   const t = rectOf(useInternalNode(target));
   const valve = rectOf(useInternalNode(data!.flow));
@@ -54,6 +60,7 @@ function arrowHead(tip: Point, ang: number, len: number, half: number): string {
 
 /** A curved info arrow; select it to get a handle that changes its bend. */
 export const LinkEdgeView = memo(function LinkEdgeView({ source, target, data, selected }: EdgeProps<LinkEdge>) {
+  countRender("LinkEdgeView");
   const s = rectOf(useInternalNode(source));
   const t = rectOf(useInternalNode(target));
   const [drag, setDrag] = useState<number | null>(null);
@@ -81,7 +88,7 @@ export const LinkEdgeView = memo(function LinkEdgeView({ source, target, data, s
     window.addEventListener("pointerup", up);
   };
   return (
-    <g className={"sf-link" + (selected ? " selected" : "") + (data!.ghost ? " ghost" : "")}>
+    <g className={"sf-link" + (selected ? " selected" : "") + (data!.ghost ? " ghost" : "") + (data!.cross ? " cross" : "") + (data!.hl ? " hl" : "")}>
       <path className="sf-link-path" d={g.path} />
       <path className="sf-link-head" d={head} />
       <path className="react-flow__edge-interaction" d={g.path} strokeWidth={12} fill="none" strokeOpacity={0} />

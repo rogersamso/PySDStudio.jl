@@ -97,6 +97,8 @@ export interface BuildOptions {
   only?: Set<string>;
   ghost?: (id: string) => boolean;
   withRegions: boolean;
+  /** map: only regions near the viewport get their contents built (the rest stay out of React Flow) */
+  regionVisible?: (key: string) => boolean;
   /** lens views keep links read-only for bends (positions are not the map's) */
   editableBends?: boolean;
 }
@@ -119,7 +121,14 @@ export class SceneBuilder {
     if (old && old.type === n.type && old.position.x === n.position.x && old.position.y === n.position.y &&
       !!old.selected === !!n.selected && old.width === n.width && old.height === n.height &&
       old.zIndex === n.zIndex && old.className === n.className && sameData(old.data, n.data)) return old;
+    // keep the measured size: React Flow re-measures only when the DOM size changes
+    if (old?.measured && old.type === n.type) return { ...n, measured: old.measured };
     return n;
+  }
+
+  /** Take React Flow's current node objects (with measured sizes, drag positions) as the cache. */
+  adopt(nodes: MapNode[]) {
+    this.nodeCache = new Map(nodes.map((n) => [n.id, n]));
   }
 
   private reuseEdge<E extends MapEdge>(e: E): E {
@@ -132,9 +141,11 @@ export class SceneBuilder {
   build(o: BuildOptions): { nodes: MapNode[]; edges: MapEdge[] } {
     const { project: p, vars, pos, selection, collapsed } = o;
     const L = p.layout;
-    const included = (id: string) => (!o.only || o.only.has(id)) && !!pos(id);
     const scene = computeScene(p, vars, (id) => (o.only && !o.only.has(id) && !id.startsWith("cloud:") ? undefined : pos(id)));
     this.scene = scene;
+    const rv = o.regionVisible;
+    const included = (id: string) => (!o.only || o.only.has(id)) && !!pos(id) &&
+      (!rv || rv(scene.regionOfVar.get(id) ?? ""));
     const nodes: MapNode[] = [];
     const edges: MapEdge[] = [];
 
@@ -237,7 +248,12 @@ export class SceneBuilder {
         const key = linkKey(l.from, l.to);
         const le: LinkEdge = {
           id: `link:${key}`, type: "link", source: l.from, target: l.to,
-          data: { key, bend: L.links[key]?.bend ?? defaultBend(l.from, l.to, vars), ghost: !!(o.ghost?.(l.from) || o.ghost?.(l.to)), editable: o.editableBends !== false },
+          data: {
+            key, bend: L.links[key]?.bend ?? defaultBend(l.from, l.to, vars), ghost: !!(o.ghost?.(l.from) || o.ghost?.(l.to)),
+            editable: o.editableBends !== false,
+            cross: o.withRegions && scene.regionOfVar.get(l.from) !== scene.regionOfVar.get(l.to),
+            hl: selection.has(l.from) || selection.has(l.to),
+          },
         };
         edges.push(this.reuseEdge(le));
       }
