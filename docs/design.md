@@ -260,6 +260,12 @@ type Op =
   | { op: "setLenses"; lenses: Lens[] } | { op: "setStories"; stories: Story[] };
 ```
 
+In `updateVariable.set` and `updateComponent.set`, a field set to `null`
+removes that optional field (limits, title, description, nonnegative, input,
+output, inputDefault, parts, rate, …): JSON can't carry `undefined`.
+After `POST /api/project/save` the engine emits a `project` event (or an `ops`
+event whose patch has `dirty: false`) so every client sees the saved state.
+
 Layout operations are not pushed on undo separately from the edit that made
 them when sent in the same batch. Pure moves (`layout` alone) are undoable.
 
