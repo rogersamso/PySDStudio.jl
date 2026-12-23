@@ -136,6 +136,21 @@ end
         end
     end
 
+    @testset "a written project loads in a bare module" begin
+        # outside the engine: a module that only does what the files do
+        p = P.read_project(joinpath(DSL, "own_units"))
+        @test any(b -> endswith(b["source"], "\nimport Unitful") && b["file"] == "units.jl", p["doc"]["code"])
+        out = mktempdir()
+        P.write_project(p, out)
+        @test occursin(r"import Unitful\s+module ModelUnits", read(joinpath(out, "units.jl"), String))
+        mod = Module()
+        Core.eval(mod, :(include(f) = Base.include($mod, f)))
+        m = Base.include(mod, joinpath(out, "own_units.jl"))
+        @test m isa PySD.Model
+        @test run_model(m)[:widgets][end] ≈ 30
+        @test P.read_project(out)["doc"] == p["doc"]
+    end
+
     @testset "round trip: translated corpus" begin
         n, ran = 0, 0
         for src in corpus_files()
@@ -148,7 +163,8 @@ end
             p2 = P.read_project(out)
             @test p1["doc"] == p2["doc"]
             # results, on a few
-            if any(k -> occursin(k, src), ("teacup", "subscripted_delays", "delay_fixed", "smooth", "subscript_subrange"))
+            if isfile(joinpath(dir, "units.jl")) ||
+               any(k -> occursin(k, src), ("teacup", "subscripted_delays", "delay_fixed", "smooth", "subscript_subrange", "trend"))
                 m1 = P._build(P.find_main(dir))
                 m2 = P.build_model(p2)
                 @test same_results(run_model(m1), run_model(m2))

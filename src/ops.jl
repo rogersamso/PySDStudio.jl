@@ -576,8 +576,13 @@ function _validate_component(p, c, self = nothing)
         n !== nothing && x["name"] == n && throw(ApiError(409, "a component is already named `$n`"))
     end
     haskey(c, "metadata") && !(c["metadata"] isa AbstractDict) && _bad("metadata must be an object")
+    if haskey(c, "group")
+        g = c["group"]
+        (g isa AbstractString && !isempty(strip(g)) && all(x -> !isempty(strip(x)), split(g, '/'))) ||
+            _bad("a group is a module path: names separated by /")
+    end
     for k in keys(c)
-        k in ("id", "name", "title", "metadata", "file") || _bad("unknown field `$k`")
+        k in ("id", "name", "title", "metadata", "file", "group") || _bad("unknown field `$k`")
     end
 end
 
@@ -598,6 +603,7 @@ _OPS["updateComponent"] = function (p, op, st)
         k == "id" && continue
         y === nothing && k != "name" ? delete!(x, k) : (x[k] = y)
     end
+    _follow_module!(x, c, op["set"])
     _validate_component(p, x, c)
     _comps(p)[i] = x
     if get(x, "name", nothing) != get(c, "name", nothing)
@@ -764,3 +770,74 @@ _OPS["setLenses"] = (p, op, st) -> (op["lenses"] isa AbstractVector || _bad("len
                                     p["layout"]["lenses"] = op["lenses"])
 _OPS["setStories"] = (p, op, st) -> (op["stories"] isa AbstractVector || _bad("stories must be an array");
                                      p["layout"]["stories"] = op["stories"])
+
+# a component whose module (or title) changes moves with it, unless its file was chosen
+function _follow_module!(x, c, set)
+    haskey(set, "file") && return x
+    (get(x, "group", nothing) == get(c, "group", nothing) && get(x, "title", nothing) == get(c, "title", nothing)) && return x
+    f = get(c, "file", nothing)
+    if f === nothing || f == default_component_file(c)
+        haskey(x, "group") ? (x["file"] = default_component_file(x)) : delete!(x, "file")
+    end
+    return x
+end
+
+# ----- modules from titles
+
+export group_by_title_prefix!
+
+"""
+    group_by_title_prefix!(project; seps = ['-', ':', '.']) -> Dict
+
+When most components without a `group` have a title with a module prefix
+before a separator (`"CLIMATE-Carbon cycle"`, `"Energy: availability"`), set
+their `group` to the prefix (as written in the first title that has it;
+Title-cased when it is all capitals: `"CLIMATE"` → `"Climate"`) and their
+`title` to the rest. Changes `project` and returns the patch (empty when
+nothing changed).
+"""
+function group_by_title_prefix!(project::AbstractDict; seps = ['-', ':', '.'])
+    before = snapshot(project)
+    _group_by_title_prefix!(project, seps)
+    return diff_patch(before, project)
+end
+
+function _title_split(title, seps)
+    k = findfirst(ch -> ch in seps, title)
+    k === nothing && return nothing
+    pre, rest = strip(title[1:prevind(title, k)]), strip(title[nextind(title, k):end])
+    (isempty(pre) || isempty(rest)) && return nothing
+    return String(pre), String(rest)
+end
+
+function _module_name(pre)
+    any(isletter, pre) && uppercase(pre) == pre || return pre
+    return join((uppercasefirst(lowercase(w)) for w in split(pre, ' ')), ' ')
+end
+
+function _group_by_title_prefix!(p, seps)
+    comps = p["doc"]["components"]
+    cands = [i for (i, c) in enumerate(comps) if !haskey(c, "group") && get(c, "title", nothing) isa AbstractString]
+    splits = Dict(i => _title_split(comps[i]["title"], seps) for i in cands)
+    n = count(i -> splits[i] !== nothing, cands)
+    (n > 0 && 2n > length(cands)) || return p
+    names = Dict{String,String}()       # (lowercase prefix → module name, from the first)
+    for i in cands
+        sp = splits[i]
+        sp === nothing && continue
+        g = get!(names, lowercase(sp[1]), _module_name(sp[1]))
+        x = copy(comps[i])
+        x["group"] = g
+        x["title"] = sp[2]
+        comps[i] = _follow_module!(x, comps[i], Dict())
+    end
+    return p
+end
+
+_OPS["groupByTitlePrefix"] = function (p, op, st)
+    seps = get(op, "seps", nothing)
+    seps = seps === nothing ? ['-', ':', '.'] :
+        (seps isa AbstractVector && all(x -> x isa AbstractString && length(x) == 1, seps) ? [only(x) for x in seps] :
+         _bad("seps are one-character strings"))
+    _group_by_title_prefix!(p, seps)
+end

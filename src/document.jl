@@ -189,11 +189,11 @@ end
 # values → JSON
 
 "A number as JSON: an Int when it is whole."
-_num(x::Integer) = Int(x)
-_num(x::Real) = isfinite(x) && isinteger(x) && abs(x) < 1e15 ? Int(x) : Float64(x)
-_num(x::Symbol) = String(x)
-_num(x::QuoteNode) = _num(x.value)
-_num(x) = string(x)
+_json_num(x::Integer) = Int(x)
+_json_num(x::Real) = isfinite(x) && isinteger(x) && abs(x) < 1e15 ? Int(x) : Float64(x)
+_json_num(x::Symbol) = String(x)
+_json_num(x::QuoteNode) = _json_num(x.value)
+_json_num(x) = string(x)
 
 """
     json_value(x)
@@ -203,7 +203,7 @@ themselves, vectors of those as arrays; anything else as `{"julia": "<code>"}`,
 written back verbatim.
 """
 json_value(x::Union{AbstractString,Bool,Nothing}) = x isa AbstractString ? String(x) : x
-json_value(x::Real) = isfinite(x) ? _num(x) : Dict{String,Any}("julia" => repr(x))
+json_value(x::Real) = isfinite(x) ? _json_num(x) : Dict{String,Any}("julia" => repr(x))
 json_value(x::AbstractVector) = all(y -> y isa Union{AbstractString,Real,Bool}, x) ? Any[json_value(y) for y in x] :
     Dict{String,Any}("julia" => repr(x))
 json_value(x::Symbol) = Dict{String,Any}("julia" => repr(x))
@@ -214,7 +214,7 @@ unit_text(u) = u === Unitful.NoUnits ? "" : string(u)
 
 function _limits_json(x)
     x isa Tuple && length(x) in (2, 3) || return json_value(x)
-    lim = Any[isfinite(y) ? _num(y) : nothing for y in x]
+    lim = Any[isfinite(y) ? _json_num(y) : nothing for y in x]
     return lim
 end
 
@@ -331,12 +331,16 @@ function _read_document(main, files, mod, m)
     components = Any[]
     for (k, s) in enumerate(sets)
         id = ids[k]
-        meta = Dict{String,Any}(String(a) => json_value(b) for (a, b) in s.metadata if a !== :title)
+        meta = Dict{String,Any}(String(a) => json_value(b) for (a, b) in s.metadata if !(a in (:title, :group)))
         c = Dict{String,Any}("id" => id, "name" => s.name === nothing ? nothing : String(s.name), "metadata" => meta)
         haskey(s.metadata, :title) && (c["title"] = string(s.metadata[:title]))
+        haskey(s.metadata, :group) && !isempty(string(s.metadata[:group])) && (c["group"] = string(s.metadata[:group]))
         f = get(comp_file, id, nothing)
         if f !== nothing && f != mainfile.rel && f != "$id.jl"
             c["file"] = f
+        elseif haskey(c, "group")
+            # a module's component: its file in the module's folder
+            c["file"] = component_file(c, mainfile.rel)
         end
         push!(components, c)
     end
@@ -603,8 +607,8 @@ function _read_time(kw, unit_expr = nothing)
     else
         tu === nothing ? "" : unit_text(tu)
     end
-    return Dict{String,Any}("start" => _num(start), "stop" => _num(stop), "dt" => _num(dt),
-                            "saveat" => _num(saveat), "unit" => unit)
+    return Dict{String,Any}("start" => _json_num(start), "stop" => _json_num(stop), "dt" => _json_num(dt),
+                            "saveat" => _json_num(saveat), "unit" => unit)
 end
 
 function _read_inputs(inputs, exprs, dir)
@@ -661,17 +665,36 @@ function _read_code(files, mainfile, ids, elements_stmts, dims)
     idset = Set(ids)
     blocks = Any[]
     k = 0
-    for f in files, s in f.statements
-        s.kind in (:using, :include, :component, :model, :inputs, :units) && continue
-        s.kind === :dim && s.name in dimset && continue
-        s.kind === :dim_elements && s.name in dimset && continue
-        _defines_sets(s.ex, idset) && continue
-        isempty(s.text) && continue
-        k += 1
-        file = f.rel == mainfile.rel ? "code.jl" : f.rel
-        push!(blocks, Dict{String,Any}("id" => "code$k", "file" => file, "source" => s.text))
+    for f in files
+        # `using`/`import` lines the model's code needs (`import Unitful` before a units
+        # module, `using Statistics`) are code; the main file's `using PySD, DimensionalData`
+        # and dims.jl's are written anew
+        studio_units = any(s -> s.kind === :units, f.statements)
+        drop_using = basename(f.rel) == "dims.jl" || studio_units
+        for s in f.statements
+            s.kind === :using && (drop_using || (f.rel == mainfile.rel && _model_usings(s.ex))) && continue
+            s.kind in (:include, :component, :model, :inputs, :units) && continue
+            s.kind === :dim && s.name in dimset && continue
+            s.kind === :dim_elements && s.name in dimset && continue
+            _defines_sets(s.ex, idset) && continue
+            isempty(s.text) && continue
+            k += 1
+            file = f.rel == mainfile.rel ? "code.jl" : f.rel
+            push!(blocks, Dict{String,Any}("id" => "code$k", "file" => file, "source" => s.text))
+        end
     end
     return blocks
+end
+
+# `using PySD, DimensionalData, Unitful` (or some of them): what every main file does
+function _model_usings(ex)
+    mods = Symbol[]
+    for a in ex.args
+        a isa Expr || continue
+        a.head === :(:) && (a = a.args[1])
+        a isa Expr && a.head === :. && push!(mods, a.args[1])
+    end
+    return !isempty(mods) && all(m -> m in (:PySD, :DimensionalData, :Unitful), mods)
 end
 
 # a statement that makes the model's sets: a function with @equations in it, or

@@ -285,7 +285,8 @@ type Op =
   | { op: "setNumerics"; numerics: "julia" | "python" }
   | { op: "setCode"; block: CodeBlock } | { op: "deleteCode"; id: string }
   | { op: "layout"; set: Partial<Layout> }                             // merge: nodes/flows/clouds/regions/links by key; null deletes a key
-  | { op: "setLenses"; lenses: Lens[] } | { op: "setStories"; stories: Story[] };
+  | { op: "setLenses"; lenses: Lens[] } | { op: "setStories"; stories: Story[] }
+  | { op: "groupByTitlePrefix"; seps?: string[] };                    // §3.4: group = title prefix (default seps "-", ":", ".")
 ```
 
 In `updateVariable.set` and `updateComponent.set`, a field set to `null`

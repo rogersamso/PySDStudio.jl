@@ -52,8 +52,37 @@ file's name).
 function component_file(c::AbstractDict, mainrel::AbstractString = "")
     f = get(c, "file", nothing)
     (f isa AbstractString && !isempty(f) && f != mainrel) && return f
+    return default_component_file(c, mainrel)
+end
+
+"""
+    default_component_file(c, mainrel = "") -> String
+
+Where a component goes when it has no `file`: `<id>.jl` at the top level, or,
+with a `group`, one folder per module of the path and the title as the name,
+all snake_case (`climate/carbon_cycle.jl`).
+"""
+function default_component_file(c::AbstractDict, mainrel::AbstractString = "")
+    g = get(c, "group", nothing)
+    if g isa AbstractString && !isempty(strip(g))
+        t = get(c, "title", nothing)
+        stem = snake_case(t isa AbstractString && !isempty(strip(t)) ? t : c["id"])
+        isempty(stem) && (stem = snake_case(c["id"]))
+        return join([snake_case(x) for x in split(g, '/') if !isempty(strip(x))], "/") * "/" * stem * ".jl"
+    end
     f = "$(c["id"]).jl"
     return f == mainrel ? "$(c["id"])_equations.jl" : f
+end
+
+"""
+    snake_case(s) -> String
+
+`s` as a file or folder name: lowercase words joined with `_`
+(`"Carbon cycle"` → `"carbon_cycle"`).
+"""
+function snake_case(s::AbstractString)
+    out = replace(lowercase(strip(s)), r"[^\p{L}\p{N}]+" => "_")
+    return strip(out, '_')
 end
 
 function _file_header(f, doc)
@@ -203,6 +232,8 @@ function component_code(doc, c; connections::Bool = false)
     head = String[]
     named && push!(head, ":" * c["name"])
     title === nothing || push!(head, "title = " * repr(title))
+    group = get(c, "group", nothing)
+    group isa AbstractString && !isempty(group) && push!(head, "group = " * repr(group))
     for k in sort!(collect(keys(get(c, "metadata", Dict()))))
         push!(head, "$k = " * _meta_value(c["metadata"][k]))
     end
