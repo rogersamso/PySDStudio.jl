@@ -47,6 +47,9 @@ export interface Component {
   id: string;
   name: string | null;
   title?: string;
+  /** Module path for the map's hierarchy, "/"-separated display names: "Climate", "Energy/Availability".
+   *  DSL: `@equations title = "Carbon cycle" group = "Climate" begin`. Not a namespace. */
+  group?: string;
   metadata: Record<string, Json>;
   file?: string;
 }
@@ -103,7 +106,11 @@ export interface NodeLayout extends Point {
 }
 export interface FlowLayout { points: Point[] }
 export interface LinkLayout { bend: number }
-export interface Region extends Point { w: number; h: number; title: string; collapsed?: boolean; color?: string }
+export interface Region extends Point {
+  w: number; h: number; title: string; collapsed?: boolean; color?: string;
+  /** key of the enclosing region: a module region "group:<path>" (nested modules nest too) */
+  parent?: string;
+}
 
 export type LensQuery =
   | { kind: "neighbourhood"; of: string; up: number; down: number }
@@ -166,7 +173,7 @@ export type Op =
 
 export interface FunctionInfo { name: string; signature: string; doc: string; aka?: string; category: string }
 
-export type RunStatus = "queued" | "running" | "done" | "error";
+export type RunStatus = "queued" | "running" | "done" | "error" | "deleted";   // "deleted": only in run events
 export interface RunRecord {
   id: string; name: string; status: RunStatus; createdAt: string;
   params: Record<string, number | number[]>; error?: string; seconds?: number;

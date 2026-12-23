@@ -11,7 +11,7 @@ export interface Variable {
   initialValue?: string; parts?: { selector: string; equation: string }[];
   deps?: string[]; diagnostics?: Diagnostic[];
 }
-export interface Component { id: string; name: string | null; title?: string; metadata: Record<string, unknown>; file?: string }
+export interface Component { id: string; name: string | null; title?: string; group?: string; metadata: Record<string, unknown>; file?: string }
 export interface Dimension { name: string; elements: string[]; subrangeOf?: string; description?: string }
 export interface TimeSettings { start: number | string; stop: number | string; dt: number | string; saveat: number | string; unit: string }
 export interface Project {
@@ -27,7 +27,7 @@ export interface Project {
 export type Op = { op: string; [k: string]: unknown };
 export interface Patch { variables?: Record<string, Variable | null>; [k: string]: unknown }
 export interface OpsAnswer { version: number; applied: Op[]; patch: Patch }
-export type RunStatus = "queued" | "running" | "done" | "error";
+export type RunStatus = "queued" | "running" | "done" | "error" | "deleted";
 export interface RunRecord {
   id: string; name: string; status: RunStatus; createdAt: string;
   params: Record<string, number | number[]>; error?: string; seconds?: number;

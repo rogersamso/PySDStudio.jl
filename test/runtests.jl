@@ -1,5 +1,6 @@
 using Test, PySDStudio, PySD, JSON3, HTTP
 const P = PySDStudio
+const S = PySDStudio          # the import/runs tests' name for the package
 const FIXTURES = joinpath(@__DIR__, "fixtures")
 const DSL = joinpath(FIXTURES, "dsl")
 
@@ -14,5 +15,9 @@ const DSL = joinpath(FIXTURES, "dsl")
         # tests of the other parts: test_import*.jl, test_runs*.jl, test_sketch*.jl
         (startswith(f, "test_import") || startswith(f, "test_runs") || startswith(f, "test_sketch")) &&
             include(f)
+    end
+    # the corpus round trip needs Python PySD with the Julia translator (PYSDSTUDIO_PYTHON)
+    if haskey(ENV, "PYSDSTUDIO_PYTHON")
+        include("test_roundtrip_corpus.jl")
     end
 end

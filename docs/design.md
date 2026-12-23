@@ -142,6 +142,7 @@ interface Component {
   id: string;                        // the Julia variable holding the set (e.g. "climate_view")
   name: string | null;               // @equations name → namespaced component (prefix "name.")
   title?: string;                    // @equations title = "…"
+  group?: string;                    // @equations group = "Climate" or "Energy/Availability": module path (§3.4)
   metadata: Record<string, Json>;    // other set metadata
   file?: string;                     // file it lives in (relative), default "<id>.jl"
 }
@@ -221,8 +222,36 @@ interface Point { x: number; y: number }
 interface NodeLayout extends Point { w?: number; h?: number; region?: string; labelPos?: "top"|"bottom"|"left"|"right"|"center" }
 interface FlowLayout { points: Point[] }   // pipe polyline (valve at the middle); ends attach to stocks/clouds
 interface LinkLayout { bend: number }      // -1..1
-interface Region extends Point { w: number; h: number; title: string; collapsed?: boolean; color?: string }
+interface Region extends Point { w: number; h: number; title: string; collapsed?: boolean; color?: string; parent?: string }
 ```
+
+### 3.4 Modules: the map's hierarchy
+
+Large models are organised in modules and submodules (an .mdl model's views,
+split with a separator: "CLIMATE-Carbon cycle"). The hierarchy is metadata,
+never a namespace: all the sets of an unnamed model share one namespace.
+
+- A component's `group` is its module path, `/`-separated display names
+  ("Climate", "Energy/Availability"). DSL: `@equations title = "Carbon cycle"
+  group = "Climate" begin … end` (PySD.jl keeps any set metadata).
+- Files: a component with a group is saved under one folder per path segment,
+  snake_case: `climate/carbon_cycle.jl`, `energy/availability/coal.jl`
+  (`Component.file` holds the relative path). Without a group: top level.
+- Layout: each module path gets a region keyed `"group:<path>"`
+  (`"group:Climate"`, `"group:Energy/Availability"` with `parent:
+  "group:Energy"`). A component region inside a module has `parent:
+  "group:<its path>"`. Module regions enclose their children.
+- Import: when the translator writes `group`, it's used. Otherwise, if most
+  component titles share a module prefix before a separator (`-`, `:`, `.`),
+  the import sets `group` = prefix (case kept as in the first, Title-cased if
+  ALL CAPS) and `title` = the rest. The Components panel offers the same as
+  an action ("Group by title prefix").
+- Semantic zoom has one level per depth: far = top modules as cards with
+  aggregated links between modules, then submodules, then variables. A tree
+  navigator lists modules → submodules → components and flies to them.
+- Real components (named sets with input/output variables) are drawn as
+  regions with ports on their edge (inputs left, outputs right); their
+  connections are links between ports.
 
 ## 4. Operations
 
@@ -297,7 +326,7 @@ and download links can't send headers). JSON in and out. Errors: `{error: string
 | GET `/api/runs` | | `[{id, name, status, createdAt, params, error?, seconds?}]` |
 | GET `/api/runs/:id` | | run record + `{variables: [{id, dims, elements}]}` |
 | POST `/api/runs/:id/series` | `{ids: string[]}` | `{time: number[], series: {[id]: {[elementLabel]: number[]}}}` (scalar: key `""`) |
-| DELETE `/api/runs/:id` | | `{ok}` |
+| DELETE `/api/runs/:id` | | `{ok}` (emits a `run` event with status `"deleted"`) |
 | GET `/api/runs/:id/export?format=csv\|xlsx\|parquet` | | file |
 | GET `/api/fs/list?path=` | | `{path, entries: [{name, dir}]}` (open dialog; under home only) |
 

@@ -134,7 +134,12 @@ function onEvent(e: ServerEvent) {
       break;
     }
     case "run": {
-      const runs = s.runs.filter((r) => r.id !== e.run.id).concat(e.run)
+      const others = s.runs.filter((r) => r.id !== e.run.id);
+      if (e.run.status === "deleted") {
+        useProject.setState({ runs: others, activeRun: s.activeRun === e.run.id ? null : s.activeRun });
+        break;
+      }
+      const runs = others.concat(e.run)
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       useProject.setState({ runs });
       break;
