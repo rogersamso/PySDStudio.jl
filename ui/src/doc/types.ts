@@ -166,7 +166,6 @@ export type Op =
         links?: Record<string, LinkLayout | null>;
       };
     }
-  | { op: "groupByTitlePrefix" }   // §3.4: components whose titles share a module prefix get group = prefix, title = rest
   | { op: "setLenses"; lenses: Lens[] }
   | { op: "setStories"; stories: Story[] }
   /** components without a group whose titles start with a module ("CLIMATE-Carbon cycle"): group + title from it (§3.4) */
