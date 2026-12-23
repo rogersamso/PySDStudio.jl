@@ -37,7 +37,7 @@
   "layout": {
     "format": "pysdstudio-layout/1",
     "nodes": {
-      "teacup_temperature": { "x": 300, "y": 200, "w": 120, "h": 60 },
+      "teacup_temperature": { "x": 360, "y": 230, "w": 120, "h": 60 },
       "heat_loss_to_room": { "x": 520, "y": 230 },
       "room_temperature": { "x": 560, "y": 360 },
       "characteristic_time": { "x": 420, "y": 360 },
