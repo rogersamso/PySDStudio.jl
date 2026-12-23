@@ -3,7 +3,7 @@ import { create } from "zustand";
 import type { Point } from "../doc/types";
 
 export interface CanvasState {
-  /** variable being renamed inline */
+  /** variable being renamed inline, as editKey(id, scope) */
   editing: string | null;
   setEditing: (id: string | null) => void;
   /** positions placed locally (auto-layout) and not yet confirmed by the engine */
@@ -17,6 +17,10 @@ export interface CanvasState {
 }
 
 let seq = 0;
+
+/** Key of an inline rename: the same variable may be drawn on the map and in a lens. */
+export const editKey = (id: string, scope?: string) => `${scope ?? "map"}:${id}`;
+
 export const useCanvas = create<CanvasState>((set) => ({
   editing: null,
   setEditing: (editing) => set({ editing }),

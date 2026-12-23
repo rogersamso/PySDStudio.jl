@@ -2,7 +2,7 @@
 //   node mock/gen-fixtures.mjs
 // writes test/fixtures/synthetic-2000.project.json (2,000 variables, 15 components, no layout:
 // the UI lays it out) and test/fixtures/arrays.project.json (a translated-model-like project:
-// one component, Vensim-like views as regions with sketch positions, arrays, memory operators).
+// one component, imported views as regions with sketch positions, arrays, memory operators).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

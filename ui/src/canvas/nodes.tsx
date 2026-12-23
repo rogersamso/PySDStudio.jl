@@ -4,13 +4,14 @@ import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import type { Variable } from "../doc/types";
 import { useProject } from "../store/project";
 import { countRender } from "./perf";
-import { useCanvas } from "./state";
+import { editKey, useCanvas } from "./state";
 import { isIdentifier } from "./model";
 
 export interface VarData extends Record<string, unknown> {
   v: Variable;
   ghost?: boolean;
   vertical?: boolean;     // flow: the pipe is vertical at the valve
+  scope?: string;         // which view draws it ("lens" or the map by default), for inline rename
 }
 export interface CloudData extends Record<string, unknown> { flow: string }
 export interface RegionData extends Record<string, unknown> {
@@ -48,8 +49,8 @@ function operators(v: Variable): string[] {
 }
 
 /** The name, or an input while renaming. */
-function Label({ v, className }: { v: Variable; className?: string }) {
-  const editing = useCanvas((s) => s.editing === v.id);
+function Label({ v, scope, className }: { v: Variable; scope?: string; className?: string }) {
+  const editing = useCanvas((s) => s.editing === editKey(v.id, scope));
   if (!editing) return <span className={"sf-label " + (className ?? "")}>{v.name}</span>;
   return <RenameInput v={v} />;
 }
@@ -126,7 +127,7 @@ export const StockNode = memo(function StockNode({ data, selected }: NodeProps<V
   return (
     <div className={"sf-stock " + cls} title={title}>
       <Anchors />
-      <Label v={v} />
+      <Label v={v} scope={data.scope} />
       <div className="sf-badges"><Badges v={v} /></div>
     </div>
   );
@@ -145,7 +146,7 @@ export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<Var
         <circle cx="0" cy="-12" r="1.8" />
       </svg>
       <div className="sf-flow-label">
-        <Label v={v} />
+        <Label v={v} scope={data.scope} />
         <Badges v={v} />
       </div>
     </div>
@@ -186,7 +187,7 @@ export const AuxNode = memo(function AuxNode({ data, selected }: NodeProps<VarNo
     <div className={`sf-var sf-${v.kind} ` + cls} title={title}>
       <Anchors />
       <KindIcon v={v} />
-      <Label v={v} />
+      <Label v={v} scope={data.scope} />
       <Badges v={v} />
     </div>
   );

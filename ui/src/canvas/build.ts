@@ -99,6 +99,8 @@ export interface BuildOptions {
   withRegions: boolean;
   /** map: only regions near the viewport get their contents built (the rest stay out of React Flow) */
   regionVisible?: (key: string) => boolean;
+  /** node data scope (lens views) */
+  scope?: string;
   /** lens views keep links read-only for bends (positions are not the map's) */
   editableBends?: boolean;
 }
@@ -205,6 +207,7 @@ export class SceneBuilder {
       const xy = pos(v.id)!;
       const type = v.kind === "stock" ? "stock" : v.kind === "flow" ? "flow" : "var";
       const data: VarNode["data"] = { v };
+      if (o.scope) data.scope = o.scope;
       if (o.ghost?.(v.id)) data.ghost = true;
       if (v.kind === "flow") data.vertical = valveVertical(v.id, scene, vars, pos, L);
       const n: VarNode = {
@@ -226,7 +229,7 @@ export class SceneBuilder {
         let c = scene.cloudPos.get(cid);
         if (sid) {
           // lens: the stock isn't shown; stand a cloud in for it
-          c = defaultCloud(pos(f)!, undefined, end);
+          c = pos(cid) ?? defaultCloud(pos(f)!, undefined, end);
         }
         if (!c) continue;
         const cn: CloudNode = { id: cid, type: "cloud", position: c, data: { flow: f }, selected: selection.has(cid) };

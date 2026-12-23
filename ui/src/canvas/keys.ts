@@ -3,7 +3,7 @@ import { useEffect, type RefObject } from "react";
 import type { Op } from "../doc/types";
 import { useProject } from "../store/project";
 import { useTool, type Tool } from "./tools";
-import { useCanvas } from "./state";
+import { editKey, useCanvas } from "./state";
 import { cloudKey, linkKey } from "./model";
 import type { SceneBuilder } from "./build";
 
@@ -84,7 +84,7 @@ export function useCanvasKeys(_builder: RefObject<SceneBuilder>) {
         const sel = useProject.getState().selection;
         if (sel.length === 1 && useProject.getState().vars.has(sel[0])) {
           e.preventDefault();
-          useCanvas.getState().setEditing(sel[0]);
+          useCanvas.getState().setEditing(editKey(sel[0]));
         }
         return;
       }

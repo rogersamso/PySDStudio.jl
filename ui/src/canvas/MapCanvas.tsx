@@ -9,17 +9,19 @@ import "./canvas.css";
 import type { Op, Point, Project, VarKind } from "../doc/types";
 import { useProject } from "../store/project";
 import { useTool, type Tool } from "./tools";
-import { useCanvas } from "./state";
+import { editKey, useCanvas } from "./state";
 import { nodeTypes, type MapNode } from "./nodes";
 import { edgeTypes, rectOf, type MapEdge } from "./edges";
 import { SceneBuilder, type RegionBox } from "./build";
-import { autoName, cloudKey, linkKey, newVariable, regionNodeId } from "./model";
+import { autoName, cloudKey, newVariable } from "./model";
 import { nodeSize, pipeRoute } from "./geometry";
 import { planPlacement, unplaced } from "./autolayout";
 import { SearchBox } from "./SearchBox";
 import { useCanvasKeys } from "./keys";
 import { tidyUp } from "./tidy";
 import { perf } from "./perf";
+import { applyNodeChanges } from "./rfchanges";
+import { requestInsertRef } from "./events";
 
 const DEBUG = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
 
@@ -36,10 +38,6 @@ export function MapCanvas() {
   );
 }
 
-/** Insert-a-reference request for the equation editor (link tool). */
-export function requestInsertRef(target: string, ref: string) {
-  window.dispatchEvent(new CustomEvent("pysdstudio:insert-ref", { detail: { target, ref } }));
-}
 
 function innermostRegion(boxes: Iterable<RegionBox>, p: Point): RegionBox | null {
   let best: RegionBox | null = null;
@@ -297,7 +295,7 @@ function MapInner() {
       return;
     }
     if (n.type === "cloud") return;
-    useCanvas.getState().setEditing(n.id);
+    useCanvas.getState().setEditing(editKey(n.id));
   }, [rf]);
 
   // fly to a variable (search, lenses)
@@ -375,32 +373,6 @@ function MapInner() {
   );
 }
 
-/** Apply React Flow's node changes, creating new objects only for the nodes they touch
- *  (Changeset.applyTo copies every node, which re-renders them all on each measurement). */
-function applyNodeChanges(changes: NodeChangeset<MapNode>, ns: MapNode[]): MapNode[] {
-  const simple = new Map<string, MapNode>();
-  const index = new Map(ns.map((n, i) => [n.id, i]));
-  for (const c of changes) {
-    if (c.type !== "dimensions" && c.type !== "position" && c.type !== "select") return changes.applyTo(ns);
-    const i = index.get(c.id);
-    if (i === undefined) continue;
-    const n = simple.get(c.id) ?? { ...ns[i] };
-    if (c.type === "dimensions") {
-      if (c.dimensions) n.measured = { ...c.dimensions };
-      if (c.dimensions && c.setAttributes) {
-        if (c.setAttributes === true || c.setAttributes === "width") n.width = c.dimensions.width;
-        if (c.setAttributes === true || c.setAttributes === "height") n.height = c.dimensions.height;
-      }
-    } else if (c.type === "position") {
-      if (c.position) n.position = c.position;
-      if (c.dragging !== undefined) n.dragging = c.dragging;
-    } else n.selected = c.selected;
-    simple.set(c.id, n as MapNode);
-  }
-  if (!simple.size) return ns;
-  return ns.map((n) => simple.get(n.id) ?? n);
-}
-
 function DragPreview({ drag }: { drag: DragState }) {
   const { getViewport } = useReactFlow();
   const vp = getViewport();
@@ -439,7 +411,7 @@ function addVariableAt(p: Project, kind: VarKind, at: Point, b: SceneBuilder) {
   const name = autoName(kind, component, vars);
   const v = newVariable(kind, name, component);
   const ops: Op[] = [{ op: "addVariable", variable: v, layout: { x: Math.round(at.x), y: Math.round(at.y), ...(region ? { region } : {}) } }];
-  useCanvas.getState().setEditing(v.id);
+  useCanvas.getState().setEditing(editKey(v.id));
   useProject.getState().send(ops).then(() => useProject.getState().select([v.id]));
 }
 
@@ -471,7 +443,7 @@ function finishFlow(p: Project, from: string | null, start: Point, target: MapNo
   if (!src) clouds[cloudKey(v.id, "source")] = { x: Math.round(start.x), y: Math.round(level ? valve.y : start.y) };
   if (!dst) clouds[cloudKey(v.id, "sink")] = { x: Math.round(end.x), y: Math.round(level ? valve.y : end.y) };
   if (Object.keys(clouds).length) ops.push({ op: "layout", set: { clouds } });
-  useCanvas.getState().setEditing(v.id);
+  useCanvas.getState().setEditing(editKey(v.id));
   useProject.getState().send(ops).then(() => useProject.getState().select([v.id]));
 }
 
@@ -577,4 +549,3 @@ function commitMoves(p: Project, moved: Set<string>, rfNodes: MapNode[], b: Scen
   useProject.getState().send(ops).finally(() => dropPlaced([...moved]));
 }
 
-export { linkKey, regionNodeId };

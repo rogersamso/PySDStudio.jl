@@ -86,7 +86,23 @@ export async function layeredLayout(ids: string[], vars: Map<string, Variable>):
     const dy = v?.kind === "flow" ? -(c.height! - nodeSize(v).h) / 2 : 0;
     positions.set(c.id, { x: c.x! + c.width! / 2, y: c.y! + c.height! / 2 + dy });
   }
+  straightenPipes(positions, ends, set);
   return { positions, w: g.width ?? 0, h: g.height ?? 0 };
+}
+
+/** Pull each valve level with its stocks and its clouds level with the valve, so pipes run straight. */
+function straightenPipes(positions: Map<string, Point>, ends: Map<string, { source: string | null; sink: string | null }>, set: Set<string>) {
+  for (const [f, e] of ends) {
+    const valve = positions.get(f);
+    if (!valve) continue;
+    const stocks = [e.source, e.sink].filter((s): s is string => !!s && set.has(s)).map((s) => positions.get(s)!).filter(Boolean);
+    if (stocks.length === 2 && Math.abs(stocks[0].y - stocks[1].y) < 80) valve.y = (stocks[0].y + stocks[1].y) / 2;
+    else if (stocks.length === 1 && Math.abs(stocks[0].y - valve.y) < 120) valve.y = stocks[0].y;
+    for (const end of ["source", "sink"] as const) {
+      const c = positions.get(cloudNodeId(f, end));
+      if (c && !(e[end] && set.has(e[end]!))) c.y = valve.y;
+    }
+  }
 }
 
 export interface Placement {
