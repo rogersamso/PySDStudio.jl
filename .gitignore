@@ -6,3 +6,5 @@ mcp/dist/
 *.studio.cache/
 /test/tmp/
 .DS_Store
+docs/build/
+.ci-deps/

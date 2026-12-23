@@ -2,7 +2,7 @@
     PySDStudio
 
 A stock-and-flow editor for PySD.jl models: a local web app. `studio()` starts
-the engine and opens the browser. See docs/design.md.
+the engine and opens the browser. See docs/src/dev/design.md.
 """
 module PySDStudio
 

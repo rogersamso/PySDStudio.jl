@@ -278,7 +278,7 @@ end
     read_project(path) -> Dict{String,Any}
 
 Open a project: `path` is its folder or its main `.jl` file. Returns the
-Project (docs/design.md §3.1) with the document read from the model and the
+Project (docs/src/dev/design.md §3.1) with the document read from the model and the
 layout from `<name>.studio.json` (empty when there is none).
 """
 function read_project(path::AbstractString)

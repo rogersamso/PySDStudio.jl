@@ -5,7 +5,7 @@
 # Steps whose engine functions aren't there yet (write_project before the
 # engine's codegen is merged) are reported "n/a".
 #
-# With CORPUS_WRITE=1 the table is written to docs/corpus.md:
+# With CORPUS_WRITE=1 the table is written to docs/src/dev/corpus.md:
 #   CORPUS_WRITE=1 julia --project=. test/run_import_tests.jl corpus
 using JSON3, Tables, Dates, PySD
 
@@ -177,7 +177,7 @@ function corpus_table(rows)
     String(take!(io))
 end
 
-function write_corpus_md(rows, path = joinpath(@__DIR__, "..", "docs", "corpus.md"))
+function write_corpus_md(rows, path = joinpath(@__DIR__, "..", "docs", "src", "dev", "corpus.md"))
     n(f) = count(r -> getfield(r, f) == "yes", rows)
     open(path, "w") do io
         println(io, "# Corpus round trip\n")

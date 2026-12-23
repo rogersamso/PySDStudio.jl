@@ -33,7 +33,7 @@ Project.toml, src/     Julia engine (package PySDStudio)
 test/                  Julia tests; test/models = corpus (PySD test-models, MIT)
 ui/                    web UI (Vite + React + TypeScript); `npm run build` → ui/dist
 mcp/                   MCP server (TypeScript, @modelcontextprotocol/sdk, stdio)
-docs/                  this file, user docs
+docs/                  documentation site (Documenter): docs/src = guide, reference, this file
 ```
 
 The engine serves `ui/dist` at `/`. A release ships `ui/dist` inside the
@@ -405,7 +405,7 @@ they are live and undoable:
   excel constant/lookup/data, _subscript_dict → dims). Stages: scalar models,
   then xarray subscript code. Unconverted expressions become placeholders with
   an error diagnostic. Coverage measured on the corpus (official PySD → .py →
-  DSL → same results), reported in docs/corpus.md.
+  DSL → same results), reported in docs/src/dev/corpus.md.
 - **R2:** sensitivity (one at a time, ForwardDiff derivatives, many runs,
   Morris/Sobol via GlobalSensitivity.jl), NaN-derivative finder, Monte Carlo
   (Measurements), XMILE export.

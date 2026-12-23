@@ -1,5 +1,5 @@
 # runs.jl — simulations of the open project: a queue, results in memory,
-# series and export. See docs/design.md §5 (POST/GET/DELETE /api/runs…).
+# series and export. See docs/src/dev/design.md §5 (POST/GET/DELETE /api/runs…).
 #
 # The runs live in the session: `s.cache["runs"]`, a `RunStore`. One run at a
 # time (a worker task takes them from a queue); every change of a run's status
@@ -17,7 +17,7 @@ const MAX_RUNS = 50
 """
     RunStore
 
-A session's runs: `records` (RunRecords, docs/design.md, oldest first),
+A session's runs: `records` (RunRecords, docs/src/dev/design.md, oldest first),
 `results` (id → PySD `Results`, for the runs that are done), the `queue` the
 worker takes run ids from, and the `jobs` waiting in it (id → closure).
 """

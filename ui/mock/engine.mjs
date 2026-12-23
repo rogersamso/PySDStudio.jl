@@ -1,5 +1,5 @@
 // A stand-in for the Julia engine, for UI development only: `node mock/engine.mjs [fixture.json]`.
-// Implements the API of docs/design.md §5 roughly: project, ops (with patches), events,
+// Implements the API of docs/src/dev/design.md §5 roughly: project, ops (with patches), events,
 // undo (snapshot), runs, functions, expr/deps. Port $PORT (default 8765), no auth.
 // Runs: scalar variables are simulated (sim.mjs, Euler); arrayed ones get made-up series.
 // A run goes queued → running → done/error with `run` events, $MOCK_RUN_MS apart (default 300).

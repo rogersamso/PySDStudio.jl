@@ -1,4 +1,4 @@
-// HTTP client for the PySDStudio engine (docs/design.md §5).
+// HTTP client for the PySDStudio engine (docs/src/dev/design.md §5).
 // Connection: PYSDSTUDIO_URL + PYSDSTUDIO_TOKEN, else ~/.pysdstudio/server.json {url, token, pid}.
 // Resolved on every request, so a restarted engine (new port/token) is picked up.
 import fs from "node:fs";

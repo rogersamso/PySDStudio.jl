@@ -1,4 +1,4 @@
-# Operations → patches, undo and redo (docs/design.md §4).
+# Operations → patches, undo and redo (docs/src/dev/design.md §4).
 #
 # Entities (variables, components, layout entries…) are never changed in
 # place: an operation puts a new Dict where the old one was. A snapshot of the

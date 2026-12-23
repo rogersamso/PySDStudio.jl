@@ -1,4 +1,4 @@
-// HTTP client for the engine (docs/design.md §5).
+// HTTP client for the engine (docs/src/dev/design.md §5).
 import type {
   FunctionInfo, Op, Patch, Project, RunRecord, RunVariables, Series, ServerEvent, Diagnostic, TimeSettings,
 } from "../doc/types";

@@ -1,5 +1,5 @@
-// The document and the operations: the contract with the engine (docs/design.md §3–§5).
-// Change only together with docs/design.md and the Julia engine.
+// The document and the operations: the contract with the engine (docs/src/dev/design.md §3–§5).
+// Change only together with docs/src/dev/design.md and the Julia engine.
 
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 

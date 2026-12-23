@@ -1,0 +1,51 @@
+# Builds the documentation site on every push to main and every pull request,
+# and deploys it to GitHub Pages (gh-pages branch) from main and release tags:
+# https://rogersamso.github.io/PySDStudio.jl/dev/
+name: Docs
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  actions: write        # julia-actions/cache deletes old caches
+  contents: write       # deploydocs pushes to gh-pages
+  pull-requests: read
+  statuses: write
+
+env:
+  # PySD.jl isn't registered yet and Pkg can't add it from its URL (its test
+  # models are a git submodule), so it is checked out next to this repository
+  # and dev'd into the docs environment, as for a local build. Keep this tag
+  # within the PySD compat bound of Project.toml.
+  PYSD_REPO: SDXorg/PySD.jl
+  PYSD_REF: v0.14.1
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PYSD_REPO }}
+          ref: ${{ env.PYSD_REF }}
+          path: .ci-deps/PySD.jl
+          submodules: false     # the test models aren't needed to build the docs
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1"
+      - uses: julia-actions/cache@v2
+      - name: Install the docs environment
+        run: julia --project=docs -e 'using Pkg; Pkg.develop(path = ".ci-deps/PySD.jl"); Pkg.instantiate()'
+      - name: Build and deploy
+        run: julia --project=docs docs/make.jl
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

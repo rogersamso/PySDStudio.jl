@@ -1,4 +1,4 @@
-// The MCP tools (docs/design.md §7). Every edit goes through POST /api/ops, so it shows up
+// The MCP tools (docs/src/dev/design.md §7). Every edit goes through POST /api/ops, so it shows up
 // live on the user's canvas and can be undone there or with the `undo` tool.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -480,7 +480,7 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
     });
 
   tool("apply_ops",
-    "Power use: send a raw batch of document operations (docs/design.md §4), applied atomically, e.g. " +
+    "Power use: send a raw batch of document operations (docs/src/dev/design.md §4), applied atomically, e.g. " +
     "[{\"op\":\"updateVariable\",\"id\":\"x\",\"set\":{\"unit\":\"kg\"}}]. Prefer the specific tools.",
     { ops: z.array(z.object({ op: z.string() }).passthrough()).min(1) },
     async ({ ops }) => edit(ops as Op[]), { destructiveHint: true });

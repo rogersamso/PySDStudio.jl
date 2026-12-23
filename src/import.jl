@@ -1,5 +1,5 @@
 # import.jl — MDL/XMILE → project, through Python PySD's translator.
-# See docs/design.md §2 "Import".
+# See docs/src/dev/design.md §2 "Import".
 #
 # The translator is Python PySD (≥ 3.15, which has the Julia builder):
 # `pysd.translate_to_julia(path, backend = "dsl", split_views = True)` writes
@@ -140,7 +140,7 @@ it (and its data files) into the folder `into` (default
 `<source folder>/<name>_studio`), translate it with Python PySD into a project
 folder there (`<name>_dsl/`), read it (`read_project`), group its components
 into modules (the translator's `group`s, else `group_by_title_prefix!`) and lay
-it out from the source's diagram (`layout_from_source`). Returns the Project (docs/design.md
+it out from the source's diagram (`layout_from_source`). Returns the Project (docs/src/dev/design.md
 §3.1), `dirty` since its layout isn't saved yet.
 
 ```julia

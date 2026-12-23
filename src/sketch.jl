@@ -1,5 +1,5 @@
 # sketch.jl — the layout of an imported model, from its source's diagram
-# (MDL sketch, XMILE views). See docs/design.md §2 "Import" and §3.3.
+# (MDL sketch, XMILE views). See docs/src/dev/design.md §2 "Import" and §3.3.
 #
 # Coordinate conventions of the layout this file builds:
 #   - `nodes[id].x, y` are the CENTRE of the node (MDL and XMILE store
@@ -498,7 +498,7 @@ one equation set per view), by the only component when there's one view and
 one component, else by `"view:<name>"`. A variable drawn in several views
 keeps its first position. Components with a `group` go inside module regions
 `"group:<path>"` (nested modules nest; `parent` is the enclosing region's
-key); each level is a grid, sized by its children (docs/design.md §3.4).
+key); each level is a grid, sized by its children (docs/src/dev/design.md §3.4).
 """
 function layout_from_views(views::Vector{RawView}, project::AbstractDict; names_tsv = nothing)
     ix = NameIndex(project; names_tsv)
@@ -820,7 +820,7 @@ end
 """
     layout_from_source(source, project; names_tsv) -> Dict
 
-The layout of `project` (a Project Dict, docs/design.md §3) from the diagram
+The layout of `project` (a Project Dict, docs/src/dev/design.md §3) from the diagram
 of the model file it was translated from. Nodes without a position in the
 diagram get no entry (the UI places them). `names_tsv` defaults to the
 `names.tsv` the translator writes in the project folder.

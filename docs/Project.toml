@@ -1,0 +1,14 @@
+[deps]
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+PySD = "d7e3e0f0-7a2b-4e3a-9c1d-5a6b8c9d0e1f"
+PySDStudio = "c6231aea-900a-465d-be3c-1ae463784080"
+
+# PySD.jl isn't registered yet, and Pkg can't add it from its URL (its test
+# models are a git submodule), so it is dev'd from a local checkout once:
+#   julia --project=docs -e 'using Pkg; Pkg.develop(path = "/path/to/PySD.jl"); Pkg.instantiate()'
+# (CI checks it out next to this repository and does the same.)
+[sources]
+PySDStudio = {path = ".."}
+
+[compat]
+Documenter = "1"

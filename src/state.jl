@@ -25,7 +25,7 @@ Base.showerror(io::IO, e::ApiError) = print(io, "ApiError ", e.status, ": ", e.m
 """
     Session
 
-The engine's state: the open `project` (Project JSON of docs/design.md §3.1,
+The engine's state: the open `project` (Project JSON of docs/src/dev/design.md §3.1,
 `Dict{String,Any}` with String keys), the `undo`/`redo` stacks (snapshots),
 the `clients` that receive events (SSE streams or `Channel`s), a `lock`
 serialising changes, and `cache` (builds, by the hash of their code; other
@@ -136,7 +136,7 @@ function empty_project(name::AbstractString)
                             "doc" => doc, "layout" => empty_layout(), "version" => 0, "dirty" => false)
 end
 
-"An empty layout (docs/design.md §3.3)."
+"An empty layout (docs/src/dev/design.md §3.3)."
 empty_layout() = Dict{String,Any}("format" => "pysdstudio-layout/1",
     "nodes" => Dict{String,Any}(), "flows" => Dict{String,Any}(), "clouds" => Dict{String,Any}(),
     "regions" => Dict{String,Any}(), "links" => Dict{String,Any}(), "lenses" => Any[], "stories" => Any[])

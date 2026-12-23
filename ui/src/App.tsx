@@ -1,4 +1,4 @@
-// App shell: the places each part plugs into (docs/design.md §6).
+// App shell: the places each part plugs into (docs/src/dev/design.md §6).
 //   shell/   Toolbar (open/import/save/new, undo/redo, run), StatusBar   — editing agent
 //   canvas/  MapCanvas: the one map                                     — canvas agent
 //   lenses/  LensPanel: lenses over the map                             — canvas agent

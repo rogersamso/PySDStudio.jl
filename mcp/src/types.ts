@@ -1,4 +1,4 @@
-// The part of the document contract (ui/src/doc/types.ts, docs/design.md §3) the MCP server uses.
+// The part of the document contract (ui/src/doc/types.ts, docs/src/dev/design.md §3) the MCP server uses.
 // Keep in step with ui/src/doc/types.ts.
 export type VarKind = "stock" | "flow" | "auxiliary" | "initial" | "parameter" | "lookup" | "data";
 export type Limits = [number | null, number | null] | [number | null, number | null, number];
