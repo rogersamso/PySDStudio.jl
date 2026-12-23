@@ -7,6 +7,8 @@ import { useProject } from "../store/project";
 import { startRun } from "./actions";
 import { runButtonState, useResults } from "./state";
 
+const keyOwners: object[] = [];
+
 export function RunButton({ compact = false }: { compact?: boolean }) {
   const runs = useProject((s) => s.runs);
   const hasProject = useProject((s) => !!s.project);
@@ -17,11 +19,15 @@ export function RunButton({ compact = false }: { compact?: boolean }) {
   const run = useCallback(() => { void startRun(); }, []);
 
   useEffect(() => {
+    // several Run buttons may be mounted (toolbar + results panel): the first one owns Ctrl+Enter
+    const token = {};
+    keyOwners.push(token);
     const onKey = (e: KeyboardEvent) => {
+      if (keyOwners[0] !== token) return;
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(); }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); keyOwners.splice(keyOwners.indexOf(token), 1); };
   }, [run]);
 
   return (
