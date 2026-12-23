@@ -15,6 +15,7 @@ import { edgeTypes, type MapEdge } from "../canvas/edges";
 import { SceneBuilder } from "../canvas/build";
 import { layeredLayout } from "../canvas/autolayout";
 import { regionOf, regionKeys, regionTitle } from "../canvas/model";
+import { buildHierarchy } from "../canvas/hierarchy";
 import { applyNodeChanges } from "../canvas/rfchanges";
 import { editKey, useCanvas } from "../canvas/state";
 import { useTool } from "../canvas/tools";
@@ -196,6 +197,7 @@ function FilterForm({ project }: { project: Project }) {
   const [text, setText] = useState("");
   const [dim, setDim] = useState("");
   const regions = regionKeys(project);
+  const modules = buildHierarchy(project).modules.slice().sort();
   return (
     <section>
       <h4>Filter</h4>
@@ -215,8 +217,13 @@ function FilterForm({ project }: { project: Project }) {
           ))}
         </div>
         <select value={comp} onChange={(e) => setComp(e.target.value)}>
-          <option value="">any component / view</option>
-          {regions.map((r) => <option key={r} value={r}>{regionTitle(project, r)}</option>)}
+          <option value="">any module / component</option>
+          {modules.length > 0 && <optgroup label="Modules">
+            {modules.map((m) => <option key={m} value={m}>{"\u00a0\u00a0".repeat(m.split("/").length - 1)}{regionTitle(project, m)}</option>)}
+          </optgroup>}
+          <optgroup label="Components and views">
+            {regions.map((r) => <option key={r} value={r}>{regionTitle(project, r)}</option>)}
+          </optgroup>
         </select>
         <select value={dim} onChange={(e) => setDim(e.target.value)}>
           <option value="">any dimensions</option>
@@ -238,7 +245,11 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
   const rf = useReactFlow<MapNode, MapEdge>();
   const builder = useRef(new SceneBuilder());
   const L = project.layout;
-  const members = useMemo(() => lensMembers(graph, vars, query, (v) => regionOf(v, L)), [graph, vars, query, L]);
+  const groupOf = useMemo(() => {
+    const g = new Map(project.doc.components.map((c) => [c.id, c.group]));
+    return (v: { component: string }) => g.get(v.component);
+  }, [project.doc.components]);
+  const members = useMemo(() => lensMembers(graph, vars, query, (v) => regionOf(v, L), groupOf), [graph, vars, query, L, groupOf]);
   // re-layout when the drawn structure changes, not on every edit
   const structure = useMemo(() => {
     const ids = [...members.ids].sort();

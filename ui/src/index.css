@@ -34,7 +34,7 @@
     --shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
     --hl-keyword: #e39ccb; --hl-number: #7fd6c0; --hl-string: #f4b08c; --hl-comment: #8a7a84; --hl-operator: #c9b6c2;
     --hl-atom: #f08cc0; --hl-builtin: #a9a2f5; --hl-def: #f2e6ee;
-    --canvas-bg: #17121a; --island: #221a26; --module: #1d1621; --island-title: #e0a3c8; --island-sel: rgba(217, 139, 189, 0.45);
+    --canvas-bg: #17121a; --island: #271e2c; --module: #1f1824; --island-title: #e0a3c8; --island-sel: rgba(217, 139, 189, 0.45);
     --tank-bg: #2a1f2d; --tank-border: #c06b9e; --tank-name: #f6dfec; --tank-a: #a8508a; --tank-b: #6d2853; --tank-line: #5a3a50;
     --ribbon-a: #f4a28c; --ribbon-b: #f8c6a8; --ribbon-dash: rgba(255, 255, 255, 0.9);
     --valve-bg: #2a1f2d; --valve-border: #f4a28c; --valve-fg: #f8c6a8;

@@ -351,11 +351,18 @@ export function exprSign(src: string, x: string): Sign {
 
 export interface FilterQuery { components?: string[]; kinds?: VarKind[]; unit?: string; text?: string; dims?: string[] }
 
-export function filterVariables(vars: Iterable<Variable>, q: FilterQuery, regionOf?: (v: Variable) => string): string[] {
+/** components may hold "group:<path>" entries: every variable of a component in that module (or below). */
+export function filterVariables(vars: Iterable<Variable>, q: FilterQuery, regionOf?: (v: Variable) => string,
+  groupOf?: (v: Variable) => string | undefined): string[] {
   const text = q.text?.trim().toLowerCase();
   const out: string[] = [];
+  const groups = (q.components ?? []).filter((c) => c.startsWith("group:")).map((c) => c.slice(6));
+  const inGroup = (v: Variable) => {
+    const g = groupOf?.(v);
+    return !!g && groups.some((p) => g === p || g.startsWith(p + "/"));
+  };
   for (const v of vars) {
-    if (q.components?.length && !q.components.includes(v.component) && !(regionOf && q.components.includes(regionOf(v)))) continue;
+    if (q.components?.length && !q.components.includes(v.component) && !(regionOf && q.components.includes(regionOf(v))) && !inGroup(v)) continue;
     if (q.kinds?.length && !q.kinds.includes(v.kind)) continue;
     if (q.unit && v.unit !== q.unit) continue;
     if (q.dims?.length && !q.dims.every((d) => v.dims.includes(d))) continue;
@@ -366,7 +373,8 @@ export function filterVariables(vars: Iterable<Variable>, q: FilterQuery, region
 }
 
 /** The variables a lens shows, and the one it is about (for ghosting other regions). */
-export function lensMembers(g: Graph, vars: Map<string, Variable>, q: LensQuery, regionOf?: (v: Variable) => string): { ids: Set<string>; focus: string[] } {
+export function lensMembers(g: Graph, vars: Map<string, Variable>, q: LensQuery, regionOf?: (v: Variable) => string,
+  groupOf?: (v: Variable) => string | undefined): { ids: Set<string>; focus: string[] } {
   switch (q.kind) {
     case "neighbourhood":
       return { ids: neighbourhood(g, q.of, q.up, q.down), focus: [q.of] };
@@ -379,6 +387,6 @@ export function lensMembers(g: Graph, vars: Map<string, Variable>, q: LensQuery,
       return { ids: new Set([...ids].filter((id) => vars.has(id))), focus: [q.from, q.to] };
     }
     case "filter":
-      return { ids: new Set(filterVariables(vars.values(), q, regionOf)), focus: [] };
+      return { ids: new Set(filterVariables(vars.values(), q, regionOf, groupOf)), focus: [] };
   }
 }

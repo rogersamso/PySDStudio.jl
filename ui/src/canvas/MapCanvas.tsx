@@ -17,6 +17,7 @@ import { autoName, cloudKey, cloudNodeId as cloudNodeIdOf, newVariable, regionNo
 import { clipToRect, nodeSize, pipeRoute } from "./geometry";
 import { planModules, planPlacement, unplaced } from "./autolayout";
 import { SearchBox } from "./SearchBox";
+import { Navigator } from "./Navigator";
 import { useCanvasKeys } from "./keys";
 import { tidyUp } from "./tidy";
 import { perf } from "./perf";
@@ -431,6 +432,7 @@ function MapInner() {
         <button onClick={tidy} title="Lay out the selection, or the selected region, again">Tidy up</button>
       </div>
       {runData && runData.time.length > 1 && !collapsed && <TimeBar time={runData.time} />}
+      <Navigator builder={builder} version={built} />
       <SearchBox />
       <NotationDefs />
     </div>
