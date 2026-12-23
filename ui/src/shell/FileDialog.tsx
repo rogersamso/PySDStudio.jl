@@ -11,7 +11,7 @@ const IMPORT_EXT = /\.(mdl|xmile|stmx|itmx)$/i;
 const OPEN_EXT = /\.jl$/i;
 
 const TITLES: Record<Exclude<DialogMode, null>, string> = {
-  open: "Open a model", import: "Import a Vensim or XMILE model", saveAs: "Save as", new: "New model",
+  open: "Open a model", import: "Import an .mdl or XMILE model", saveAs: "Save as", new: "New model",
 };
 
 function join(dir: string, name: string) {

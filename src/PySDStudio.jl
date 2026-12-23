@@ -20,8 +20,8 @@ include("ops.jl")          # operations → patches, undo
 include("check.jl")        # build the Model from the document, units, diagnostics
 include("functions.jl")    # function catalogue for autocompletion
 # Import, runs (import/runs agent)
-include("import.jl")       # Vensim/XMILE → project via PySD's translator
-include("sketch.jl")       # Vensim sketch / XMILE views → layout
+include("import.jl")       # .mdl/XMILE → project via PySD's translator
+include("sketch.jl")       # MDL sketch / XMILE views → layout
 include("runs.jl")         # runs queue, results, export
 # HTTP
 include("server.jl")       # routes, auth, SSE, static UI; studio()

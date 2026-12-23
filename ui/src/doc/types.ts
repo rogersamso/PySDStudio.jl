@@ -164,7 +164,7 @@ export type Op =
 
 // ---- API answers ---------------------------------------------------------------
 
-export interface FunctionInfo { name: string; signature: string; doc: string; vensim?: string; category: string }
+export interface FunctionInfo { name: string; signature: string; doc: string; aka?: string; category: string }
 
 export type RunStatus = "queued" | "running" | "done" | "error";
 export interface RunRecord {

@@ -322,7 +322,7 @@ const FUNCTIONS = [
   ["random_uniform", "random_uniform(min, max; seed)", "RANDOM UNIFORM", "random"], ["random_normal", "random_normal(min, max, mean, sd; seed)", "RANDOM NORMAL", "random"],
   ["prod_over", "prod_over(x, dim)", "PROD", "arrays"], ["vector_sort_order", "vector_sort_order(x, direction, dim)", "VECTOR SORT ORDER", "arrays"],
   ["allocate_by_priority", "allocate_by_priority(request, priority, width, supply, dim)", "ALLOCATE BY PRIORITY", "arrays"],
-].map(([name, signature, vensim, category]) => ({ name, signature, vensim, category, doc: signature }));
+].map(([name, signature, aka, category]) => ({ name, signature, aka, category, doc: signature }));
 
 project.doc.variables.forEach(recompute);
 

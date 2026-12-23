@@ -1,4 +1,4 @@
-// Dimensions (Vensim subscript ranges) and subranges.
+// Dimensions (subscript ranges) and subranges.
 import { useState } from "react";
 import { useProject } from "../store/project";
 import type { Dimension } from "../doc/types";
@@ -64,7 +64,7 @@ export function DimensionsTab() {
   const ok = isIdentifier(name) && !dims.some((d) => d.name === name) && parseElements(els).length > 0;
   return (
     <div className="tab-body">
-      {dims.length === 0 && <p className="muted">No dimensions. Arrays (Vensim subscripts) are variables over dimensions.</p>}
+      {dims.length === 0 && <p className="muted">No dimensions. Arrays (subscripted variables) are variables over dimensions.</p>}
       {dims.map((d) => <DimCard key={d.name} d={d} all={dims} />)}
       <div className="card new">
         <div className="card-head"><strong>New dimension</strong></div>

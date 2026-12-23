@@ -16,7 +16,7 @@ and change the code on every side when you do.
                                            ▼
             Julia engine (PySDStudio.jl: HTTP.jl + PySD.jl)
             holds the open project (document + layout), applies operations,
-            reads and writes DSL files, imports Vensim/XMILE, builds, runs
+            reads and writes DSL files, imports .mdl/XMILE, builds, runs
 ```
 
 - **The engine holds the open project.** The UI and the MCP server both change
@@ -74,14 +74,14 @@ mymodel/
 
 ### Import
 
-- Vensim `.mdl`, XMILE `.xmile/.stmx/.itmx`: the engine calls Python PySD's
+- `.mdl`, XMILE `.xmile/.stmx/.itmx`: the engine calls Python PySD's
   translator (`pysd.translate_to_julia(path, backend="dsl")`, needs PySD with
   the Julia builder, PySD PR #526) into a project folder, then opens it.
   The Python executable is a setting (`PYSDSTUDIO_PYTHON`, default `python3`).
-- The layout comes from the source's sketch: Vensim sketch lines (`10,…` =
+- The layout comes from the source's sketch: MDL sketch lines (`10,…` =
   variable with x,y,w,h; `11,…` valves; `12,…` clouds/comments; `1,…` arrows
   with from/to ids), XMILE `<views>` (`<stock x= y=>`, `<flow>` with `<pts>`,
-  `<aux>`, `<connector>`). Each Vensim view becomes a region of the one map
+  `<aux>`, `<connector>`). Each MDL view becomes a region of the one map
   (laid out left to right, in a grid), named after the view; a shadow variable
   (`10,…` whose name is defined in another view) is dropped (lenses replace it).
 - Export to XMILE (later release): from the document, with the layout.
@@ -292,7 +292,7 @@ and download links can't send headers). JSON in and out. Errors: `{error: string
 | GET `/api/events` | | SSE: `ops`, `project` (whole project replaced), `diagnostics`, `run` |
 | POST `/api/check` | `{units?: boolean}` | `{ok, diagnostics: {[id]: Diagnostic[]}, global: Diagnostic[]}` (builds the Model) |
 | POST `/api/expr/deps` | `{expr, component?}` | `{deps: string[], unknown: string[], error?}` |
-| GET `/api/functions` | | `[{name, signature, doc, vensim?, category}]` for autocompletion |
+| GET `/api/functions` | | `[{name, signature, doc, aka?, category}]` (`aka`: the name in other SD tools, e.g. "IF THEN ELSE") for autocompletion |
 | POST `/api/runs` | `{name?, params?: {[id]: number \| number[]}, inputs?: {[name]: {file, sheet}}, time?: Partial<TimeSettings>}` | `{id}` (async; `run` events: queued/running/done/error) |
 | GET `/api/runs` | | `[{id, name, status, createdAt, params, error?, seconds?}]` |
 | GET `/api/runs/:id` | | run record + `{variables: [{id, dims, elements}]}` |

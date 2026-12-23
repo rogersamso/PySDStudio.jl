@@ -78,7 +78,7 @@ function wordSource(ctx: CompletionContext, scope: EditorScope): CompletionResul
   for (const f of useFunctions.getState().list) {
     opts.push({
       label: f.name, type: "function", detail: f.signature,
-      info: [f.doc !== f.signature ? f.doc : "", f.vensim ? `Vensim: ${f.vensim}` : ""].filter(Boolean).join("\n") || undefined,
+      info: [f.doc !== f.signature ? f.doc : "", f.aka ? `aka ${f.aka}` : ""].filter(Boolean).join("\n") || undefined,
       apply: snippet(`${f.name}(\${})`), boost: -1,
     });
   }

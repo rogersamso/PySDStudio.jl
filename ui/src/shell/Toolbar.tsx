@@ -63,7 +63,7 @@ export function Toolbar() {
       <div className="tb-group">
         <Btn title="New model" onClick={() => confirmDiscard() && setDialog("new")}><Icon.New /></Btn>
         <Btn title="Open… (a project folder or its main .jl)" onClick={() => confirmDiscard() && setDialog("open")}><Icon.Open /></Btn>
-        <Btn title="Import Vensim / XMILE…" onClick={() => confirmDiscard() && setDialog("import")}><Icon.Import /></Btn>
+        <Btn title="Import .mdl / XMILE…" onClick={() => confirmDiscard() && setDialog("import")}><Icon.Import /></Btn>
         <Btn title={`Save (${MOD}S)`} onClick={() => void save()} disabled={!project} className={project?.dirty ? "attn" : ""}><Icon.Save /></Btn>
         <Btn title="Save as…" onClick={() => setDialog("saveAs")} disabled={!project} label="Save as" />
       </div>

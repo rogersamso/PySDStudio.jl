@@ -145,9 +145,9 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
         : "No dimensions. set_dimension adds one.");
     }, { readOnlyHint: true });
 
-  tool("list_functions", "Functions usable in equations (with signature and the Vensim equivalent). Optionally filter.",
+  tool("list_functions", "Functions usable in equations (with signature and the name other system dynamics tools use). Optionally filter.",
     {
-      search: z.string().optional().describe("Substring of the name, Vensim name or doc."),
+      search: z.string().optional().describe("Substring of the name, the other-tools name, or the doc."),
       category: z.string().optional().describe('Category, e.g. "memory", "logic", "math", "lookup", "arrays".'),
     },
     async ({ search, category }) => {
@@ -155,10 +155,10 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
       if (category) fs = fs.filter((f) => f.category === category);
       if (search) {
         const s = search.toLowerCase();
-        fs = fs.filter((f) => [f.name, f.vensim ?? "", f.doc].some((x) => x.toLowerCase().includes(s)));
+        fs = fs.filter((f) => [f.name, f.aka ?? "", f.doc].some((x) => x.toLowerCase().includes(s)));
       }
       if (!fs.length) return text("No matching functions.");
-      return text(fs.map((f) => `${f.signature}  [${f.category}]${f.vensim ? ` (Vensim ${f.vensim})` : ""}${f.doc && f.doc !== f.signature ? ` — ${f.doc}` : ""}`).join("\n"));
+      return text(fs.map((f) => `${f.signature}  [${f.category}]${f.aka ? ` (aka ${f.aka})` : ""}${f.doc && f.doc !== f.signature ? ` — ${f.doc}` : ""}`).join("\n"));
     }, { readOnlyHint: true });
 
   tool("get_code", "The PySD.jl DSL code (Julia files) that saving would write: the model as code.",
@@ -510,7 +510,7 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
       return text(modelSummary(await engine.post<Project>("/api/project/open", { path })));
     }, { destructiveHint: true });
 
-  tool("import_model", "Import a Vensim (.mdl) or XMILE (.xmile/.stmx/.itmx) model: translated to a DSL project and opened.",
+  tool("import_model", "Import an .mdl or XMILE (.xmile/.stmx/.itmx) model: translated to a DSL project and opened.",
     {
       path: z.string().describe("Absolute path of the .mdl/.xmile file."),
       into: z.string().optional().describe("Folder to write the project to (default next to the file)."),

@@ -34,4 +34,4 @@ export interface RunRecord {
 }
 export interface RunInfo extends RunRecord { variables: { id: string; dims: string[]; elements: string[] }[] }
 export interface Series { time: number[]; series: Record<string, Record<string, (number | null)[]>> }
-export interface FunctionInfo { name: string; signature: string; doc: string; vensim?: string; category: string }
+export interface FunctionInfo { name: string; signature: string; doc: string; aka?: string; category: string }

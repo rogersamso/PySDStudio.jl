@@ -23,7 +23,7 @@ export function InsertMenu({ forVar }: { forVar?: string }) {
   const cats = [...new Set(list.map((t) => t.category))];
   const help = (t: Template) => {
     const f = byName.get(t.fn);
-    return f ? `${f.signature}${f.doc && f.doc !== f.signature ? " — " + f.doc : ""}${f.vensim ? ` (Vensim ${f.vensim})` : ""}` : t.help;
+    return f ? `${f.signature}${f.doc && f.doc !== f.signature ? " — " + f.doc : ""}${f.aka ? ` (aka ${f.aka})` : ""}` : t.help;
   };
   const pick = (t: Template) => {
     const a = getActiveEditor();
