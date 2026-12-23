@@ -11,6 +11,7 @@ import { MapCanvas } from "./canvas/MapCanvas";
 import { LensPanel } from "./lenses/LensPanel";
 import { SidePanel } from "./panels/SidePanel";
 import { ResultsPanel } from "./results/ResultsPanel";
+import { StatusBar } from "./shell/StatusBar";
 import "./index.css";
 
 export default function App() {
@@ -32,6 +33,7 @@ export default function App() {
         <aside className="app-side"><SidePanel /></aside>
       </main>
       <footer className="app-results"><ResultsPanel /></footer>
+      <div className="app-status"><StatusBar /></div>
       {error && (
         <div className="app-error" role="alert" onClick={() => setError(null)}>{error}</div>
       )}

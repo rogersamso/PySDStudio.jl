@@ -1,0 +1,460 @@
+{
+ "format": "pysdstudio/1",
+ "name": "features",
+ "path": null,
+ "version": 1,
+ "dirty": false,
+ "doc": {
+  "time": {
+   "start": 0,
+   "stop": "final_time",
+   "dt": 0.25,
+   "saveat": 1,
+   "unit": "yr"
+  },
+  "numerics": "julia",
+  "dimensions": [
+   {
+    "name": "region",
+    "elements": [
+     "north",
+     "south",
+     "east"
+    ],
+    "description": "World regions"
+   },
+   {
+    "name": "coast",
+    "elements": [
+     "north",
+     "east"
+    ],
+    "subrangeOf": "region"
+   },
+   {
+    "name": "tech",
+    "elements": [
+     "solar",
+     "wind"
+    ]
+   }
+  ],
+  "units": [
+   {
+    "symbol": "person",
+    "name": "Person",
+    "definition": ""
+   },
+   {
+    "symbol": "case",
+    "name": "Case",
+    "definition": ""
+   }
+  ],
+  "inputs": [
+   {
+    "name": "scenario",
+    "file": "inputs.xlsx",
+    "sheet": "Base"
+   }
+  ],
+  "components": [
+   {
+    "id": "main",
+    "name": null,
+    "title": "World",
+    "metadata": {}
+   },
+   {
+    "id": "retailer_c",
+    "name": "retailer",
+    "title": "Retailer",
+    "metadata": {
+     "author": "demo"
+    }
+   }
+  ],
+  "variables": [
+   {
+    "id": "population",
+    "name": "population",
+    "component": "main",
+    "kind": "stock",
+    "dims": [
+     "region"
+    ],
+    "unit": "person",
+    "title": "Population",
+    "inflows": [
+     "births"
+    ],
+    "outflows": [
+     "deaths"
+    ],
+    "initialValue": "initial_population",
+    "nonnegative": true,
+    "limits": [
+     0,
+     null
+    ],
+    "deps": []
+   },
+   {
+    "id": "births",
+    "name": "births",
+    "component": "main",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "person/yr",
+    "parts": [
+     {
+      "selector": "region = At(:north)",
+      "equation": "birth_rate * population[region = At(:north)]"
+     },
+     {
+      "selector": "region = Not(At(:north))",
+      "equation": "2 * birth_rate .* population[region = Not(At(:north))]"
+     }
+    ],
+    "deps": []
+   },
+   {
+    "id": "deaths",
+    "name": "deaths",
+    "component": "main",
+    "kind": "flow",
+    "dims": [
+     "region"
+    ],
+    "unit": "person/yr",
+    "equation": "population / life_expectancy(average_income / reference_income)",
+    "deps": []
+   },
+   {
+    "id": "initial_population",
+    "name": "initial_population",
+    "component": "main",
+    "kind": "parameter",
+    "dims": [
+     "region"
+    ],
+    "unit": "person",
+    "value": "[100, 200, 150]",
+    "description": "People at the start.",
+    "deps": []
+   },
+   {
+    "id": "birth_rate",
+    "name": "birth_rate",
+    "component": "main",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "1/yr",
+    "value": "0.02",
+    "limits": [
+     0,
+     0.1,
+     0.001
+    ],
+    "deps": []
+   },
+   {
+    "id": "cost",
+    "name": "cost",
+    "component": "main",
+    "kind": "parameter",
+    "dims": [
+     "region",
+     "tech"
+    ],
+    "unit": "USD/MW",
+    "value": "[1 2; 3 4; 5 6]",
+    "deps": []
+   },
+   {
+    "id": "capacity",
+    "name": "capacity",
+    "component": "main",
+    "kind": "parameter",
+    "dims": [
+     "region"
+    ],
+    "unit": "MW",
+    "value": "constant(scenario, \"B2:B4\")",
+    "deps": []
+   },
+   {
+    "id": "life_expectancy",
+    "name": "life_expectancy",
+    "component": "main",
+    "kind": "lookup",
+    "dims": [],
+    "unit": "yr",
+    "value": "piecewise_linear(0 => 40, 0.5 => 60, 1 => 72, 2 => 80, 4 => 84)",
+    "title": "Life expectancy (income)",
+    "deps": []
+   },
+   {
+    "id": "efficiency",
+    "name": "efficiency",
+    "component": "main",
+    "kind": "lookup",
+    "dims": [],
+    "unit": "",
+    "value": "lookup(scenario, \"A10:A20\", \"B10:B20\")",
+    "deps": []
+   },
+   {
+    "id": "demand_history",
+    "name": "demand_history",
+    "component": "main",
+    "kind": "data",
+    "dims": [],
+    "unit": "MW",
+    "value": "data(scenario, \"year\", \"demand\"; method = :hold_backward)",
+    "deps": []
+   },
+   {
+    "id": "world_price",
+    "name": "world_price",
+    "component": "main",
+    "kind": "data",
+    "dims": [],
+    "unit": "USD",
+    "value": "data(parents, :price)",
+    "deps": []
+   },
+   {
+    "id": "policy_path",
+    "name": "policy_path",
+    "component": "main",
+    "kind": "data",
+    "dims": [],
+    "unit": "",
+    "value": "piecewise_linear(0 => 0, 10 => 0.5, 30 => 1)",
+    "deps": []
+   },
+   {
+    "id": "average_income",
+    "name": "average_income",
+    "component": "main",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "USD/person",
+    "equation": "smooth(total_income / sum_over(population, region), 3; init = reference_income)",
+    "extra": {
+     "operators": [
+      "smooth"
+     ]
+    },
+    "deps": []
+   },
+   {
+    "id": "total_income",
+    "name": "total_income",
+    "component": "main",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "USD",
+    "equation": "delay(production * world_price(t), 2; order = 3)",
+    "extra": {
+     "operators": [
+      "delay"
+     ]
+    },
+    "deps": []
+   },
+   {
+    "id": "production",
+    "name": "production",
+    "component": "main",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "USD",
+    "equation": "1000 * policy_path(t) + random_normal(0, 2000, 1000, 200; seed = 1)",
+    "extra": {
+     "operators": [
+      "random_normal"
+     ]
+    },
+    "deps": []
+   },
+   {
+    "id": "income_growth",
+    "name": "income_growth",
+    "component": "main",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "1/yr",
+    "equation": "trend(average_income, 5; init = 0.02)",
+    "extra": {
+     "operators": [
+      "trend"
+     ]
+    },
+    "deps": []
+   },
+   {
+    "id": "lagged_income",
+    "name": "lagged_income",
+    "component": "main",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "USD/person",
+    "equation": "average_income(t - 4; init = reference_income)",
+    "extra": {
+     "operators": [
+      "fixed delay"
+     ]
+    },
+    "deps": []
+   },
+   {
+    "id": "income_2020",
+    "name": "income_2020",
+    "component": "main",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "USD/person",
+    "equation": "sample_if_true(t == 20, average_income; init = 0)",
+    "extra": {
+     "operators": [
+      "sample_if_true"
+     ]
+    },
+    "deps": []
+   },
+   {
+    "id": "reference_income",
+    "name": "reference_income",
+    "component": "main",
+    "kind": "initial",
+    "dims": [],
+    "unit": "USD/person",
+    "equation": "average_income(t₀)",
+    "deps": []
+   },
+   {
+    "id": "final_time",
+    "name": "final_time",
+    "component": "main",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "yr",
+    "value": "50",
+    "title": "FINAL TIME",
+    "deps": []
+   },
+   {
+    "id": "broken",
+    "name": "broken",
+    "component": "main",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "",
+    "equation": "population_total * nonexistent_factor",
+    "diagnostics": [
+     {
+      "severity": "error",
+      "message": "Unknown name: population_total",
+      "source": "build"
+     },
+     {
+      "severity": "error",
+      "message": "Unknown name: nonexistent_factor",
+      "source": "build"
+     }
+    ],
+    "deps": []
+   },
+   {
+    "id": "retailer.inventory",
+    "name": "inventory",
+    "component": "retailer_c",
+    "kind": "stock",
+    "dims": [],
+    "unit": "case",
+    "inflows": [
+     "retailer.shipments_in"
+    ],
+    "outflows": [
+     "retailer.shipments"
+    ],
+    "initialValue": "12",
+    "nonnegative": true,
+    "deps": []
+   },
+   {
+    "id": "retailer.incoming_orders",
+    "name": "incoming_orders",
+    "component": "retailer_c",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "case/wk",
+    "input": true,
+    "inputDefault": "4",
+    "deps": []
+   },
+   {
+    "id": "retailer.shipments",
+    "name": "shipments",
+    "component": "retailer_c",
+    "kind": "flow",
+    "dims": [],
+    "unit": "case/wk",
+    "equation": "min(incoming_orders, inventory / Δt)",
+    "output": true,
+    "deps": []
+   },
+   {
+    "id": "retailer.shipments_in",
+    "name": "shipments_in",
+    "component": "retailer_c",
+    "kind": "flow",
+    "dims": [],
+    "unit": "case/wk",
+    "equation": "target_inventory - inventory",
+    "deps": []
+   },
+   {
+    "id": "retailer.target_inventory",
+    "name": "target_inventory",
+    "component": "retailer_c",
+    "kind": "parameter",
+    "dims": [],
+    "unit": "case",
+    "value": "12",
+    "deps": []
+   },
+   {
+    "id": "customer_orders",
+    "name": "customer_orders",
+    "component": "main",
+    "kind": "auxiliary",
+    "dims": [],
+    "unit": "case/wk",
+    "equation": "4 + step_up(t)",
+    "deps": []
+   }
+  ],
+  "code": [
+   {
+    "id": "code1",
+    "file": "code.jl",
+    "source": "# a helper the equations call\nstep_up(t) = t ≥ 5 ? 2.0 : 0.0\n"
+   }
+  ]
+ },
+ "layout": {
+  "format": "pysdstudio-layout/1",
+  "nodes": {},
+  "flows": {},
+  "clouds": {},
+  "regions": {},
+  "links": {},
+  "lenses": [],
+  "stories": []
+ }
+}

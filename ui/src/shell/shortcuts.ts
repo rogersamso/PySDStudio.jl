@@ -1,0 +1,97 @@
+// Global keyboard shortcuts: ONE handler for the whole app (installed by the Toolbar).
+//
+//   Ctrl/Cmd+S            save (also while typing: commits the field first)
+//   Ctrl/Cmd+Z            undo           Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y   redo
+//   Delete / Backspace    delete the selected variables (deleteVariable)
+//   V or Esc select · S stock · F flow · A auxiliary · P parameter · K lookup · L link · R region
+//   /                     window event "pysdstudio:search" (for whoever offers search)
+//
+// Delete/Backspace act only outside the side panel, toolbar and results.
+// Shortcuts other than Ctrl+S are ignored while typing (inputs, textareas, selects,
+// contenteditable, CodeMirror), so text editing keeps its own undo and Backspace.
+// The canvas should NOT bind these keys itself: it relies on this handler (tool changes go
+// through useTool, deletion through the store selection). Extra global shortcuts can be added
+// with addShortcut().
+import { useTool, type Tool } from "../canvas/tools";
+import { save, undo, redo, deleteSelection } from "./actions";
+
+export interface KeyLike {
+  key: string; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean; altKey?: boolean;
+  target?: EventTarget | null;
+}
+
+/** True when the event comes from somewhere the user types text. */
+export function isTypingTarget(t: EventTarget | null | undefined): boolean {
+  const el = t as (HTMLElement & { isContentEditable?: boolean }) | null;
+  if (!el || typeof el !== "object" || !("tagName" in el)) return false;
+  const tag = el.tagName;
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag === "INPUT") {
+    const type = ((el as HTMLInputElement).type || "text").toLowerCase();
+    return !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file"].includes(type);
+  }
+  if (el.isContentEditable || el.getAttribute?.("contenteditable") === "true") return true;
+  return !!el.closest?.(".cm-editor");
+}
+
+export const TOOL_KEYS: Record<string, Tool> = {
+  v: "select", s: "stock", f: "flow", a: "auxiliary", p: "parameter", k: "lookup", l: "link", r: "region",
+};
+
+export type Action = "save" | "undo" | "redo" | "delete" | "search" | { tool: Tool };
+
+/** What a key press means, or null. Pure: tested without a DOM. */
+export function actionFor(e: KeyLike): Action | null {
+  const mod = !!(e.ctrlKey || e.metaKey);
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (mod && !e.altKey && key === "s") return "save";
+  if (isTypingTarget(e.target)) return null;
+  if (mod && !e.altKey) {
+    if (key === "z") return e.shiftKey ? "redo" : "undo";
+    if (key === "y") return "redo";
+    return null;
+  }
+  if (e.altKey) return null;
+  if (key === "Delete" || key === "Backspace") {
+    // in the panels and the toolbar, Delete means nothing (it would surprise on a focused button)
+    const el = e.target as HTMLElement | null;
+    return el?.closest?.(".app-side, .app-toolbar, .app-results") ? null : "delete";
+  }
+  if (key === "Escape") return { tool: "select" };
+  if (key === "/") return "search";
+  if (!e.shiftKey && TOOL_KEYS[key]) return { tool: TOOL_KEYS[key] };
+  return null;
+}
+
+type Extra = { match: (e: KeyboardEvent) => boolean; run: (e: KeyboardEvent) => void };
+const extras = new Set<Extra>();
+
+/** Add a global shortcut (checked before the built-in ones). Returns a remover. */
+export function addShortcut(s: Extra): () => void {
+  extras.add(s);
+  return () => extras.delete(s);
+}
+
+export function run(a: Action) {
+  if (a === "save") void save();
+  else if (a === "undo") void undo();
+  else if (a === "redo") void redo();
+  else if (a === "delete") void deleteSelection();
+  else if (a === "search") window.dispatchEvent(new CustomEvent("pysdstudio:search"));
+  else useTool.getState().setTool(a.tool);
+}
+
+export function installShortcuts(): () => void {
+  const onKey = (e: KeyboardEvent) => {
+    if (e.defaultPrevented) return;
+    for (const x of extras) if (x.match(e)) { e.preventDefault(); x.run(e); return; }
+    // inside a dialog, only Ctrl+S and Esc (the dialog's own) matter
+    if ((e.target as HTMLElement | null)?.closest?.("[role=dialog]")) return;
+    const a = actionFor(e);
+    if (!a) return;
+    e.preventDefault();
+    run(a);
+  };
+  window.addEventListener("keydown", onKey);
+  return () => window.removeEventListener("keydown", onKey);
+}
