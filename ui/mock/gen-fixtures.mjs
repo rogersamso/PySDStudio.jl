@@ -252,6 +252,32 @@ function modules() {
 }
 
 fs.writeFileSync(path.join(outDir, "modules-2000.project.json"), JSON.stringify(modules()));
+// ---- real components: a supply chain of named sets talking through inputs and outputs ---------
+function components() {
+  const stages = ["retailer", "wholesaler", "factory"];
+  const comps = stages.map((s) => ({ id: s, name: s, title: s[0].toUpperCase() + s.slice(1), group: "Supply chain", metadata: {} }));
+  const vars = [];
+  const v = (c, name, kind, extra) => { const x = { id: `${c}.${name}`, name, component: c, kind, dims: [], unit: "", ...extra }; vars.push(x); return x; };
+  stages.forEach((s, i) => {
+    v(s, "inventory", "stock", { initialValue: "100", inflows: [`${s}.receiving`], outflows: [`${s}.shipping`], unit: "units" });
+    v(s, "receiving", "flow", { equation: `${s}.shipments_in`, unit: "units/wk" });
+    v(s, "shipping", "flow", { equation: `min(${s}.orders_in, ${s}.inventory)`, unit: "units/wk" });
+    v(s, "orders_in", "auxiliary", { input: true, inputDefault: "10", equation: i === 0 ? "10" : `${stages[i - 1]}.orders_out` });
+    v(s, "shipments_in", "auxiliary", { input: true, inputDefault: "10", equation: i === stages.length - 1 ? `${s}.production` : `${stages[i + 1]}.shipments_out` });
+    v(s, "orders_out", "auxiliary", { output: true, equation: `${s}.orders_in + (${s}.target - ${s}.inventory) / ${s}.adjustment_time` });
+    v(s, "shipments_out", "auxiliary", { output: true, equation: `${s}.shipping` });
+    v(s, "target", "parameter", { value: "100", unit: "units" });
+    v(s, "adjustment_time", "parameter", { value: "4", unit: "wk" });
+    if (i === stages.length - 1) v(s, "production", "auxiliary", { equation: `smooth(${s}.orders_out, 3)`, extra: { operators: ["smooth"] } });
+  });
+  const doc = {
+    time: { start: 0, stop: 52, dt: 0.25, saveat: 1, unit: "wk" }, numerics: "julia",
+    dimensions: [], units: [], inputs: [], components: comps, variables: finish(vars), code: [],
+  };
+  return project("supply_chain", doc, emptyLayout());
+}
+
+fs.writeFileSync(path.join(outDir, "components.project.json"), JSON.stringify(components(), null, 1));
 fs.writeFileSync(path.join(outDir, "synthetic-2000.project.json"), JSON.stringify(synthetic()));
 fs.writeFileSync(path.join(outDir, "arrays.project.json"), JSON.stringify(arrays(), null, 1));
-console.log("wrote synthetic-2000, modules-2000 and arrays fixtures in", outDir);
+console.log("wrote synthetic-2000, modules-2000, components and arrays fixtures in", outDir);

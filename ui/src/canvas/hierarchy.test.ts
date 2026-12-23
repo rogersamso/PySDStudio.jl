@@ -115,3 +115,21 @@ describe("lens filter by module", () => {
     expect(filterVariables(p.doc.variables, { components: ["group:Energy/Supply"], kinds: ["stock"] }, undefined, (v) => g.get(v.component))).toHaveLength(8);
   });
 });
+
+describe("real components: ports and connections", () => {
+  it("inputs left, outputs right, connections between ports instead of links", async () => {
+    const p = fixture("components.project.json");
+    const plan = await planPlacement(p, varsOf(p), {});
+    const q: Project = { ...p, layout: { ...p.layout, nodes: plan.nodes, clouds: plan.clouds, regions: plan.regions } };
+    const r = new SceneBuilder().build({ project: q, vars: varsOf(q), pos: (id) => q.layout.nodes[id] ?? q.layout.clouds[id.slice(6)], selection: new Set(), level: null, withRegions: true });
+    const retailer = r.nodes.find((n) => n.id === "region:retailer")!;
+    expect(retailer.type === "region" && retailer.data.inputs).toBe("retailer.orders_in|retailer.shipments_in");
+    expect(retailer.type === "region" && retailer.data.outputs).toBe("retailer.orders_out|retailer.shipments_out");
+    const ports = r.edges.filter((e) => e.type === "port");
+    expect(ports.map((e) => e.id).sort()).toEqual([
+      "port:factory.shipments_out->wholesaler.shipments_in", "port:retailer.orders_out->wholesaler.orders_in",
+      "port:wholesaler.orders_out->factory.orders_in", "port:wholesaler.shipments_out->retailer.shipments_in",
+    ]);
+    expect(r.edges.some((e) => e.id === "link:retailer.orders_out->wholesaler.orders_in")).toBe(false);
+  }, 30000);
+});

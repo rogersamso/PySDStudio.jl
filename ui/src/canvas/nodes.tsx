@@ -5,6 +5,7 @@ import type { Variable } from "../doc/types";
 import { useProject } from "../store/project";
 import { countRender } from "./perf";
 import { fmt, useRunView } from "./runView";
+import { PORT_STEP, PORT_TOP } from "./build";
 import { editKey, useCanvas } from "./state";
 import { isIdentifier } from "./model";
 
@@ -26,6 +27,8 @@ export interface RegionData extends Record<string, unknown> {
   depth?: number;
   components?: number;
   submodules?: number;
+  inputs?: string;    // real components: input variable ids, "|"-separated (ports on the left edge)
+  outputs?: string;   // output variable ids (ports on the right edge)
 }
 export type VarNode = Node<VarData, "stock" | "flow" | "var">;
 export type CloudNode = Node<CloudData, "cloud">;
@@ -224,6 +227,18 @@ export const CloudNodeView = memo(function CloudNodeView({ selected }: NodeProps
   );
 });
 
+/** A real component's input or output, on its region's edge. */
+function Port({ id, side, i }: { id: string; side: "in" | "out"; i: number }) {
+  const name = id.slice(id.lastIndexOf(".") + 1).replace(/_/g, " ");
+  return (
+    <div className={`sf-port sf-port-${side}`} style={{ top: PORT_TOP + i * PORT_STEP }} title={`${side === "in" ? "input" : "output"}: ${id}`}
+      onClick={() => useProject.getState().select([id])}>
+      <span className="sf-port-dot" />
+      <span className="sf-port-label">{name}</span>
+    </div>
+  );
+}
+
 export const RegionNodeView = memo(function RegionNodeView({ data, selected }: NodeProps<RegionNode>) {
   countRender("RegionNodeView");
   const style = { "--d": data.depth ?? 0, ...(data.color ? { "--island": data.color } : {}) } as CSSProperties;
@@ -254,6 +269,8 @@ export const RegionNodeView = memo(function RegionNodeView({ data, selected }: N
       ) : (
         <div className="sf-island-title sf-region-handle">{data.title}</div>
       )}
+      {data.inputs && data.inputs.split("|").map((id, i) => <Port key={id} id={id} side="in" i={i} />)}
+      {data.outputs && data.outputs.split("|").map((id, i) => <Port key={id} id={id} side="out" i={i} />)}
     </div>
   );
 });
