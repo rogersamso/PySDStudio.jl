@@ -305,3 +305,5 @@ select.chip-add { width: auto; max-width: 120px; height: 22px; border-radius: 12
 .diag.clickable { cursor: pointer; } .diag.clickable:hover { background: var(--hover); }
 .diag-list.compact { padding: 0 12px 6px; }
 .diag-list.compact .diag { grid-template-columns: 16px 1fr auto; background: color-mix(in srgb, var(--error) 8%, transparent); }
+.card-body.row { flex-direction: row; }
+.field-body > span, .field-body > strong { padding-top: 4px; }

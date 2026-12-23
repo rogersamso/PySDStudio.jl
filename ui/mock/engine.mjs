@@ -51,10 +51,11 @@ function unknownNames(expr, component) {
   const local = new Set(project.doc.variables.filter((v) => v.component === component).map((v) => v.name));
   const dims = new Set(project.doc.dimensions.map((d) => d.name));
   const inputs = new Set(project.doc.inputs.map((i) => i.name));
+  const code = new Set(project.doc.code.flatMap((b) => [...b.source.matchAll(/^\s*(?:const\s+|function\s+)?([A-Za-z_À-￿][\wÀ-￿!]*)\s*[(=]/gm)].map((m) => m[1])));
   for (const m of text.matchAll(/(?<![\wÀ-￿.])([A-Za-z_À-￿][\w.À-￿!]*)(\s*=(?!=))?/g)) {
     const w = m[1];
     if (m[2]) continue;                      // keyword argument / selector dimension
-    if (/^\d/.test(w) || KNOWN.has(w) || ids.has(w) || local.has(w) || dims.has(w) || inputs.has(w)) continue;
+    if (/^\d/.test(w) || KNOWN.has(w) || ids.has(w) || local.has(w) || dims.has(w) || inputs.has(w) || code.has(w)) continue;
     out.add(w);
   }
   return [...out];
