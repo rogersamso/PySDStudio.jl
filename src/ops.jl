@@ -830,7 +830,8 @@ function _group_by_title_prefix!(p, seps)
         x = copy(comps[i])
         x["group"] = g
         x["title"] = sp[2]
-        comps[i] = _follow_module!(x, comps[i], Dict())
+        x["file"] = default_component_file(x)   # grouping reorganises the files too
+        comps[i] = x
         push!(grouped, i)
     end
     _nest_submodules!(comps, grouped, seps)
@@ -861,7 +862,8 @@ function _nest_submodules!(comps, idx, seps)
             x = copy(comps[i])
             x["group"] = g * "/" * sub
             x["title"] = sp[2]
-            comps[i] = _follow_module!(x, comps[i], Dict())
+            x["file"] = default_component_file(x)   # grouping reorganises the files too
+        comps[i] = x
             push!(nested, i)
         end
         isempty(nested) || _nest_submodules!(comps, nested, seps)

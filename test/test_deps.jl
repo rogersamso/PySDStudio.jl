@@ -1,4 +1,10 @@
 @testset "expressions" begin
+    @testset "DSL builtins are functions, not unknown names" begin
+        for f in (:zidz, :xidz, :sum_over, :At, :piecewise_linear, :exp)
+            @test P.is_function_name(f)
+        end
+        @test !P.is_function_name(:not_a_function_anywhere)
+    end
     @testset "printing round trips" begin
         for s in ["delay(input, delay_time; order = 3, init = initial_value)", "4 + 2 * (t ≥ 15)",
                   "piecewise_linear(0 => 1.0, 50 => 0.8)", "x[region = At(:north)]", "x(t - 2; init = 0)",

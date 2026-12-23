@@ -250,8 +250,11 @@ const _ALWAYS_KNOWN = Set([:t, :t₀, :Δt, :end, :begin, :nothing, :true, :fals
 Whether `s` is a function or value equations can use without declaring it
 (PySD's functions, Base, DimensionalData, Unitful).
 """
-is_function_name(s::Symbol) = s in _ALWAYS_KNOWN || isdefined(PySD, s) || isdefined(Base, s) ||
+is_function_name(s::Symbol) = s in _ALWAYS_KNOWN || _dsl_builtin(s) || isdefined(PySD, s) || isdefined(Base, s) ||
     isdefined(DimensionalData, s) || isdefined(Base.MathConstants, s)
+
+# the names PySD.jl's DSL resolves itself, without an import (zidz, xidz, sum_over, At, …)
+_dsl_builtin(s::Symbol) = isdefined(PySD, :_BUILTINS) && haskey(getfield(PySD, :_BUILTINS), s)
 
 """
     name_context(doc, component_id) -> NameContext
