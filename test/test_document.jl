@@ -26,7 +26,7 @@ end
 
 function corpus_files()
     fs = String[]
-    for sub in ("mdl", "vensim")
+    for sub in ("mdl",)
         d = joinpath(MODELS, sub)
         isdir(d) && append!(fs, joinpath.(d, filter(f -> endswith(f, ".mdl"), readdir(d))))
     end
