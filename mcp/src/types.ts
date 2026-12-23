@@ -1,0 +1,37 @@
+// The part of the document contract (ui/src/doc/types.ts, docs/design.md §3) the MCP server uses.
+// Keep in step with ui/src/doc/types.ts.
+export type VarKind = "stock" | "flow" | "auxiliary" | "initial" | "parameter" | "lookup" | "data";
+export type Limits = [number | null, number | null] | [number | null, number | null, number];
+export interface Diagnostic { severity: "error" | "warning" | "info"; message: string; source: string }
+export interface Variable {
+  id: string; name: string; component: string; kind: VarKind; dims: string[]; unit: string;
+  title?: string; description?: string; limits?: Limits; nonnegative?: boolean;
+  input?: boolean; output?: boolean; inputDefault?: string; extra?: Record<string, unknown>;
+  equation?: string; value?: string; rate?: string; inflows?: string[]; outflows?: string[];
+  initialValue?: string; parts?: { selector: string; equation: string }[];
+  deps?: string[]; diagnostics?: Diagnostic[];
+}
+export interface Component { id: string; name: string | null; title?: string; metadata: Record<string, unknown>; file?: string }
+export interface Dimension { name: string; elements: string[]; subrangeOf?: string; description?: string }
+export interface TimeSettings { start: number | string; stop: number | string; dt: number | string; saveat: number | string; unit: string }
+export interface Project {
+  format: string; name: string; path: string | null; version: number; dirty: boolean;
+  doc: {
+    time: TimeSettings; numerics: string; dimensions: Dimension[];
+    units: { symbol: string; name: string; definition: string }[];
+    inputs: { name: string; file: string; sheet: string }[];
+    components: Component[]; variables: Variable[]; code: { id: string; file: string; source: string }[];
+  };
+  layout: unknown;
+}
+export type Op = { op: string; [k: string]: unknown };
+export interface Patch { variables?: Record<string, Variable | null>; [k: string]: unknown }
+export interface OpsAnswer { version: number; applied: Op[]; patch: Patch }
+export type RunStatus = "queued" | "running" | "done" | "error";
+export interface RunRecord {
+  id: string; name: string; status: RunStatus; createdAt: string;
+  params: Record<string, number | number[]>; error?: string; seconds?: number;
+}
+export interface RunInfo extends RunRecord { variables: { id: string; dims: string[]; elements: string[] }[] }
+export interface Series { time: number[]; series: Record<string, Record<string, (number | null)[]>> }
+export interface FunctionInfo { name: string; signature: string; doc: string; vensim?: string; category: string }
