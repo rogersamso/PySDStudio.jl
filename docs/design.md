@@ -391,6 +391,21 @@ they are live and undoable:
 ## 8. Releases
 
 - **R1 (demo end of 2026, release January):** everything above.
+- **R1, after the demo: Python PySD models.** Open a `.py` model translated by
+  Python PySD, read-only (`backend: "python"` on the project): the engine reads
+  its structure through a Python helper (`@component.add` metadata,
+  `depends_on`, `Integ`/stateful objects parsed with `ast`, `_subscript_dict`,
+  `_modules.json` → groups) without running it, and runs it with
+  `model.run(params=…)`. Same map, lenses, modules and results panel; runs of
+  the Python and Julia versions of a model can be plotted together.
+  "Convert to PySD.jl": re-translate from the original .mdl/.xmile when found.
+- **R1.x: Python → DSL converter** (this repo, a Python `ast` script): maps the
+  code PySD generates to the DSL (Integ → ∂t, stateful objects → smooth/delay/
+  trend/…, if_then_else → ifelse, Hardcoded* → piecewise_linear, Ext* →
+  excel constant/lookup/data, _subscript_dict → dims). Stages: scalar models,
+  then xarray subscript code. Unconverted expressions become placeholders with
+  an error diagnostic. Coverage measured on the corpus (official PySD → .py →
+  DSL → same results), reported in docs/corpus.md.
 - **R2:** sensitivity (one at a time, ForwardDiff derivatives, many runs,
   Morris/Sobol via GlobalSensitivity.jl), NaN-derivative finder, Monte Carlo
   (Measurements), XMILE export.
