@@ -11,10 +11,10 @@ import { useProject } from "../store/project";
 import { useTool, type Tool } from "./tools";
 import { editKey, useCanvas } from "./state";
 import { nodeTypes, type MapNode } from "./nodes";
-import { edgeTypes, rectOf, type MapEdge } from "./edges";
+import { edgeTypes, type MapEdge } from "./edges";
 import { SceneBuilder, computeScene, type RegionBox } from "./build";
 import { autoName, cloudKey, cloudNodeId as cloudNodeIdOf, newVariable, regionNodeId } from "./model";
-import { clipToRect, nodeSize, pipeRoute } from "./geometry";
+import { CLOUD, clipToRect, freshRoute, nearestOnPolyline, nodeSize, pipeRoute, type Rect } from "./geometry";
 import { planModules, planPlacement, unplaced } from "./autolayout";
 import { SearchBox } from "./SearchBox";
 import { Navigator } from "./Navigator";
@@ -260,6 +260,16 @@ function MapInner() {
           return d ? { ...n, position: { x: n.position.x + d.x, y: n.position.y + d.y } } as MapNode : n;
         });
       }
+      // Alt held: a dragged valve slides along the pipe it had when the drag started
+      if (altDown.current && slideRoutes.current.size) {
+        next = next.map((n) => {
+          const route = n.type === "flow" && n.dragging ? slideRoutes.current.get(n.id) : undefined;
+          if (!route) return n;
+          slid.current.set(n.id, route);
+          const q = nearestOnPolyline(route, n.position);
+          return q.x === n.position.x && q.y === n.position.y ? n : { ...n, position: q };
+        });
+      }
       builder.current.adopt(next);
       return next;
     });
@@ -280,9 +290,33 @@ function MapInner() {
   }, []);
 
   const regionDrag = useRef(new Map<string, Point>());
+  // Alt-drag on a valve slides it along its pipe: the routes at drag start, and which flows slid
+  const slideRoutes = useRef(new Map<string, Point[]>());
+  const slid = useRef(new Map<string, Point[]>());
+  const altDown = useRef(false);
+  const onNodeDrag = useCallback((e: MouseEvent | TouchEvent) => { altDown.current = "altKey" in e && e.altKey; }, []);
   const onNodeDragStart = useCallback((_e: unknown, _n: MapNode, dragged: MapNode[]) => {
     draggingIds.current = new Set(dragged.map((n) => n.id));
     regionDrag.current = new Map();
+    slid.current = new Map();
+    slideRoutes.current = new Map();
+    {
+      const sc0 = builder.current.scene;
+      const proj = useProject.getState().project;
+      for (const n of dragged) {
+        if (n.type !== "flow" || !sc0 || !proj) continue;
+        const e = sc0.ends.get(n.id);
+        if (!e) continue;
+        const rect = (id: string) => {
+          const m = storeApi.nodesStore.getState().nodeLookup.get(id);
+          if (!m) return null;
+          const w = m.measured.width ?? 0, h = m.measured.height ?? 0;
+          return { x: m.position.x, y: m.position.y, w, h };   // positions are centres (node origin 0.5)
+        };
+        const sr = rect(e.source ?? `cloud:${n.id}:source`), tr = rect(e.sink ?? `cloud:${n.id}:sink`);
+        if (sr && tr) slideRoutes.current.set(n.id, pipeRoute(sr, n.position, tr, proj.layout.flows[n.id]?.points));
+      }
+    }
     const sc = builder.current.scene;
     const rov = sc?.regionOfVar;
     for (const n of dragged) if (n.type === "region") {
@@ -300,7 +334,7 @@ function MapInner() {
     const moved = draggingIds.current;
     draggingIds.current = new Set();
     if (!p || !moved.size) return;
-    commitMoves(p, moved, storeApi.nodesStore.getState().nodes, builder.current, rf, regionDrag.current);
+    commitMoves(p, moved, storeApi.nodesStore.getState().nodes, builder.current, rf, regionDrag.current, slid.current);
     regionDrag.current = new Map();
   }, [storeApi, rf]);
 
@@ -415,6 +449,7 @@ function MapInner() {
         onEdgesChange={onEdgesChange}
         onSelectionChange={onSelectionChange}
         onNodeDragStart={onNodeDragStart}
+        onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         onPaneClick={onPaneClick}
         onNodeDoubleClick={onNodeDoubleClick}
@@ -433,6 +468,7 @@ function MapInner() {
         deleteKeyCode={null}
         zoomOnDoubleClick={false}
         elevateNodesOnSelect={false}
+        elevateEdgesOnSelect={false}
         proOptions={{ hideAttribution: true }}
       >
         {!DEBUG.has("nobg") && <Background gap={24} size={1} />}
@@ -561,8 +597,8 @@ function finishRegion(p: Project, a: Point, z: Point) {
 }
 
 /** After a drag: persist positions, pipe routes, region boxes and region membership in one batch. */
-function commitMoves(p: Project, moved: Set<string>, rfNodes: MapNode[], b: SceneBuilder, rf: ReturnType<typeof useReactFlow<MapNode, MapEdge>>,
-  regionDrag: Map<string, Point> = new Map()) {
+function commitMoves(p: Project, moved: Set<string>, rfNodes: MapNode[], b: SceneBuilder, _rf: ReturnType<typeof useReactFlow<MapNode, MapEdge>>,
+  regionDrag: Map<string, Point> = new Map(), slid: Map<string, Point[]> = new Map()) {
   const L = p.layout;
   const byId = new Map(rfNodes.map((n) => [n.id, n]));
   const nodesSet: Record<string, NonNullable<Project["layout"]["nodes"][string]>> = {};
@@ -571,7 +607,8 @@ function commitMoves(p: Project, moved: Set<string>, rfNodes: MapNode[], b: Scen
   const flows: Record<string, { points: Point[] } | null> = {};
   const moveTo = new Map<string, string[]>();
   const sc = b.scene;
-  const placedNow: Record<string, Point> = { ...useCanvas.getState().placed };
+  const placedBefore: Record<string, Point> = { ...useCanvas.getState().placed };
+  const placedNow: Record<string, Point> = { ...placedBefore };
   const draggedRegions = new Set<string>();
   const newRegionOf = new Map<string, string>();
 
@@ -657,15 +694,52 @@ function commitMoves(p: Project, moved: Set<string>, rfNodes: MapNode[], b: Scen
     if (moved.has(f) || (e.source && moved.has(e.source)) || (e.sink && moved.has(e.sink)) ||
       moved.has(`cloud:${f}:source`) || moved.has(`cloud:${f}:sink`)) touched.add(f);
   }
+  // Routes are computed from the final positions (React Flow's internal nodes may lag a frame behind)
+  // and the measured sizes. The valve always lies on its pipe:
+  //  - everything of the flow moved together (multi-select): the saved route is translated, shape kept
+  //  - the valve slid along its pipe (Alt-drag): the route it slid on is kept
+  //  - otherwise a fresh orthogonal route through the valve, avoiding nearby nodes when it cheaply can
+  const before = (id: string): Point | undefined => id.startsWith("cloud:")
+    ? placedBefore[id] ?? L.clouds[id.slice(6)] ?? sc?.cloudPos.get(id)
+    : placedBefore[id] ?? L.nodes[id];
+  const after = (id: string): Point | undefined => id.startsWith("cloud:")
+    ? clouds[id.slice(6)] ?? before(id)
+    : (nodesSet[id] ? { x: nodesSet[id].x, y: nodesSet[id].y } : undefined) ?? before(id);
+  const sizeOf = (id: string): { w: number; h: number } => {
+    const n = byId.get(id);
+    if (n?.measured?.width && n.measured.height) return { w: n.measured.width, h: n.measured.height };
+    if (id.startsWith("cloud:")) return CLOUD;
+    const v = p.doc.variables.find((x) => x.id === id);
+    return v ? nodeSize(v, L.nodes[id]) : { w: 40, h: 28 };
+  };
+  const rectAt = (id: string, q: Point): Rect => ({ ...q, ...sizeOf(id) });
   for (const f of touched) {
     if (shiftedFlows.has(f)) continue;
     const e = sc!.ends.get(f)!;
-    const s = rectOf(rf.getInternalNode(e.source ?? `cloud:${f}:source`));
-    const t = rectOf(rf.getInternalNode(e.sink ?? `cloud:${f}:sink`));
-    const v = rectOf(rf.getInternalNode(f));
-    if (s && t && v) {
-      flows[f] = { points: pipeRoute(s, v, t).map((q) => ({ x: Math.round(q.x), y: Math.round(q.y) })) };
-    } else if (L.flows[f]) flows[f] = null;
+    const sid = e.source ?? `cloud:${f}:source`, tid = e.sink ?? `cloud:${f}:sink`;
+    const s0 = before(sid), t0 = before(tid), v0 = before(f);
+    const s1 = after(sid), t1 = after(tid), v1 = after(f);
+    if (!s1 || !t1 || !v1) { if (L.flows[f]) flows[f] = null; continue; }
+    const saved = L.flows[f]?.points;
+    const d = (a?: Point, b?: Point) => (a && b ? { x: b.x - a.x, y: b.y - a.y } : null);
+    const ds = d(s0, s1), dt = d(t0, t1), dv = d(v0, v1);
+    const same = ds && dt && dv && ds.x === dv.x && ds.y === dv.y && dt.x === dv.x && dt.y === dv.y;
+    let route: Point[];
+    if (same && saved && saved.length >= 2) {
+      route = saved.map((q) => ({ x: q.x + dv!.x, y: q.y + dv!.y }));
+    } else if (slid.has(f) && !moved.has(sid) && !moved.has(tid)) {
+      route = slid.get(f)!;
+    } else {
+      const obstacles: Rect[] = [];
+      const region = sc!.regionOfVar.get(f);
+      for (const [vid, r] of sc!.regionOfVar) {
+        if (r !== region || vid === f || vid === sid || vid === tid) continue;
+        const q = after(vid);
+        if (q) obstacles.push(rectAt(vid, q));
+      }
+      route = freshRoute(rectAt(sid, s1), rectAt(f, v1), rectAt(tid, t1), obstacles);
+    }
+    flows[f] = { points: route.map((q) => ({ x: Math.round(q.x), y: Math.round(q.y) })) };
   }
   // grow regions that their members now overflow
   if (sc) {

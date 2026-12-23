@@ -72,11 +72,15 @@ function dedupe(pts: Point[]): Point[] {
     const q = out[out.length - 1];
     if (!q || !near(p.x, q.x, 0.5) || !near(p.y, q.y, 0.5)) out.push(p);
   }
-  // drop collinear middle points
+  // drop collinear middle points that lie between their neighbours (a point where the path turns
+  // back, like a valve at the tip of a spike, is kept)
+  const between = (a: number, p: number, b: number) => (p - a) * (b - p) >= 0;
   return out.filter((p, i) => {
     if (i === 0 || i === out.length - 1) return true;
     const a = out[i - 1], b = out[i + 1];
-    return !((near(a.x, p.x, 0.5) && near(p.x, b.x, 0.5)) || (near(a.y, p.y, 0.5) && near(p.y, b.y, 0.5)));
+    if (near(a.x, p.x, 0.5) && near(p.x, b.x, 0.5)) return !between(a.y, p.y, b.y);
+    if (near(a.y, p.y, 0.5) && near(p.y, b.y, 0.5)) return !between(a.x, p.x, b.x);
+    return true;
   });
 }
 
@@ -98,9 +102,148 @@ export function pipeRoute(src: Rect, valve: Point, dst: Rect, saved?: Point[]): 
     const a = saved[0], b = saved[saved.length - 1];
     if (inside(src, a, 6) && inside(dst, b, 6) && onPolyline(saved, valve, 6)) return saved;
   }
-  const a = leg(src, valve);
-  const b = leg(dst, valve).reverse();
-  return dedupe([...a, ...b.slice(1)]);
+  return freshRoute(src, valve, dst);
+}
+
+/** Room the valve's pill needs on its straight segment, each side of its centre. */
+const VALVE_ROOM = 34;
+
+interface EndPath { pts: Point[]; cost: number; straight?: boolean }   // straight: enters the end level with the valve, no elbow
+
+/** Ways an end can reach the valve's straight run along `axis`, listed from the end towards the
+ *  valve (the last point is on the run), each with an extra cost for the less natural ones:
+ *  from the side facing the valve (with an elbow when it isn't level with it), across the run (from
+ *  its top or bottom when the run reaches its centre line), past the valve and back, or out of its
+ *  far side and around. */
+function endPaths(r: Rect, v: Point, axis: "x" | "y", pill: number, ts: number[]): EndPath[] {
+  const o = axis === "x" ? "y" : "x";
+  const half = (axis === "x" ? r.w : r.h) / 2, halfO = (axis === "x" ? r.h : r.w) / 2;
+  const P = (a: number, b: number): Point => (axis === "x" ? { x: a, y: b } : { x: b, y: a });
+  const out: EndPath[] = [];
+  const side = v[axis] > r[axis] + half + 8 ? 1 : v[axis] < r[axis] - half - 8 ? -1 : 0;
+  if (side) {
+    const xs = r[axis] + side * half;
+    const level = Math.abs(v[o] - r[o]) <= halfO - 6;
+    if (level) out.push({ pts: [P(xs, v[o])], cost: 0, straight: true });
+    else {
+      const gap = Math.abs(v[axis] - xs);
+      if (gap >= pill + 16) {
+        const room = gap - pill - 12;
+        for (const t of ts) {
+          const e = xs + side * (12 + room * t);
+          out.push({ pts: [P(xs, r[o]), P(e, r[o]), P(e, v[o])], cost: 0 });
+        }
+      }
+      const e2 = v[axis] + side * (pill + 24);
+      out.push({ pts: [P(xs, r[o]), P(e2, r[o]), P(e2, v[o])], cost: 120 });
+    }
+  }
+  if (Math.abs(v[axis] - r[axis]) >= pill && Math.abs(v[o] - r[o]) > halfO + 8) {
+    const edge = r[o] + Math.sign(v[o] - r[o]) * halfO;
+    out.push({ pts: [P(r[axis], edge), P(r[axis], v[o])], cost: 0 });
+  }
+  // out of the far side and round to the run (the valve is close in front of this end)
+  for (const away of [1, -1]) {
+    if (side && away === side) continue;
+    const xs = r[axis] + away * half, e = xs + away * 28;
+    if (Math.abs(v[o] - r[o]) <= halfO + 8) continue;
+    out.push({ pts: [P(xs, r[o]), P(e, r[o]), P(e, v[o])], cost: 160 });
+  }
+  return out;
+}
+
+/** Ribbons that run side by side too close (a hairpin) look like one fat pipe. */
+function crowding(pts: Point[]): number {
+  let n = 0;
+  for (let i = 0; i + 1 < pts.length; i++) for (let j = i + 2; j + 1 < pts.length; j++) {
+    const a = pts[i], b = pts[i + 1], c = pts[j], d = pts[j + 1];
+    const va = a.x === b.x, vc = c.x === d.x;
+    if (va !== vc) continue;
+    const dist = va ? Math.abs(a.x - c.x) : Math.abs(a.y - c.y);
+    const [a0, a1] = va ? [Math.min(a.y, b.y), Math.max(a.y, b.y)] : [Math.min(a.x, b.x), Math.max(a.x, b.x)];
+    const [c0, c1] = va ? [Math.min(c.y, d.y), Math.max(c.y, d.y)] : [Math.min(c.x, d.x), Math.max(c.x, d.x)];
+    if (dist < 40 && Math.min(a1, c1) - Math.max(a0, c0) > 0) n++;
+  }
+  return n;
+}
+
+/** Candidate routes with the valve on a straight run along `axis`, with their extra costs. */
+function throughValve(src: Rect, v: Point, dst: Rect, axis: "x" | "y", ts: number[]): EndPath[] {
+  const vr = v as Partial<Rect>;
+  const len = axis === "x" ? vr.w : vr.h;
+  const pill = len ? len / 2 + 6 : VALVE_ROOM;
+  const out: EndPath[] = [];
+  const P = (a: number, b: number): Point => (axis === "x" ? { x: a, y: b } : { x: b, y: a });
+  const o = axis === "x" ? "y" : "x";
+  // the pill is wider than tall: it reads best on a horizontal run
+  const axisCost = axis === "y" && (vr.w ?? 0) > (vr.h ?? 0) ? 150 : 0;
+  for (const a of endPaths(src, v, axis, pill, ts)) for (const b of endPaths(dst, v, axis, pill, ts)) {
+    const ia = a.pts[a.pts.length - 1][axis], ib = b.pts[b.pts.length - 1][axis];
+    if (Math.sign(v[axis] - ia) === Math.sign(v[axis] - ib)) continue;
+    // room for the pill on a straight run: an elbow must stay clear of it; a run that goes straight
+    // into its end may pass under the pill right up to the end's edge
+    if ((!a.straight && Math.abs(v[axis] - ia) < pill) || (!b.straight && Math.abs(v[axis] - ib) < pill)) continue;
+    if (Math.abs(v[axis] - ia) < 8 || Math.abs(v[axis] - ib) < 8) continue;
+    const pts = dedupe([...a.pts, P(v[axis], v[o]), ...[...b.pts].reverse()]);
+    out.push({ pts, cost: a.cost + b.cost + axisCost + crowding(pts) * 400 });
+  }
+  return out;
+}
+
+/** Does an axis-aligned segment cross a rect (shrunk a little)? */
+function segmentHits(a: Point, b: Point, r: Rect): boolean {
+  const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+  const rx0 = r.x - r.w / 2 + 2, rx1 = r.x + r.w / 2 - 2, ry0 = r.y - r.h / 2 + 2, ry1 = r.y + r.h / 2 - 2;
+  return x0 <= rx1 && x1 >= rx0 && y0 <= ry1 && y1 >= ry0;
+}
+
+/** How many obstacles a route runs over. */
+export function routeHits(pts: Point[], obstacles: Rect[]): number {
+  let n = 0;
+  for (const r of obstacles) for (let i = 0; i + 1 < pts.length; i++) if (segmentHits(pts[i], pts[i + 1], r)) { n++; break; }
+  return n;
+}
+
+function routeLength(pts: Point[]): number {
+  let l = 0;
+  for (let i = 0; i + 1 < pts.length; i++) l += Math.abs(pts[i + 1].x - pts[i].x) + Math.abs(pts[i + 1].y - pts[i].y);
+  return l;
+}
+
+/** A new orthogonal route source → valve → sink that passes through the valve on a straight segment.
+ *  The valve sits on a horizontal run when the ends are left and right of it, a vertical one when they
+ *  are above and below; elbows go between. With obstacles (other nodes), the cheapest candidate that
+ *  avoids them is taken. */
+export function freshRoute(src: Rect, valve: Point, dst: Rect, obstacles?: Rect[]): Point[] {
+  const ts = obstacles?.length ? [0.5, 0.15, 0.85] : [0.5];
+  const cands: EndPath[] = [];
+  for (const axis of ["x", "y"] as const) cands.push(...throughValve(src, valve, dst, axis, ts));
+  if (!cands.length) return dedupe([...leg(src, valve), ...leg(dst, valve).reverse().slice(1)]);
+  let best = cands[0].pts, score = Infinity;
+  for (const c of cands) {
+    const sc = (obstacles?.length ? routeHits(c.pts, obstacles) * 10000 : 0) + c.cost + routeLength(c.pts) + (c.pts.length - 2) * 40;
+    if (sc < score) { score = sc; best = c.pts; }
+  }
+  return best;
+}
+
+/** Nearest point on a polyline (for sliding a valve along its pipe). */
+export function nearestOnPolyline(pts: Point[], p: Point): Point {
+  let best = pts[0], bd = Infinity;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+    const q = { x: a.x + t * dx, y: a.y + t * dy };
+    const d = Math.hypot(q.x - p.x, q.y - p.y);
+    if (d < bd) { bd = d; best = q; }
+  }
+  return best;
+}
+
+/** Is p on the polyline (within tol)? */
+export function onRoute(pts: Point[], p: Point, tol = 6): boolean {
+  return onPolyline(pts, p, tol);
 }
 
 export function polylinePath(pts: Point[]): string {

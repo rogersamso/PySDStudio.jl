@@ -357,6 +357,7 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
         multiSelectionKeyCode={["Meta", "Control"]}
         zoomOnDoubleClick={false}
         elevateNodesOnSelect={false}
+        elevateEdgesOnSelect={false}
         proOptions={{ hideAttribution: true }}
       >
         <Background gap={24} size={1} />
