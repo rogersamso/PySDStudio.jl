@@ -324,7 +324,15 @@ export function planModules(p: Project, vars: Map<string, Variable>, extra: Reco
   const pos = (id: string): Point | undefined => extra[id] ?? L.nodes[id] ?? (id.startsWith("cloud:") ? L.clouds[id.slice(6)] : undefined);
   const scene = computeScene(p, vars, pos);
   const h = scene.hier;
-  const missing = h.modules.filter((m) => !L.regions[m] && scene.regionBoxes.has(m));
+  // modules the layout lacks, or whose saved box no longer holds its children (one joined from elsewhere)
+  const holds = (m: string) => {
+    const r = L.regions[m];
+    return !!r && (h.children.get(m) ?? []).every((k) => {
+      const b = scene.regionBoxes.get(k);
+      return !b || (b.x >= r.x - 1 && b.y >= r.y - 1 && b.x + b.w <= r.x + r.w + 1 && b.y + b.h <= r.y + r.h + 1);
+    });
+  };
+  const missing = h.modules.filter((m) => scene.regionBoxes.has(m) && !holds(m));
   if (!missing.length) return null;
   const set: Required<Pick<LayoutSet, "nodes" | "clouds" | "flows" | "regions">> = { nodes: {}, clouds: {}, flows: {}, regions: {} };
   const occupied = [...scene.regionBoxes.values()];
@@ -372,12 +380,29 @@ export function planModules(p: Project, vars: Map<string, Variable>, extra: Reco
           if (k === m) mbox = b;
         },
         (a, b) => a.localeCompare(b), { module: 120, top: 0 });
-      packed.place(freeX, top);
-      void mbox;
+      // keep an existing module where it is when its gathered size fits there; else free space
       const w = packed.w, hh = packed.h;
+      // the nearest free spot to where the module is (or its first child was), searching outwards
+      const at = L.regions[m] ?? scene.regionBoxes.get(leaves[0])!;
+      const free = (x: number, y: number) => !occupied.some((b) => b.key !== m && !inside.has(b.key) && !anc.has(b.key) &&
+        overlaps2({ x: x - 60, y: y - 60, w: w + 120, h: hh + 120 }, b));
+      let px = freeX, py = top;
+      const fitsAt = free(at.x, at.y);
+      if (fitsAt) { px = at.x; py = at.y; }
+      else {
+        const step = 400;
+        search: for (let ring = 1; ring < 60; ring++) {
+          for (let i = -ring; i <= ring; i++) for (const [dx, dy] of [[i, -ring], [i, ring], [-ring, i], [ring, i]]) {
+            const x = at.x + dx * step, y = at.y + dy * step;
+            if (free(x, y)) { px = x; py = y; break search; }
+          }
+        }
+      }
+      packed.place(px, py);
+      void mbox;
       for (const k of inside) moved.add(k);
-      occupied.push({ key: m, x: freeX, y: top, w, h: hh });
-      freeX += w + 320;
+      occupied.push({ key: m, x: px, y: py, w, h: hh });
+      if (px >= freeX) freeX = px + w + 320;
     }
     // components inside it record their parent
     for (const k of h.children.get(m) ?? []) {

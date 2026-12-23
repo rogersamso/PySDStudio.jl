@@ -78,8 +78,12 @@ describe("module regions for newly grouped components", () => {
     const set = planModules(p, varsOf(p), {})!;
     const m = set.regions!["group:Pair"]!;
     expect(m).toBeTruthy();
-    // gathered to free space: right of everything, both children inside
-    expect(m.x).toBeGreaterThan(x - 500 + 400);
+    // gathered to the nearest free space: it overlaps no other region, both children inside
+    for (const c of p.doc.components.slice(1)) {
+      if (c.group) continue;
+      const r = p.layout.regions[c.id];
+      expect(m.x < r.x + r.w && r.x < m.x + m.w && m.y < r.y + r.h && r.y < m.y + m.h).toBe(false);
+    }
     for (const k of [p.doc.components[0].id, p.doc.components[5].id]) {
       const r = set.regions![k]!;
       expect(r.parent).toBe("group:Pair");
