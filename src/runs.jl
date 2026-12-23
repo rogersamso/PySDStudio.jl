@@ -1,1 +1,395 @@
-# runs.jl — see docs/design.md
+# runs.jl — simulations of the open project: a queue, results in memory,
+# series and export. See docs/design.md §5 (POST/GET/DELETE /api/runs…).
+#
+# The runs live in the session: `s.cache["runs"]`, a `RunStore`. One run at a
+# time (a worker task takes them from a queue); every change of a run's status
+# emits a `run` event `{type: "run", run: RunRecord}`: queued → running →
+# done | error, and `deleted` when it is deleted. A run builds the project as it was when the run was asked for
+# (`build_model`, cached by the code's hash, so an unchanged model is built
+# once), then `run_model`. The last `MAX_RUNS` runs are kept.
+
+using XLSX: XLSX
+using Tables: Tables
+
+"How many runs a session keeps (the oldest finished ones go first)."
+const MAX_RUNS = 50
+
+"""
+    RunStore
+
+A session's runs: `records` (RunRecords, docs/design.md, oldest first),
+`results` (id → PySD `Results`, for the runs that are done), the `queue` the
+worker takes run ids from, and the `jobs` waiting in it (id → closure).
+"""
+mutable struct RunStore
+    records::Vector{Dict{String,Any}}
+    results::Dict{String,Any}
+    jobs::Dict{String,Any}
+    queue::Channel{String}
+    worker::Union{Nothing,Task}
+    lock::ReentrantLock
+    counter::Int
+end
+RunStore() = RunStore(Dict{String,Any}[], Dict{String,Any}(), Dict{String,Any}(), Channel{String}(Inf),
+                      nothing, ReentrantLock(), 0)
+
+"""
+    runstore(s::Session) -> RunStore
+
+The session's runs (created the first time).
+"""
+runstore(s) = lock(() -> get!(RunStore, s.cache, "runs")::RunStore, s.lock)
+
+_record(st::RunStore, id) = (i = findfirst(r -> r["id"] == id, st.records); i === nothing ? nothing : st.records[i])
+
+# what a run event and GET /api/runs show: a copy
+_public(rec) = Dict{String,Any}(k => v for (k, v) in rec)
+
+function _set_status!(s, st::RunStore, id, status; kw...)
+    rec = lock(st.lock) do
+        r = _record(st, id)
+        r === nothing && return nothing
+        r["status"] = status
+        for (k, v) in kw
+            r[String(k)] = v
+        end
+        _public(r)
+    end
+    rec === nothing || emit!(s, "run", Dict("type" => "run", "run" => rec))
+    rec
+end
+
+"""
+    submit_run(s; name, params, inputs, time) -> id
+
+Queue a run of the session's project as it is now. `params`: Variable id →
+number or numbers (an array's elements in the order of its element labels,
+first dimension slowest); `inputs`: input name → `Dict("file" => …, "sheet" => …)`
+(file relative to the project folder); `time`: TimeSettings to change.
+"""
+function submit_run(s; name = nothing, params = Dict{String,Any}(), inputs = Dict{String,Any}(),
+                    time = Dict{String,Any}())
+    project = deepcopy(s.project)
+    _check_params(project, params)
+    if !isempty(time)
+        bad = setdiff(keys(time), ("start", "stop", "dt", "saveat", "unit"))
+        isempty(bad) || throw(ApiError(400, "time: unknown settings $(join(bad, ", "))"))
+        merge!(project["doc"]["time"], time)
+    end
+    ins = _run_inputs(project, inputs)
+    st = runstore(s)
+    rec = lock(st.lock) do
+        st.counter += 1
+        id = "r$(st.counter)-" * randstring('a':'z', 4)
+        r = Dict{String,Any}("id" => id, "name" => something(name, "Run $(st.counter)"), "status" => "queued",
+                             "createdAt" => Dates.format(Dates.now(Dates.UTC), dateformat"yyyy-mm-ddTHH:MM:SS") * "Z",
+                             "params" => params)
+        push!(st.records, r)
+        st.jobs[id] = () -> _execute(s, st, id, project, params, ins)
+        _public(r)
+    end
+    emit!(s, "run", Dict("type" => "run", "run" => rec))
+    _ensure_worker!(st)
+    put!(st.queue, rec["id"])
+    rec["id"]
+end
+
+function _check_params(project, params)
+    vars = project["doc"]["variables"]
+    isempty(vars) && return     # (nothing to check against)
+    kinds = Dict(String(v["id"]) => v["kind"] for v in vars)
+    for (k, v) in params
+        haskey(kinds, k) || throw(ApiError(400, "params: `$k` is not a variable of the model"))
+        kinds[k] in ("parameter",) || throw(ApiError(400, "params: `$k` is a $(kinds[k]), not a parameter"))
+        (v isa Real || (v isa AbstractVector && all(x -> x isa Real, v))) ||
+            throw(ApiError(400, "params: `$k` must be a number or a list of numbers"))
+    end
+end
+
+function _run_inputs(project, inputs)
+    folder = something(project["path"], pwd())
+    pairs = Pair{Symbol,Any}[]
+    for (k, v) in inputs
+        (v isa AbstractDict && haskey(v, "file") && haskey(v, "sheet")) ||
+            throw(ApiError(400, "inputs: `$k` must be {file, sheet}"))
+        file = isabspath(v["file"]) ? v["file"] : joinpath(folder, v["file"])
+        isfile(file) || throw(ApiError(400, "inputs: no file $(v["file"])"))
+        push!(pairs, Symbol(k) => (file, String(v["sheet"])))
+    end
+    pairs
+end
+
+function _ensure_worker!(st::RunStore)
+    lock(st.lock) do
+        (st.worker === nothing || istaskdone(st.worker)) || return
+        # a thread of its own when there is one: the server stays responsive
+        st.worker = Threads.@spawn for id in st.queue
+            job = lock(() -> pop!(st.jobs, id, nothing), st.lock)
+            job === nothing && continue          # deleted while queued
+            try
+                job()
+            catch e
+                @error "run $id" exception = (e, catch_backtrace())
+            end
+        end
+    end
+end
+
+function _execute(s, st::RunStore, id, project, params, ins)
+    _set_status!(s, st, id, "running")
+    t0 = time()
+    try
+        m = build_model(project)
+        p = _model_params(m, params)
+        inputs = (; (k => PySD.excel(f, sh) for (k, (f, sh)) in ins)...)
+        r = Base.invokelatest(run_model, m; params = p, inputs)
+        secs = round(time() - t0; digits = 3)
+        lock(st.lock) do
+            _record(st, id) === nothing || (st.results[id] = r)
+        end
+        _set_status!(s, st, id, "done"; seconds = secs)
+    catch e
+        msg = sprint(showerror, e)
+        length(msg) > 4000 && (msg = msg[1:prevind(msg, 4000)] * " …")
+        _set_status!(s, st, id, "error"; error = msg, seconds = round(time() - t0; digits = 3))
+    end
+    _trim!(st)
+end
+
+# params for run_model: Variable ids (= the model's names, "comp.name" for a
+# named component's) → numbers, arrays reshaped to the parameter's dims
+function _model_params(m, params)
+    ps = Pair{Symbol,Any}[]
+    for (k, v) in params
+        var = get(m.byname, Symbol(k), nothing)
+        var === nothing && error("`$k` is not a name of the model")
+        if v isa Real
+            push!(ps, Symbol(k) => Float64(v))
+        else
+            sz = Tuple(length(d) for d in var.dims)
+            length(v) == prod(sz; init = 1) || error("`$k`: $(prod(sz; init = 1)) numbers needed, $(length(v)) given")
+            push!(ps, Symbol(k) => _unflat(Float64.(v), sz))
+        end
+    end
+    (; ps...)
+end
+
+# numbers listed first dimension slowest (as the element labels) → an array
+_unflat(v::Vector{Float64}, sz::Tuple) =
+    length(sz) <= 1 ? v : permutedims(reshape(v, reverse(sz)), reverse(1:length(sz)))
+
+function _trim!(st::RunStore)
+    lock(st.lock) do
+        while length(st.records) > MAX_RUNS
+            i = findfirst(r -> r["status"] in ("done", "error"), st.records)
+            i === nothing && break
+            delete!(st.results, st.records[i]["id"])
+            deleteat!(st.records, i)
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+# results
+
+_finite(x::Real) = isfinite(x) ? Float64(x) : nothing
+_finite(x) = nothing
+_clean(xs) = Union{Float64,Nothing}[_finite(x) for x in xs]
+
+_isconstant(var) = var.kind in (:parameter, :constant)
+_tabular(x) = x isa Number || x isa AbstractArray{<:Number}
+# a parameter's stored value (`r[name]` can't wrap an array of lookups in a DimArray)
+_stored(r, var) = getfield(r.par, var.id)
+
+function _labels(var)
+    isempty(var.dims) && return [""]
+    labels = [string.(DimensionalData.lookup(d)) for d in var.dims]
+    vec([join((labels[k][I[k]] for k in eachindex(I)), ",")
+         for I in (reverse(Tuple(J)) for J in CartesianIndices(reverse(map(length, var.dims))))])
+end
+
+"""
+    run_variables(project, r) -> Vector{Dict}
+
+The names a run's results have values for, `{id, dims, elements}`: the
+document's variables (in its order) that have values over time or a numeric
+value (lookups and data series don't), or every such name of the model when
+the document lists none.
+"""
+function run_variables(project, r)
+    m = r.model
+    ids = [String(v["id"]) for v in project["doc"]["variables"]]
+    isempty(ids) && (ids = [String(v.name) for v in m.vars])
+    out = Dict{String,Any}[]
+    for id in ids
+        var = get(m.byname, Symbol(id), nothing)
+        var === nothing && continue
+        _isconstant(var) && !_tabular(_stored(r, var)) && continue
+        push!(out, Dict{String,Any}("id" => id, "dims" => [String(DimensionalData.name(d)) for d in var.dims],
+                                    "elements" => _labels(var)))
+    end
+    out
+end
+
+"""
+    run_series(r, ids) -> Dict
+
+`{time, series: {id: {elementLabel: values}}}` for the names `ids` (a scalar's
+values under `""`; parameters repeat their value; NaN and Inf are `nothing`,
+null in JSON). Names without values are left out.
+"""
+function run_series(r, ids)
+    n = length(r.time)
+    series = Dict{String,Any}()
+    for id in ids
+        var = get(r.model.byname, Symbol(id), nothing)
+        var === nothing && continue
+        c = _isconstant(var)
+        x = c ? _stored(r, var) : r[var.name]
+        c && !_tabular(x) && continue
+        if isempty(var.dims)
+            series[id] = Dict{String,Any}("" => _clean(c ? fill(x, n) : x))
+        else
+            d = Dict{String,Any}()
+            labels = _labels(var)
+            for (k, J) in enumerate(CartesianIndices(reverse(map(length, var.dims))))
+                I = CartesianIndex(reverse(Tuple(J)))
+                d[labels[k]] = _clean(c ? fill(parent(x)[I], n) : [parent(y)[I] for y in x])
+            end
+            series[id] = d
+        end
+    end
+    Dict{String,Any}("time" => r.time, "series" => series)
+end
+
+"""
+    export_table(r) -> (names, columns)
+
+A run's results as a wide table: `time`, then a column per name and element
+(`x[a,b]`), as PySD's Tables.jl interface gives them.
+"""
+function export_table(r)
+    cols = Tables.columns(r)
+    names = [String(n) for n in Tables.columnnames(cols)]
+    names, [Tables.getcolumn(cols, i) for i in eachindex(names)]
+end
+
+_csvfield(s::AbstractString) = occursin(r"[\",\n]", s) ? "\"" * replace(s, "\"" => "\"\"") * "\"" : s
+_csvnum(x) = x isa Real && isfinite(x) ? string(x) : x isa Real ? (isnan(x) ? "NaN" : x > 0 ? "Inf" : "-Inf") : string(x)
+
+"""
+    export_csv(io, r)
+
+Write a run's results as CSV (wide: a row per saved time).
+"""
+function export_csv(io::IO, r)
+    names, cols = export_table(r)
+    println(io, join(_csvfield.(names), ','))
+    for i in eachindex(r.time)
+        join(io, (_csvnum(c[i]) for c in cols), ',')
+        println(io)
+    end
+end
+
+const XLSX_MAX_COLUMNS = 16_000   # Excel's limit is 16384 columns a sheet
+
+"""
+    export_xlsx(io, r)
+
+Write a run's results as an Excel workbook: sheet `results` (more sheets,
+`results 2`…, when there are more columns than a sheet holds, each with the
+time first). NaN and Inf are empty cells.
+"""
+function export_xlsx(io::IO, r)
+    names, cols = export_table(r)
+    clean = [Union{Missing,Float64}[x isa Real && isfinite(x) ? Float64(x) : missing for x in c] for c in cols[2:end]]
+    tables = Tuple{String,Vector{Any},Vector{String}}[]
+    for (k, rng) in enumerate(Iterators.partition(eachindex(clean), XLSX_MAX_COLUMNS))
+        push!(tables, (k == 1 ? "results" : "results $k", Any[cols[1], clean[rng]...], ["time"; names[2:end][rng]]))
+    end
+    isempty(tables) && push!(tables, ("results", Any[cols[1]], ["time"]))
+    XLSX.writetable(io, tables; overwrite = true)
+end
+
+# ---------------------------------------------------------------------------
+# routes
+
+function _get_run(s, id)
+    st = runstore(s)
+    rec = lock(() -> _record(st, id), st.lock)
+    rec === nothing && throw(ApiError(404, "no run $id"))
+    st, rec
+end
+
+function _get_results(s, id)
+    st, rec = _get_run(s, id)
+    r = lock(() -> get(st.results, id, nothing), st.lock)
+    r === nothing && throw(ApiError(409, "run $id has no results (it is $(rec["status"]))"))
+    rec, r
+end
+
+route!("POST", "/api/runs") do req, params, s
+    body = json_body(req)
+    name = get(body, "name", nothing)
+    name isa Union{Nothing,AbstractString} || throw(ApiError(400, "`name` is a string"))
+    ps = something(get(body, "params", nothing), Dict{String,Any}())
+    ins = something(get(body, "inputs", nothing), Dict{String,Any}())
+    tm = something(get(body, "time", nothing), Dict{String,Any}())
+    (ps isa AbstractDict && ins isa AbstractDict && tm isa AbstractDict) ||
+        throw(ApiError(400, "`params`, `inputs` and `time` are objects"))
+    Dict("id" => submit_run(s; name, params = ps, inputs = ins, time = tm))
+end
+
+route!("GET", "/api/runs") do req, params, s
+    st = runstore(s)
+    lock(() -> [_public(r) for r in st.records], st.lock)
+end
+
+route!("GET", "/api/runs/:id") do req, params, s
+    st, rec = _get_run(s, params["id"])
+    out = lock(() -> _public(rec), st.lock)
+    r = lock(() -> get(st.results, params["id"], nothing), st.lock)
+    out["variables"] = r === nothing ? Any[] : run_variables(s.project, r)
+    out
+end
+
+route!("POST", "/api/runs/:id/series") do req, params, s
+    body = json_body(req)
+    ids = get(body, "ids", nothing)
+    ids isa AbstractVector && all(x -> x isa AbstractString, ids) || throw(ApiError(400, "`ids`: a list of variable ids"))
+    _, r = _get_results(s, params["id"])
+    run_series(r, ids)
+end
+
+route!("DELETE", "/api/runs/:id") do req, params, s
+    st, rec = _get_run(s, params["id"])
+    gone = lock(st.lock) do
+        filter!(r -> r["id"] != params["id"], st.records)
+        delete!(st.results, params["id"])
+        delete!(st.jobs, params["id"])      # a queued run won't start
+        g = _public(rec)
+        g["status"] = "deleted"
+        g
+    end
+    # (a running run finishes, but its results are dropped: it has no record)
+    emit!(s, "run", Dict("type" => "run", "run" => gone))
+    Dict("ok" => true)
+end
+
+route!("GET", "/api/runs/:id/export") do req, params, s
+    format = get(query_params(req), "format", "csv")
+    rec, r = _get_results(s, params["id"])
+    fname = replace(rec["name"], r"[^\w\-. ]" => "_")
+    io = IOBuffer()
+    if format == "csv"
+        export_csv(io, r)
+        ctype = "text/csv; charset=utf-8"
+    elseif format == "xlsx"
+        export_xlsx(io, r)
+        ctype = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    else
+        throw(ApiError(400, "format: csv or xlsx"))
+    end
+    HTTP.Response(200, ["Content-Type" => ctype, "Cache-Control" => "no-store",
+                        "Content-Disposition" => "attachment; filename=\"$fname.$format\""], take!(io))
+end
