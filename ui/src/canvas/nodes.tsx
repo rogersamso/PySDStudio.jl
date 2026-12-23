@@ -4,13 +4,14 @@ import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import type { Variable } from "../doc/types";
 import { useProject } from "../store/project";
 import { countRender } from "./perf";
+import { fmt, useRunView } from "./runView";
 import { editKey, useCanvas } from "./state";
 import { isIdentifier } from "./model";
 
 export interface VarData extends Record<string, unknown> {
   v: Variable;
   ghost?: boolean;
-  vertical?: boolean;     // flow: the pipe is vertical at the valve
+  angle?: number;         // flow: direction of the pipe at the valve (radians, y down)
   scope?: string;         // which view draws it ("lens" or the map by default), for inline rename
 }
 export interface CloudData extends Record<string, unknown> { flow: string }
@@ -51,7 +52,7 @@ function operators(v: Variable): string[] {
 /** The name, or an input while renaming. */
 function Label({ v, scope, className }: { v: Variable; scope?: string; className?: string }) {
   const editing = useCanvas((s) => s.editing === editKey(v.id, scope));
-  if (!editing) return <span className={"sf-label " + (className ?? "")}>{v.name}</span>;
+  if (!editing) return <span className={"sf-label " + (className ?? "")}>{displayName(v)}</span>;
   return <RenameInput v={v} />;
 }
 
@@ -120,96 +121,111 @@ function classes(v: Variable, selected: boolean, ghost?: boolean) {
   };
 }
 
+/** Names read better with spaces; the identifier itself shows while renaming. */
+export const displayName = (v: Variable) => v.name.replace(/_/g, " ");
+
+function ErrorBadge({ v }: { v: Variable }) {
+  return (v.diagnostics ?? []).some((d) => d.severity === "error") ? <span className="sf-err-badge" aria-label="has errors">!</span> : null;
+}
+
+/** A stock: a tank whose level is the stock's value in the active run at the time cursor. */
 export const StockNode = memo(function StockNode({ data, selected }: NodeProps<VarNode>) {
   countRender("StockNode");
   const { v, ghost } = data;
   const { cls, title } = classes(v, selected, ghost);
+  const view = useRunView((s) => s.stocks.get(v.id));
+  const level = view?.level ?? 0;
   return (
-    <div className={"sf-stock " + cls} title={title}>
+    <div className={"sf-tank " + cls} title={title}>
       <Anchors />
-      <Label v={v} scope={data.scope} />
+      <div className="sf-tank-clip">
+        {view ? <div className="sf-tank-fill" style={{ height: `calc((100% - 34px) * ${level.toFixed(3)})` }} /> : <div className="sf-tank-empty" />}
+      </div>
+      <div className="sf-tank-name"><Label v={v} scope={data.scope} /></div>
+      {view && (
+        <div className={"sf-tank-value" + (level < 0.42 ? " low" : "")}>
+          {fmt(view.value)}{v.unit && <span className="sf-unit"> {v.unit}</span>}
+        </div>
+      )}
       <div className="sf-badges"><Badges v={v} /></div>
+      <ErrorBadge v={v} />
     </div>
   );
 });
 
+const ARROWS = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"];
+/** Arrow for a direction (radians, screen coordinates: y down). */
+export function arrowFor(angle: number): string {
+  const k = Math.round(((angle % (2 * Math.PI)) + 2 * Math.PI) / (Math.PI / 4)) % 8;
+  return ARROWS[k];
+}
+
+/** A flow: a white pill sitting on its ribbon, with the name, the direction and the value. */
 export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<VarNode>) {
   countRender("FlowNode");
-  const { v, ghost, vertical } = data;
+  const { v, ghost } = data;
   const { cls, title } = classes(v, selected, ghost);
+  const view = useRunView((s) => s.flows.get(v.id));
+  const angle = (data.angle ?? 0) + (view && view.value < 0 ? Math.PI : 0);
   return (
-    <div className={"sf-flow " + cls} title={title}>
+    <div className={"sf-valve-pill " + cls} title={[v.dims.length ? `dimensions: ${v.dims.join(" × ")}` : "", title ?? ""].filter(Boolean).join("\n") || undefined}>
       <Anchors />
-      <svg className="sf-valve" viewBox="-13 -13 26 26" style={vertical ? { transform: "rotate(90deg)" } : undefined}>
-        <path d="M-10,-8 L10,8 L10,-8 L-10,8 Z" />
-        <line x1="0" y1="0" x2="0" y2="-12" />
-        <circle cx="0" cy="-12" r="1.8" />
-      </svg>
-      <div className="sf-flow-label">
-        <Label v={v} scope={data.scope} />
-        <Badges v={v} />
-      </div>
+      <Label v={v} scope={data.scope} />
+      <span className="sf-arrow">{arrowFor(angle)}</span>
+      {view && <span className="sf-flow-value">{fmt(Math.abs(view.value))}</span>}
+      {operators(v).map((o) => <span key={o} className="sf-op">{o}</span>)}
+      <ErrorBadge v={v} />
     </div>
   );
 });
 
 function KindIcon({ v }: { v: Variable }) {
   switch (v.kind) {
-    case "auxiliary":
-      return <svg className="sf-icon" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3.6" /></svg>;
-    case "parameter":
-      return <svg className="sf-icon" viewBox="0 0 10 10"><path d="M5,1 L9,5 L5,9 L1,5 Z" /></svg>;
+    case "auxiliary": return <span className="sf-glyph">●</span>;
+    case "parameter": return <span className="sf-glyph">◆</span>;
     case "lookup":
-      return (
-        <svg className="sf-icon sf-icon-wide" viewBox="0 0 14 10">
-          <path className="axis" d="M1,1 V9 H13" />
-          <path d="M1.5,8 L5,6.5 L8,3 L12.5,2" />
-        </svg>
-      );
+      return <svg className="sf-icon sf-icon-wide" viewBox="0 0 14 10"><path d="M1,9 L5,7 L8,3 L13,1.5" /></svg>;
     case "data":
-      return (
-        <svg className="sf-icon" viewBox="0 0 10 10">
-          <circle cx="5" cy="5" r="4" /><path d="M5,2.6 V5 L6.8,6" />
-        </svg>
-      );
-    case "initial":
-      return <span className="sf-t0">t₀</span>;
-    default:
-      return null;
+      return <svg className="sf-icon" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" /><path d="M5,2.6 V5 L6.8,6" /></svg>;
+    case "initial": return <span className="sf-t0">t₀</span>;
+    default: return null;
   }
 }
 
+const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/;
+
+/** Auxiliaries, parameters, lookups, data, initials: pills coloured by kind. */
 export const AuxNode = memo(function AuxNode({ data, selected }: NodeProps<VarNode>) {
   countRender("AuxNode");
   const { v, ghost } = data;
   const { cls, title } = classes(v, selected, ghost);
+  const value = v.kind === "parameter" && v.value && NUMBER.test(v.value.trim()) ? v.value.trim() : null;
   return (
-    <div className={`sf-var sf-${v.kind} ` + cls} title={title}>
+    <div className={`sf-pill sf-${v.kind} ` + cls} title={title}>
       <Anchors />
       <KindIcon v={v} />
       <Label v={v} scope={data.scope} />
+      {value && <span className="sf-pvalue">{value}{v.unit ? ` ${v.unit}` : ""}</span>}
       <Badges v={v} />
+      <ErrorBadge v={v} />
     </div>
   );
 });
 
 export const CloudNodeView = memo(function CloudNodeView({ selected }: NodeProps<CloudNode>) {
   return (
-    <div className={"sf-cloud" + (selected ? " selected" : "")}>
+    <div className={"sf-cloud" + (selected ? " selected" : "")} title="outside the model (a source or sink)">
       <Anchors />
-      <svg viewBox="0 0 34 22">
-        <path d="M8,19 C2,19 1,12 6,11 C5,5 13,3 15,7 C17,2 26,3 25,9 C31,8 33,17 27,19 Z" />
-      </svg>
     </div>
   );
 });
 
 export const RegionNodeView = memo(function RegionNodeView({ data, selected }: NodeProps<RegionNode>) {
   countRender("RegionNodeView");
-  const style = data.color ? ({ "--region-color": data.color } as CSSProperties) : undefined;
+  const style = data.color ? ({ "--island": data.color } as CSSProperties) : undefined;
   if (data.collapsed) {
     return (
-      <div className={"sf-region-card" + (selected ? " selected" : "")} style={style}>
+      <div className={"sf-island-card" + (selected ? " selected" : "")} style={style}>
         <Anchors />
         <div className="sf-card-inner">
           <div className="sf-card-title">{data.title}</div>
@@ -223,9 +239,9 @@ export const RegionNodeView = memo(function RegionNodeView({ data, selected }: N
     );
   }
   return (
-    <div className={"sf-region" + (selected ? " selected" : "")} style={style}>
+    <div className={"sf-island" + (selected ? " selected" : "")} style={style}>
       <Anchors />
-      <div className="sf-region-title sf-region-handle">{data.title}</div>
+      <div className="sf-island-title sf-region-handle">{data.title}</div>
     </div>
   );
 });

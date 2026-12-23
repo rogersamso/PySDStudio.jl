@@ -83,7 +83,8 @@ export async function layeredLayout(ids: string[], vars: Map<string, Variable>):
   for (const c of g.children ?? []) {
     const v = vars.get(c.id);
     // flows: ELK's box includes the label under the valve; the node position is the valve
-    const dy = v?.kind === "flow" ? -(c.height! - nodeSize(v).h) / 2 : 0;
+    const dy = 0;
+    void v;
     positions.set(c.id, { x: c.x! + c.width! / 2, y: c.y! + c.height! / 2 + dy });
   }
   straightenPipes(positions, ends, set);

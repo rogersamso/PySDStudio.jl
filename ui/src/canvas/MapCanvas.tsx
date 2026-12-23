@@ -20,6 +20,7 @@ import { SearchBox } from "./SearchBox";
 import { useCanvasKeys } from "./keys";
 import { tidyUp } from "./tidy";
 import { perf } from "./perf";
+import { fmt, useRunViewSync } from "./runView";
 import { applyNodeChanges } from "./rfchanges";
 import { requestInsertRef } from "./events";
 
@@ -27,6 +28,8 @@ const DEBUG = new URLSearchParams(typeof location !== "undefined" ? location.sea
 
 /** Below this zoom, regions collapse to cards. */
 export const COLLAPSE_ZOOM = 0.45;
+/** From this zoom on, parameters show their value after the name. */
+export const DETAIL_ZOOM = 0.9;
 
 const VAR_TOOLS: Partial<Record<Tool, VarKind>> = { stock: "stock", auxiliary: "auxiliary", parameter: "parameter", lookup: "lookup" };
 
@@ -80,6 +83,9 @@ function MapInner() {
   const tool = useTool((s) => s.tool);
   const placed = useCanvas((s) => s.placed);
   const collapsed = useViewportStore((s) => s.transform[2] < COLLAPSE_ZOOM);
+  const detail = useViewportStore((s) => s.transform[2] >= DETAIL_ZOOM);
+  const motion = useCanvas((s) => s.motion);
+  const runData = useRunViewSync();
   const rf = useReactFlow<MapNode, MapEdge>();
   const storeApi = useReactFlowStoreApi<MapNode, MapEdge>();
   const builder = useRef(new SceneBuilder());
@@ -139,7 +145,7 @@ function MapInner() {
     const f = fitted.current;
     if (f && f.name === project.name && f.path === project.path && project.version >= f.version) return;
     fitted.current = project;
-    requestAnimationFrame(() => rf.fitView({ padding: 0.12, duration: 0 }).then(updateVisibleRegions));
+    requestAnimationFrame(() => rf.fitView({ padding: 0.12, duration: 0, maxZoom: 1.1 }).then(updateVisibleRegions));
   }, [project, nodes.length, rf, updateVisibleRegions]);
 
   // ---- auto-placement of variables with no position -------------------------------
@@ -337,7 +343,7 @@ function MapInner() {
   return (
     <div
       ref={wrapper}
-      className={`sf-map tool-${tool}`}
+      className={`sf-map tool-${tool}${detail ? " zoom-detail" : ""}${motion ? "" : " no-motion"}`}
       onPointerDownCapture={onPointerDown}
       style={{ ["--inv-zoom" as string]: 1 }}
     >
@@ -373,15 +379,33 @@ function MapInner() {
         {!DEBUG.has("nobg") && <Background gap={24} size={1} />}
         <Controls showInteractive={false} position="bottom-left" />
         {!DEBUG.has("nominimap") && <MiniMap pannable zoomable position="bottom-right" nodeStrokeWidth={2}
-          nodeColor={(n) => (n.type === "region" ? "rgba(47,111,223,0.18)" : n.type === "stock" ? "var(--stock)" : "var(--muted)")} />}
+          nodeColor={(n) => (n.type === "region" ? "var(--island)" : n.type === "stock" ? "var(--stock)" : "var(--link)")} />}
         {drag && <DragPreview drag={drag} />}
       </ReactFlow>
       <div className="sf-map-actions">
+        <button className={"sf-motion" + (motion ? "" : " off")} onClick={() => useCanvas.getState().setMotion(!motion)}
+          title={motion ? "Flows are animated: click to stop" : "Animate the flows"} aria-pressed={motion}>≋</button>
         <button onClick={tidy} title="Lay out the selection, or the selected region, again">Tidy up</button>
         <span className="sf-zoom-hint">{collapsed ? "Zoom in to edit regions" : ""}</span>
       </div>
+      {runData && runData.time.length > 1 && !collapsed && <TimeBar time={runData.time} />}
       <SearchBox />
       <NotationDefs />
+    </div>
+  );
+}
+
+/** The time cursor: which moment of the active run the tanks and ribbons show. */
+function TimeBar({ time }: { time: number[] }) {
+  const idx = useCanvas((s) => s.timeIndex);
+  const unit = useProject((s) => s.project?.doc.time.unit ?? "");
+  const i = idx === null ? time.length - 1 : Math.min(idx, time.length - 1);
+  return (
+    <div className="sf-timebar" title="The moment of the run shown in the tanks and ribbons">
+      <span>t</span>
+      <input type="range" min={0} max={time.length - 1} value={i} aria-label="time"
+        onChange={(e) => { const k = Number(e.target.value); useCanvas.getState().setTimeIndex(k === time.length - 1 ? null : k); }} />
+      <b>{fmt(time[i])} {unit}</b>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 /* The lens window over the map. */
-.sf-lens-toggle { position: absolute; top: 8px; left: 8px; z-index: 6; }
+.sf-lens-toggle { position: absolute; top: 10px; right: 10px; z-index: 6; }
 .sf-lens-window {
   position: absolute; top: 8px; right: 8px; bottom: 8px; width: min(820px, 66%); z-index: 8;
   display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line);
@@ -35,8 +35,8 @@
 .sf-loops li:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .sf-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .sf-pol { flex: none; width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: white; }
-.sf-pol-pos { background: #c0392b; }
-.sf-pol-neg { background: #2f6fdf; }
+.sf-pol-pos { background: #d9735a; }
+.sf-pol-neg { background: #6b62c9; }
 .sf-pol-unk { background: var(--muted); }
 .sf-filter { display: flex; flex-direction: column; gap: 5px; }
 .sf-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 6px; }

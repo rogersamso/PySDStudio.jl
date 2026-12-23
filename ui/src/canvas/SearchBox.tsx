@@ -27,7 +27,7 @@ export function SearchBox() {
   const [q, setQ] = useState("");
   const [i, setI] = useState(0);
   const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (open) { setQ(""); setI(0); setTimeout(() => ref.current?.focus(), 0); } }, [open]);
+  useEffect(() => { if (open) { setQ(""); setI(0); ref.current?.focus(); } }, [open]);
   const hits = useMemo(() => searchVariables(vars.values(), q), [vars, q]);
   if (!open) return null;
   const close = () => useCanvas.getState().setSearchOpen(false);
@@ -41,6 +41,7 @@ export function SearchBox() {
     <div className="sf-search" role="dialog" aria-label="Find a variable">
       <input
         ref={ref}
+        autoFocus
         value={q}
         placeholder="Find a variable…"
         onChange={(e) => { setQ(e.target.value); setI(0); }}

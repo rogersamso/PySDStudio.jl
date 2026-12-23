@@ -292,7 +292,7 @@
      "region"
     ],
     "unit": "",
-    "value": "data(t)",
+    "value": "[1, 2, 3, 4]",
     "deps": []
    },
    {
@@ -302,7 +302,7 @@
     "kind": "initial",
     "dims": [],
     "unit": "",
-    "equation": "sum_over(population_stock_1, region)",
+    "equation": "population_stock_1 * 4",
     "deps": [
      "population_stock_1"
     ]
@@ -733,7 +733,7 @@
      "region"
     ],
     "unit": "",
-    "value": "data(t)",
+    "value": "[1, 2, 3, 4]",
     "deps": []
    },
    {
@@ -743,7 +743,7 @@
     "kind": "initial",
     "dims": [],
     "unit": "",
-    "equation": "sum_over(economy_stock_1, region)",
+    "equation": "economy_stock_1 * 4",
     "deps": [
      "economy_stock_1"
     ]
@@ -1182,7 +1182,7 @@
      "region"
     ],
     "unit": "",
-    "value": "data(t)",
+    "value": "[1, 2, 3, 4]",
     "deps": []
    },
    {
@@ -1192,7 +1192,7 @@
     "kind": "initial",
     "dims": [],
     "unit": "",
-    "equation": "sum_over(energy_stock_1, region)",
+    "equation": "energy_stock_1 * 4",
     "deps": [
      "energy_stock_1"
     ]
@@ -1619,7 +1619,7 @@
      "region"
     ],
     "unit": "",
-    "value": "data(t)",
+    "value": "[1, 2, 3, 4]",
     "deps": []
    },
    {
@@ -1629,7 +1629,7 @@
     "kind": "initial",
     "dims": [],
     "unit": "",
-    "equation": "sum_over(emissions_stock_1, region)",
+    "equation": "emissions_stock_1 * 4",
     "deps": [
      "emissions_stock_1"
     ]
@@ -2057,7 +2057,7 @@
      "region"
     ],
     "unit": "",
-    "value": "data(t)",
+    "value": "[1, 2, 3, 4]",
     "deps": []
    },
    {
@@ -2067,7 +2067,7 @@
     "kind": "initial",
     "dims": [],
     "unit": "",
-    "equation": "sum_over(policies_stock_1, region)",
+    "equation": "policies_stock_1 * 4",
     "deps": [
      "policies_stock_1"
     ]

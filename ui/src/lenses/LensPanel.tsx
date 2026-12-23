@@ -280,7 +280,7 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
   const [edges, setEdges] = useState<MapEdge[]>([]);
   useEffect(() => { setNodes(built.nodes); setEdges(built.edges); }, [built]);
   useEffect(() => {
-    if (positions?.size) requestAnimationFrame(() => rf.fitView({ padding: 0.15, maxZoom: 1.3 }));
+    if (positions?.size) requestAnimationFrame(() => rf.fitView({ padding: 0.22, maxZoom: 1.2 }));
   }, [positions, rf]);
 
   const onNodesChange = useCallback((changes: NodeChangeset<MapNode>) => {

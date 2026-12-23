@@ -14,6 +14,12 @@ export interface CanvasState {
   requestFly: (id: string) => void;
   searchOpen: boolean;
   setSearchOpen: (b: boolean) => void;
+  /** the time cursor: index into the active run's time axis; null = the final time */
+  timeIndex: number | null;
+  setTimeIndex: (i: number | null) => void;
+  /** animate the flows' dashes (off also with prefers-reduced-motion) */
+  motion: boolean;
+  setMotion: (b: boolean) => void;
   /** the map's camera after the last move (stories record it) */
   viewport: { x: number; y: number; zoom: number };
   /** a request to move the map's camera (stories) */
@@ -36,6 +42,10 @@ export const useCanvas = create<CanvasState>((set) => ({
   viewport: { x: 0, y: 0, zoom: 1 },
   camera: null,
   requestCamera: (c) => set({ camera: { ...c, seq: ++seq } }),
+  timeIndex: null,
+  setTimeIndex: (timeIndex) => set({ timeIndex }),
+  motion: typeof localStorage === "undefined" || localStorage.getItem("pysdstudio-motion") !== "off",
+  setMotion: (motion) => { try { localStorage.setItem("pysdstudio-motion", motion ? "on" : "off"); } catch { /* private mode */ } set({ motion }); },
   searchOpen: false,
   setSearchOpen: (searchOpen) => set({ searchOpen }),
 }));

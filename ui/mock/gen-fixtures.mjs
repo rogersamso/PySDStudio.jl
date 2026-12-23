@@ -59,7 +59,7 @@ function synthetic() {
     const stocks = Array.from({ length: nStocks }, () => mk("stock", { initialValue: "0", inflows: [], outflows: [], unit: "unit" }));
     const params = Array.from({ length: nParams }, () => mk("parameter", { value: String(Math.round(r() * 100) / 10) }));
     const lookups = Array.from({ length: nLookups }, () => mk("lookup", { value: "piecewise_linear(0 => 0, 1 => 0.5, 2 => 1)" }));
-    const data = Array.from({ length: nData }, () => mk("data", { value: "data(t)" }));
+    const data = Array.from({ length: nData }, () => mk("data", { value: "1.0" }));
     const flows = [];
     for (let i = 0; i < nFlows; i++) {
       const f = mk("flow", { equation: "0", unit: "unit/yr" });
@@ -153,9 +153,9 @@ function arrays() {
     }
     const lk = mk("lookup", "effect_table", { value: "piecewise_linear(0 => 1, 1 => 0.6, 2 => 0.2)" });
     place(lk, 160, 560);
-    const dt = mk("data", "historic_series", { value: "data(t)", dims: ["region"] });
+    const dt = mk("data", "historic_series", { value: "[1, 2, 3, 4]", dims: ["region"] });
     place(dt, 420, 560);
-    const ini = mk("initial", "initial_total", { equation: `sum_over(${stocks[0].id}, region)` });
+    const ini = mk("initial", "initial_total", { equation: `${stocks[0].id} * 4` });
     place(ini, 700, 560);
     for (let i = 0; i < 10; i++) {
       const a = mk("auxiliary", `indicator_${i + 1}`, {

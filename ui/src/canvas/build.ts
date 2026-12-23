@@ -51,7 +51,6 @@ export function computeScene(
     let m = members.get(r);
     if (!m) members.set(r, (m = []));
     const rect = varRect(v, xy, L);
-    if (v.kind === "flow") rect.h += 36;  // label under the valve
     m.push(rect);
   }
   const cloudPos = new Map<string, Point>();
@@ -209,7 +208,7 @@ export class SceneBuilder {
       const data: VarNode["data"] = { v };
       if (o.scope) data.scope = o.scope;
       if (o.ghost?.(v.id)) data.ghost = true;
-      if (v.kind === "flow") data.vertical = valveVertical(v.id, scene, vars, pos, L);
+      if (v.kind === "flow") data.angle = valveAngle(v.id, scene, vars, pos, L);
       const n: VarNode = {
         id: v.id, type, position: { x: xy.x, y: xy.y }, selected: selection.has(v.id), data,
         className: v.kind === "stock" ? "sf-node-stock" : undefined,
@@ -278,13 +277,13 @@ export function defaultBend(from: string, to: string, vars: Map<string, Variable
   return DEFAULT_BEND;
 }
 
-function valveVertical(
+function valveAngle(
   f: string, scene: Scene & { cloudPos: Map<string, Point> }, vars: Map<string, Variable>,
   pos: (id: string) => Point | undefined, L: Layout,
-): boolean {
+): number {
   const e = scene.ends.get(f);
   const valve = pos(f);
-  if (!e || !valve) return false;
+  if (!e || !valve) return 0;
   const endRect = (end: "source" | "sink"): Rect | null => {
     const id = e[end];
     if (id) { const p = pos(id); const v = vars.get(id); return p && v ? varRect(v, p, L) : null; }
@@ -292,7 +291,7 @@ function valveVertical(
     return c ? { ...c, ...CLOUD } : null;
   };
   const s = endRect("source"), t = endRect("sink");
-  if (!s || !t) return false;
+  if (!s || !t) return 0;
   const route = pipeRoute(s, valve, t, L.flows[f]?.points);
-  return Math.abs(Math.sin(directionAt(route, valve))) > 0.7;
+  return Math.round(directionAt(route, valve) * 100) / 100;
 }

@@ -3,10 +3,10 @@ import type { Point, Variable } from "../doc/types";
 
 export interface Rect { x: number; y: number; w: number; h: number } // x,y = centre
 
-export const VALVE = 26;            // valve node box (the bow-tie), centred on the flow's position
-export const CLOUD = { w: 34, h: 22 };
-export const STOCK_H = 48;
-export const CHAR_W = 6.8;           // average label glyph width at 12px
+export const VALVE_H = 26;          // the flow's pill, centred on the flow's position
+export const CLOUD = { w: 40, h: 40 };
+export const STOCK_H = 96;           // a tank
+export const CHAR_W = 7;             // average label glyph width at 12.5px
 
 export function labelWidth(text: string): number {
   return Math.ceil(text.length * CHAR_W);
@@ -17,18 +17,18 @@ export function nodeSize(v: Variable, saved?: { w?: number; h?: number }): { w: 
   const label = labelWidth(v.name);
   switch (v.kind) {
     case "stock":
-      return { w: Math.max(saved?.w ?? 96, Math.min(label + 24, 240)), h: Math.max(saved?.h ?? STOCK_H, 36) };
+      return { w: Math.max(saved?.w ?? 128, Math.min(label + 36, 260)), h: Math.max(saved?.h ?? STOCK_H, 84) };
     case "flow":
-      return { w: VALVE, h: VALVE };
+      return { w: label + 34, h: VALVE_H };
     default:
-      return { w: label + 26, h: 22 };
+      return { w: label + 40, h: 28 };
   }
 }
 
 /** Extra room a node needs around its box for its label (flows draw their name below the valve). */
 export function layoutSize(v: Variable): { w: number; h: number } {
   const s = nodeSize(v);
-  if (v.kind === "flow") return { w: Math.max(VALVE, labelWidth(v.name)), h: VALVE + 34 };
+  if (v.kind === "flow") return { w: s.w + 30, h: s.h + 16 };   // room for the value shown after a run
   return s;
 }
 

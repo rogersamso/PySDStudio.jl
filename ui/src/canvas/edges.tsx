@@ -1,5 +1,6 @@
 // The notation's edges: double-line pipes, curved info links, aggregated region links.
 import { memo, useState } from "react";
+import { RIBBON_DEFAULT, useRunView } from "./runView";
 import { useInternalNode, useReactFlow, type Edge, type EdgeProps, type InternalNode } from "@xyflow/react";
 import type { Point } from "../doc/types";
 import { useProject } from "../store/project";
@@ -27,26 +28,36 @@ export function rectOf(n: InternalNode | undefined): Rect | null {
   return { x: p.x + w / 2, y: p.y + h / 2, w, h };
 }
 
-/** A pipe: source stock/cloud → valve → sink stock/cloud, drawn as a double line with an arrowhead. */
+let gradSeq = 0;
+
+/** A flow's ribbon: source stock/cloud → valve → sink stock/cloud. Width = |flow| in the active run;
+ *  white dashes run in the flow's direction (CSS animation, reversed when the flow is negative). */
 export const PipeEdgeView = memo(function PipeEdgeView({ id, source, target, data, selected }: EdgeProps<PipeEdge>) {
   countRender("PipeEdgeView");
   const s = rectOf(useInternalNode(source));
   const t = rectOf(useInternalNode(target));
   const valve = rectOf(useInternalNode(data!.flow));
+  const view = useRunView((st) => st.flows.get(data!.flow));
+  const [gid] = useState(() => `sf-rib-${++gradSeq}`);
   if (!s || !t || !valve || !s.w || !t.w) return null;
   const pts = pipeRoute(s, valve, t, data!.points);
-  // stop the pipe short of the arrowhead
-  const end = pts[pts.length - 1], prev = pts[pts.length - 2] ?? pts[0];
-  const ang = Math.atan2(end.y - prev.y, end.x - prev.x);
-  const shaft = pts.slice(0, -1).concat({ x: end.x - Math.cos(ang) * 9, y: end.y - Math.sin(ang) * 9 });
-  const d = polylinePath(shaft);
-  const head = arrowHead(end, ang, 10, 8);
+  const d = polylinePath(pts);
+  const w = view ? view.width : RIBBON_DEFAULT;
+  const a = pts[0], z = pts[pts.length - 1];
+  const reverse = !!view && view.value < 0;
+  const still = !!view && view.value === 0;
   return (
-    <g className={"sf-pipe" + (selected ? " selected" : "")} data-flow={data!.flow}>
-      <path id={id} className="sf-pipe-outer" d={d} />
-      <path className="sf-pipe-inner" d={d} />
-      <path className="sf-pipe-head" d={head} />
-      <path className="react-flow__edge-interaction" d={polylinePath(pts)} strokeWidth={16} fill="none" strokeOpacity={0} />
+    <g className={"sf-ribbon" + (selected ? " selected" : "")} data-flow={data!.flow}>
+      <defs>
+        <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1={a.x} y1={a.y} x2={z.x === a.x && z.y === a.y ? a.x + 1 : z.x} y2={z.y}>
+          <stop offset="0" className="sf-rib-a" />
+          <stop offset="1" className="sf-rib-b" />
+        </linearGradient>
+      </defs>
+      {selected && <path className="sf-ribbon-sel" d={d} style={{ strokeWidth: w + 8 }} />}
+      <path id={id} className="sf-ribbon-body" d={d} stroke={`url(#${gid})`} style={{ strokeWidth: w }} />
+      {!still && <path className={"sf-ribbon-dash" + (reverse ? " reverse" : "")} d={d} style={{ strokeWidth: Math.max(2, w / 6) }} />}
+      <path className="react-flow__edge-interaction" d={d} strokeWidth={Math.max(16, w + 6)} fill="none" strokeOpacity={0} />
     </g>
   );
 });
@@ -67,7 +78,7 @@ export const LinkEdgeView = memo(function LinkEdgeView({ source, target, data, s
   if (!s || !t || !s.w || !t.w) return null;
   const bend = drag ?? data!.bend;
   const g = linkGeometry(s, t, bend);
-  const head = arrowHead(g.end, g.angle, 7, 3.5);
+  const head = arrowHead(g.end, g.angle, 7.5, 3.8);
   const onDown = (e: React.PointerEvent) => {
     e.stopPropagation();
     (e.target as Element).setPointerCapture(e.pointerId);
