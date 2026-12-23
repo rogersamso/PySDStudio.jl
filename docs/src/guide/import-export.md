@@ -76,7 +76,7 @@ saved back unchanged, and 25 of them gave the same results after saving.
 The models that fail stop in the translator (some XMILE features such as
 modules and subscript subranges) or translate into code that doesn't run.
 The full table is in
-[docs/corpus.md](https://github.com/rogersamso/PySDStudio.jl/blob/main/docs/corpus.md).
+[the corpus table](../dev/corpus.md).
 
 When a model contains Julia code the editor can't draw (helper functions,
 types), it keeps that code as it is, in the Code tab of the side panel
