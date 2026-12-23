@@ -189,11 +189,11 @@ end
 # values → JSON
 
 "A number as JSON: an Int when it is whole."
-_num(x::Integer) = Int(x)
-_num(x::Real) = isfinite(x) && isinteger(x) && abs(x) < 1e15 ? Int(x) : Float64(x)
-_num(x::Symbol) = String(x)
-_num(x::QuoteNode) = _num(x.value)
-_num(x) = string(x)
+_json_num(x::Integer) = Int(x)
+_json_num(x::Real) = isfinite(x) && isinteger(x) && abs(x) < 1e15 ? Int(x) : Float64(x)
+_json_num(x::Symbol) = String(x)
+_json_num(x::QuoteNode) = _json_num(x.value)
+_json_num(x) = string(x)
 
 """
     json_value(x)
@@ -203,7 +203,7 @@ themselves, vectors of those as arrays; anything else as `{"julia": "<code>"}`,
 written back verbatim.
 """
 json_value(x::Union{AbstractString,Bool,Nothing}) = x isa AbstractString ? String(x) : x
-json_value(x::Real) = isfinite(x) ? _num(x) : Dict{String,Any}("julia" => repr(x))
+json_value(x::Real) = isfinite(x) ? _json_num(x) : Dict{String,Any}("julia" => repr(x))
 json_value(x::AbstractVector) = all(y -> y isa Union{AbstractString,Real,Bool}, x) ? Any[json_value(y) for y in x] :
     Dict{String,Any}("julia" => repr(x))
 json_value(x::Symbol) = Dict{String,Any}("julia" => repr(x))
@@ -214,7 +214,7 @@ unit_text(u) = u === Unitful.NoUnits ? "" : string(u)
 
 function _limits_json(x)
     x isa Tuple && length(x) in (2, 3) || return json_value(x)
-    lim = Any[isfinite(y) ? _num(y) : nothing for y in x]
+    lim = Any[isfinite(y) ? _json_num(y) : nothing for y in x]
     return lim
 end
 
@@ -607,8 +607,8 @@ function _read_time(kw, unit_expr = nothing)
     else
         tu === nothing ? "" : unit_text(tu)
     end
-    return Dict{String,Any}("start" => _num(start), "stop" => _num(stop), "dt" => _num(dt),
-                            "saveat" => _num(saveat), "unit" => unit)
+    return Dict{String,Any}("start" => _json_num(start), "stop" => _json_num(stop), "dt" => _json_num(dt),
+                            "saveat" => _json_num(saveat), "unit" => unit)
 end
 
 function _read_inputs(inputs, exprs, dir)

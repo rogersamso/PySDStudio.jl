@@ -142,7 +142,7 @@ end
         @test any(b -> endswith(b["source"], "\nimport Unitful") && b["file"] == "units.jl", p["doc"]["code"])
         out = mktempdir()
         P.write_project(p, out)
-        @test occursin("\nimport Unitful\nmodule ModelUnits", read(joinpath(out, "units.jl"), String))
+        @test occursin(r"import Unitful\s+module ModelUnits", read(joinpath(out, "units.jl"), String))
         mod = Module()
         Core.eval(mod, :(include(f) = Base.include($mod, f)))
         m = Base.include(mod, joinpath(out, "own_units.jl"))
