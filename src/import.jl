@@ -1,7 +1,7 @@
 # import.jl — MDL/XMILE → project, through Python PySD's translator.
 # See docs/design.md §2 "Import".
 #
-# The translator is Python PySD with the Julia builder (PySD PR #526):
+# The translator is Python PySD (≥ 3.15, which has the Julia builder):
 # `pysd.translate_to_julia(path, backend = "dsl", split_views = True)` writes
 # `<name>_dsl/` next to the model, one equation set per view of an .mdl model. Settings:
 #   PYSDSTUDIO_PYTHON      the Python executable (default "python3")
@@ -114,7 +114,7 @@ function translate(model_file::AbstractString;
     if proc.exitcode == 3
         throw(TranslationError("PySD isn't installed for `$python` (set PYSDSTUDIO_PYTHON, or PYSDSTUDIO_PYTHONPATH to a PySD checkout)", stderr_tail))
     elseif proc.exitcode == 4
-        throw(TranslationError("this PySD can't translate to Julia (it needs translate_to_julia, PySD PR #526)", stderr_tail))
+        throw(TranslationError("this PySD can't translate to Julia: install PySD 3.15 or later (pip install --upgrade pysd)", stderr_tail))
     elseif proc.exitcode != 0
         throw(TranslationError("PySD couldn't translate $(basename(model_file))", stderr_tail))
     end

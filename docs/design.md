@@ -75,8 +75,7 @@ mymodel/
 ### Import
 
 - `.mdl`, XMILE `.xmile/.stmx/.itmx`: the engine calls Python PySD's
-  translator (`pysd.translate_to_julia(path, backend="dsl")`, needs PySD with
-  the Julia builder, PySD PR #526) into a project folder, then opens it.
+  translator (`pysd.translate_to_julia(path, backend="dsl")`, PySD ≥ 3.15) into a project folder, then opens it.
   The Python executable is a setting (`PYSDSTUDIO_PYTHON`, default `python3`).
 - The layout comes from the source's sketch: MDL sketch lines (`10,…` =
   variable with x,y,w,h; `11,…` valves; `12,…` clouds/comments; `1,…` arrows
