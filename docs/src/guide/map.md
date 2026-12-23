@@ -1,0 +1,236 @@
+# The map
+
+The map is one large canvas that holds the whole model. You draw on it with
+the tools of the toolbar, and you edit what you select in the side panel
+(see [Equations and the inspector](equations.md)).
+
+![The toolbar](../assets/guide/toolbar.png)
+
+## The drawing tools
+
+The middle group of toolbar buttons are the drawing tools. Each has a
+one-key shortcut, shown when you hover over the button:
+
+| Button | Key | Use it to |
+|---|---|---|
+| Select | V | select, move and rename things; pan the map |
+| Stock | S | add a stock (click) |
+| Flow | F | draw a flow (drag) |
+| Auxiliary | A | add an auxiliary variable (click) |
+| Parameter | P | add a parameter (click) |
+| Lookup | K | add a lookup (click) |
+| Link | L | use one variable in another's equation (drag) |
+| Region (component) | R | draw a new region, which is a new component (drag) |
+
+Esc always goes back to Select. While another tool is active, the status
+bar says so ("tool: flow (Esc to select)").
+
+After one use, a tool goes back to Select by itself. Hold **Shift** while
+you click (or when you release the mouse, for flows, links and regions) to
+keep the tool and add several things in a row.
+
+There are no tools for *initial* and *data* variables: add an auxiliary or
+a parameter and change its kind in the inspector.
+
+## Add a stock or a variable
+
+1. Choose Stock, Auxiliary, Parameter or Lookup.
+2. Click on an empty spot of the map.
+3. A name box opens on the new variable. Type the name and press Enter.
+
+New variables get a name like `stock_1` or `auxiliary_1` until you rename
+them, and start with the value `0` (a lookup starts as a straight line from
+(0, 0) to (1, 1)). Names are Julia names: letters, digits and `_`, not
+starting with a digit. The map shows them with spaces instead of
+underscores.
+
+The new variable belongs to the component of the region you clicked in (or
+to the model's first component when you click outside every region).
+
+## Draw a flow between two stocks
+
+![Drawing a small population model: two flows, a parameter, an auxiliary and two links](../assets/guide/draw-model.png)
+
+1. Choose Flow.
+2. Press the mouse on the stock the flow drains, drag to the stock it
+   fills, and release.
+3. Type the flow's name and press Enter.
+
+To draw a flow that comes from outside the model (births) or goes out of it
+(deaths), start or end the drag on an empty spot instead of a stock: that
+end gets a **cloud**. A very short drag does nothing, unless it goes from
+one stock to another.
+
+The flow becomes an outflow of the first stock and an inflow of the second,
+and the stock's rate is written for you (`∂t(population) ~ births - deaths`).
+You can also connect and disconnect flows in the stock's inspector.
+
+## Use a variable in an equation (links)
+
+The arrows between variables (information links) are not drawn by hand:
+they come from the equations. When a flow's equation uses `birth_rate`, an
+arrow goes from `birth_rate` to the flow, and when you take the name out of
+the equation the arrow goes away.
+
+The Link tool is a quick way to write that dependency:
+
+1. Choose Link.
+2. Drag from the variable you want to use to the variable whose equation
+   should use it.
+3. The inspector opens the target's equation with the name added at the
+   end (joined with `+` if the equation already has something in it).
+4. Edit the equation as you like and press Enter.
+
+A new flow's equation is `0`, so after a link it reads `0 + birth_rate`:
+select it and type the full equation.
+
+To bend an arrow, click it to select it and drag the small round handle
+that appears.
+
+## Draw a region
+
+Regions are the boxes that hold the parts of a model. Each region is a
+component (an equation set, saved in its own file).
+
+1. Choose Region (component).
+2. Drag a rectangle on the map.
+
+The new region is called "Region 1" (or 2, 3…). Rename it in the Comps tab
+of the side panel (its Title). See [Modules and lenses](modules.md) for
+components and modules.
+
+## Select things
+
+- Click a stock, flow or variable to select it; the Inspector shows it.
+- Click a flow's pipe to select the flow.
+- Ctrl+click (Cmd+click on a Mac) adds to the selection.
+- Shift+drag on the map draws a selection box.
+- Click a region's title to select the region.
+
+With several variables selected, the Inspector offers "Move to…" another
+component and "Delete all".
+
+## Move things around
+
+With the Select tool, drag a stock, a variable, a flow's label (its valve),
+a cloud or a region's title.
+
+- Pipes and arrows follow what you move.
+- When you drag a flow's valve, its pipe is drawn again through the new
+  spot.
+- **Alt+drag** a valve to slide it along the pipe it already has.
+- When you select a flow together with both its ends and move them all, the
+  pipe keeps its shape.
+- Dragging a region by its title moves everything inside it.
+- Dropping a variable into another component's region moves the variable
+  to that component.
+- A region grows when you drop a variable at its edge.
+
+**Tidy up** (bottom left of the map) lays things out again: select a region
+(click its title), or at least two variables, and click it.
+
+## Rename a variable
+
+Double-click it on the map, or select it and press F2 or Enter. Type the
+new name and press Enter (Esc cancels). You can also edit the name at the
+top of the Inspector.
+
+Renaming changes every equation that uses the variable.
+
+## Delete
+
+Select one or more things and press Delete (or Backspace), or use the bin
+button in the Inspector. A deleted flow takes its pipe and clouds with it.
+Flows of a deleted stock stay, with clouds at the free ends.
+
+Equations that used a deleted variable keep its name and show an
+"unknown name" error, so you can see what to fix.
+
+A region can be deleted only when it is empty: move or delete its
+variables first.
+
+Delete and Backspace do nothing while the keyboard is in the side panel,
+the toolbar or the results panel, so you can't delete a variable by
+accident while editing a field.
+
+## Undo and redo
+
+Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes (Cmd on a Mac), and the
+toolbar has buttons for both. There is one history for the whole model,
+shared by every browser tab and by AI assistants
+([AI assistants](ai-assistants.md)): Ctrl+Z also undoes an edit Claude made.
+
+While you type in a field or an equation, these keys undo and redo the
+typing instead.
+
+## Find a variable
+
+Press **/** to open the search box. Type part of a name or title, pick a
+result with the arrow keys and press Enter (or click it): the map flies to
+the variable and selects it. Esc closes the box.
+
+![Searching for "temp"](../assets/guide/search.png)
+
+The Inspector also has a "Find a variable…" box when nothing is selected.
+
+## Move around the map
+
+- Drag an empty part of the map (with the Select tool) to pan.
+- Use the mouse wheel to zoom.
+- The buttons at the bottom left zoom in, zoom out and **fit the view** to
+  the whole model.
+- The small overview map at the bottom right can be dragged and scrolled
+  too.
+- Double-click a module or component card to zoom to it (see
+  [Modules and lenses](modules.md)).
+
+When you zoom in far enough, parameters show their value after the name.
+
+## What the symbols mean
+
+| Symbol | Meaning |
+|---|---|
+| Rounded box (a tank) | stock |
+| Thick ribbon with a label and an arrow | flow; the arrow shows its direction |
+| Dashed circle | cloud: a flow's source or sink outside the model |
+| Label with ● | auxiliary |
+| Label with ◆ | parameter |
+| Label with a small line chart | lookup |
+| Label with a clock | data series |
+| Label with t₀ | initial (computed once, at the start) |
+| Thin curved arrow | information link (one variable used in another's equation) |
+| Stacked shadow and a tag such as `cup` | an array over that dimension |
+| Badge such as `smooth` or `delay` | the equation uses an operator with memory |
+| Red ring and "!" | the variable has an error (hover to read it) |
+| Dashed outline | the variable has a warning |
+
+## The map after a run
+
+After a run, the map shows the results of the active run (the one selected
+in the results panel):
+
+- each **tank fills** to the stock's value, compared with its lowest and
+  highest values in the run (and its limits, if it has any), and shows the
+  value;
+- each **flow ribbon** is as wide as the flow is large (compared with the
+  largest flow of the run), its label shows the value, and its arrow turns
+  round when the flow is negative;
+- white dashes run along the ribbons in the direction of the flow. The ≋
+  button at the bottom left stops or starts this animation (your choice is
+  remembered).
+
+![Tanks and ribbons after a run, with the time cursor at 1.75 minutes](../assets/guide/run-look.png)
+
+The **time cursor** at the bottom of the map chooses the moment shown; it
+starts at the final time. For an array, the tank and ribbon show the sum of
+its elements.
+
+## Current limitations
+
+- No copy and paste of variables yet.
+- Regions can't be resized by hand (they grow when you drop a variable at
+  their edge) or renamed on the map (use the Comps tab).
+- Variables are added one at a time with the mouse; there is no tool for
+  initial and data variables (change the kind in the Inspector).
+- Variables placed automatically (by an import or an AI assistant) can
+  overlap; Tidy up helps.
