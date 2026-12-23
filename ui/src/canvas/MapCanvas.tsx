@@ -309,6 +309,16 @@ function MapInner() {
     rf.setCenter(q.x, q.y, { zoom: Math.max(rf.getZoom(), 1.1), duration: 500 });
   }, [flyTo]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // camera requests (stories)
+  const camera = useCanvas((s) => s.camera);
+  useEffect(() => {
+    if (camera) rf.setViewport({ x: camera.x, y: camera.y, zoom: camera.zoom }, { duration: 700 });
+  }, [camera, rf]);
+  const onMoveEnd = useCallback((_: unknown, vp: { x: number; y: number; zoom: number }) => {
+    useCanvas.setState({ viewport: { x: vp.x, y: vp.y, zoom: vp.zoom } });
+    updateVisibleRegions();
+  }, [updateVisibleRegions]);
+
   useCanvasKeys(builder);
 
   // keep the inverse zoom in a CSS variable: collapsed cards scale their text with it
@@ -344,6 +354,7 @@ function MapInner() {
         onPaneClick={onPaneClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onMove={onMove}
+        onMoveEnd={onMoveEnd}
         nodeOrigin={[0.5, 0.5]}
         minZoom={0.03}
         maxZoom={4}

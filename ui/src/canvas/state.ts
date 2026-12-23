@@ -14,6 +14,11 @@ export interface CanvasState {
   requestFly: (id: string) => void;
   searchOpen: boolean;
   setSearchOpen: (b: boolean) => void;
+  /** the map's camera after the last move (stories record it) */
+  viewport: { x: number; y: number; zoom: number };
+  /** a request to move the map's camera (stories) */
+  camera: { x: number; y: number; zoom: number; seq: number } | null;
+  requestCamera: (c: { x: number; y: number; zoom: number }) => void;
 }
 
 let seq = 0;
@@ -28,6 +33,9 @@ export const useCanvas = create<CanvasState>((set) => ({
   setPlaced: (placed) => set({ placed }),
   flyTo: null,
   requestFly: (id) => set({ flyTo: { id, seq: ++seq } }),
+  viewport: { x: 0, y: 0, zoom: 1 },
+  camera: null,
+  requestCamera: (c) => set({ camera: { ...c, seq: ++seq } }),
   searchOpen: false,
   setSearchOpen: (searchOpen) => set({ searchOpen }),
 }));

@@ -21,6 +21,7 @@ import { useTool } from "../canvas/tools";
 import { requestInsertRef } from "../canvas/events";
 import { buildGraph, lensMembers, loopPolarity, loopsThrough, type Graph } from "./graph";
 import { describeQuery, useLens } from "./useLens";
+import { Presenter, StoriesSection } from "./Stories";
 
 const KINDS: VarKind[] = ["stock", "flow", "auxiliary", "parameter", "lookup", "data", "initial"];
 
@@ -28,14 +29,16 @@ export function LensPanel() {
   const open = useLens((s) => s.open);
   const project = useProject((s) => s.project);
   if (!project) return null;
-  if (!open) {
-    return (
-      <button className="sf-lens-toggle sf-btn" onClick={() => useLens.getState().setOpen(true)} title="Lenses: views of part of the model">
-        Lenses{project.layout.lenses.length ? ` (${project.layout.lenses.length})` : ""}
-      </button>
-    );
-  }
-  return <LensWindow project={project} />;
+  return (
+    <>
+      {open ? <LensWindow project={project} /> : (
+        <button className="sf-lens-toggle sf-btn" onClick={() => useLens.getState().setOpen(true)} title="Lenses: views of part of the model">
+          Lenses{project.layout.lenses.length ? ` (${project.layout.lenses.length})` : ""}
+        </button>
+      )}
+      <Presenter project={project} />
+    </>
+  );
 }
 
 function LensWindow({ project }: { project: Project }) {
@@ -157,6 +160,7 @@ function LensSidebar({ project, graph }: { project: Project; graph: Graph }) {
         )}
       </section>
       <FilterForm project={project} />
+      <StoriesSection project={project} />
     </aside>
   );
 }
