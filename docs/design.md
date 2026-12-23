@@ -1,0 +1,375 @@
+# PySDStudio.jl: design
+
+PySDStudio is a stock-and-flow editor for [PySD.jl](https://github.com/SDXorg/PySD.jl)
+models written with its DSL. It runs as a **local web app**: a Julia package
+starts a server and opens the browser (`using PySDStudio; studio()`).
+
+This document is the contract between the parts. Change it only on purpose,
+and change the code on every side when you do.
+
+## 1. Parts
+
+```
+ browser ── UI (TypeScript, React, Vite) ──┐
+                                           │ HTTP JSON + Server-Sent Events
+ Claude / Codex ── MCP server (TS) ────────┤
+                                           ▼
+            Julia engine (PySDStudio.jl: HTTP.jl + PySD.jl)
+            holds the open project (document + layout), applies operations,
+            reads and writes DSL files, imports Vensim/XMILE, builds, runs
+```
+
+- **The engine holds the open project.** The UI and the MCP server both change
+  it only by sending *operations* (section 4). After each one the engine sends
+  an event to every client, so an edit made by Claude shows up live on the
+  canvas, and the canvas's edits show up for Claude.
+- Undo and redo live in the engine (one stack for all clients).
+- One project open at a time per server.
+
+Repository layout (each part owns its folder):
+
+```
+Project.toml, src/     Julia engine (package PySDStudio)
+test/                  Julia tests; test/models = corpus (PySD test-models, MIT)
+ui/                    web UI (Vite + React + TypeScript); `npm run build` → ui/dist
+mcp/                   MCP server (TypeScript, @modelcontextprotocol/sdk, stdio)
+docs/                  this file, user docs
+```
+
+The engine serves `ui/dist` at `/`. A release ships `ui/dist` inside the
+package (built in CI), so users need Julia only. Node is needed to develop the
+UI and to run the MCP server (`npx pysdstudio-mcp`).
+
+## 2. Files on disk: a project folder
+
+A project is a folder, the same shape as PySD's translator writes:
+
+```
+mymodel/
+  mymodel.jl          using PySD…; includes; `mymodel = Model(…)` (the main file)
+  dims.jl             dimensions (const x_elements = […]; const x = Dim{:x}(x_elements))
+  units.jl            units Unitful lacks (@unit …), optional
+  inputs.jl           Excel sheets: inputs = (; name = excel("file.xlsx", "Sheet"))
+  <component>.jl      one file per equation set (`<name> = @equations … begin … end`)
+  code.jl             Julia code the UI can't draw (helper functions, types), kept verbatim
+  mymodel.studio.json the layout: positions, lenses, stories (section 3.3)
+```
+
+- The DSL files are the model. The `.studio.json` file holds only how it is
+  drawn. A model with no layout file opens with an automatic layout.
+- Opening a project = the engine `include`s the main file in a fresh module
+  (as PySDExplorer's `_build`) and reads the `Model`: `m.sets` (EquationSets
+  with declarations, equations as expressions, metadata, env), `m.t0/dt/tf/
+  saveat/changing/time_unit/inputs`. Top-level statements of the files that
+  are not `@equations`, `Model(…)`, dimensions, units or inputs are kept
+  verbatim as code blocks.
+- Saving = the engine writes the files from the document (deterministic order:
+  declarations sorted parameters then variables, by name; equations by name),
+  so a save of an unchanged model gives the same bytes, and git diffs read well.
+- **Round trip guarantee** (tested on the whole corpus): open → save → open
+  gives the same document, and the saved model runs to the same results.
+- Julia `for` loops inside `@equations` are expanded when read (that's what
+  PySD.jl keeps). Components written as functions (`stage(; name)`) are read as
+  the sets they produced. Both are documented limits.
+
+### Import
+
+- Vensim `.mdl`, XMILE `.xmile/.stmx/.itmx`: the engine calls Python PySD's
+  translator (`pysd.translate_to_julia(path, backend="dsl")`, needs PySD with
+  the Julia builder, PySD PR #526) into a project folder, then opens it.
+  The Python executable is a setting (`PYSDSTUDIO_PYTHON`, default `python3`).
+- The layout comes from the source's sketch: Vensim sketch lines (`10,…` =
+  variable with x,y,w,h; `11,…` valves; `12,…` clouds/comments; `1,…` arrows
+  with from/to ids), XMILE `<views>` (`<stock x= y=>`, `<flow>` with `<pts>`,
+  `<aux>`, `<connector>`). Each Vensim view becomes a region of the one map
+  (laid out left to right, in a grid), named after the view; a shadow variable
+  (`10,…` whose name is defined in another view) is dropped (lenses replace it).
+- Export to XMILE (later release): from the document, with the layout.
+
+## 3. The document (JSON)
+
+The canonical type definitions are `ui/src/doc/types.ts`. Julia builds the
+same JSON (Dict/JSON3). Names below are exact.
+
+### 3.1 Project
+
+```ts
+interface Project {
+  format: "pysdstudio/1";
+  name: string;                 // model object name, valid Julia identifier
+  path: string | null;          // folder on disk, null until saved
+  doc: ModelDoc;
+  layout: Layout;
+  version: number;              // incremented by every operation
+  dirty: boolean;               // unsaved changes
+}
+```
+
+### 3.2 ModelDoc
+
+```ts
+interface ModelDoc {
+  time: TimeSettings;
+  numerics: "julia" | "python";      // Model(...; numerics), default "julia"
+  dimensions: Dimension[];
+  units: CustomUnit[];
+  inputs: Input[];                   // Excel sheets
+  components: Component[];           // equation sets; first one may be unnamed
+  variables: Variable[];
+  code: CodeBlock[];                 // verbatim Julia
+}
+
+interface TimeSettings {
+  start: number | string;            // number, or a variable name (changing setting)
+  stop: number | string;
+  dt: number | string;
+  saveat: number | string;
+  unit: string;                      // Unitful string: "yr", "minute", "wk"
+}
+
+interface Dimension {
+  name: string;                      // Julia name of the Dim constant
+  elements: string[];                // element symbols without ':'
+  subrangeOf?: string;               // a subset: its parent dimension
+  description?: string;
+}
+
+interface CustomUnit { symbol: string; name: string; definition: string } // @unit line, verbatim parts
+
+interface Input { name: string; file: string; sheet: string }   // inputs = (; name = excel(file, sheet))
+
+interface Component {
+  id: string;                        // the Julia variable holding the set (e.g. "climate_view")
+  name: string | null;               // @equations name → namespaced component (prefix "name.")
+  title?: string;                    // @equations title = "…"
+  metadata: Record<string, Json>;    // other set metadata
+  file?: string;                     // file it lives in (relative), default "<id>.jl"
+}
+
+type VarKind =
+  | "stock"        // ∂t(x) ~ …
+  | "flow"         // auxiliary that is an inflow/outflow term of a stock's rate
+  | "auxiliary"    // x(t) ~ …
+  | "initial"      // variable without (t): computed once at the start
+  | "parameter"    // @parameters: number/array/expression value
+  | "lookup"       // parameter = piecewise_linear(...) or lookup(sheet, …)
+  | "data";        // parameter = data(...) (a series in time)
+
+interface Variable {
+  id: string;                        // unique: "name" or "component.name" for named components
+  name: string;                      // Julia identifier
+  component: string;                 // Component.id
+  kind: VarKind;
+  dims: string[];                    // dimension names, in order
+  unit: string;                      // Unitful string without u"…": "°F/minute"; "" = NoUnits
+  title?: string;
+  description?: string;
+  limits?: [number | null, number | null] | [number | null, number | null, number];   // null = ±Inf
+  nonnegative?: boolean;
+  input?: boolean;                   // component input
+  output?: boolean;                  // component output
+  inputDefault?: string;             // an input's default expression (`x(t) = 4`)
+  extra?: Record<string, Json>;      // other metadata, kept
+
+  // equations: Julia expressions as text, exactly as the DSL writes them
+  equation?: string;                 // rhs of `x ~ …` (auxiliary/flow/initial)
+  value?: string;                    // parameter value / lookup / data expression
+  rate?: string;                     // stock: rhs of ∂t(x) ~ …, used only when inflows/outflows are empty
+  inflows?: string[];                // stock: ids of flows added in its rate
+  outflows?: string[];               // stock: ids of flows subtracted
+  initialValue?: string;             // stock: x(t₀) ~ …
+  parts?: Part[];                    // partial equations over dimension subsets
+
+  // filled by the engine, read-only for clients
+  deps?: string[];                   // ids this variable's expressions use
+  diagnostics?: Diagnostic[];
+}
+
+interface Part { selector: string; equation: string }   // `x[region = At(:north)] ~ eq` → selector "region = At(:north)"
+
+interface CodeBlock { id: string; file: string; source: string }
+
+interface Diagnostic { severity: "error" | "warning" | "info"; message: string; source: "parse" | "build" | "units" | "run" }
+```
+
+Rules:
+- `limits` uses `null` for an infinite bound: `[0, null]` ↔ `(0, Inf)`.
+- A stock's rate is written `∂t(x) ~ f1 + f2 - f3` when `inflows/outflows`
+  are set; when the rate read from the file isn't a sum/difference of plain
+  variable names, the stock keeps `rate` and has no flows (drawn with a rate
+  arrow, still a valid stock). Reading classifies the variables that appear as
+  plain `+`/`-` terms as `flow`.
+- Operators with memory (smooth, delay, trend, `x(t - τ; init)`,
+  `sample_if_true`, random…) stay inside expressions. The engine reports them
+  per variable in `extra.operators` (e.g. `["smooth"]`) so the UI can badge them.
+- Expression text is Julia: `ifelse(c, a, b)`, `x(t₀)`, `sum_over(x, region)`.
+
+### 3.3 Layout (`<name>.studio.json`)
+
+```ts
+interface Layout {
+  format: "pysdstudio-layout/1";
+  nodes: Record<string, NodeLayout>;       // key = Variable.id
+  flows: Record<string, FlowLayout>;       // key = flow Variable.id: the pipe
+  clouds: Record<string, Point>;           // key = "<flowId>:source" | "<flowId>:sink"
+  regions: Record<string, Region>;         // key = Component.id (or "view:<name>" for imported views)
+  links: Record<string, LinkLayout>;       // key = "<fromId>-><toId>": curvature of an info arrow
+  lenses: Lens[];
+  stories: Story[];
+}
+interface Point { x: number; y: number }
+interface NodeLayout extends Point { w?: number; h?: number; region?: string; labelPos?: "top"|"bottom"|"left"|"right"|"center" }
+interface FlowLayout { points: Point[] }   // pipe polyline (valve at the middle); ends attach to stocks/clouds
+interface LinkLayout { bend: number }      // -1..1
+interface Region extends Point { w: number; h: number; title: string; collapsed?: boolean; color?: string }
+```
+
+## 4. Operations
+
+Every change is one operation, or a batch applied atomically
+(`POST /api/ops {ops: Op[], baseVersion}`). The engine validates, applies,
+recomputes `deps`/diagnostics of what changed, bumps `version`, pushes undo,
+and emits `{type:"ops", ops, version, by, patch}` on the event stream.
+`patch` (type `Patch` in `ui/src/doc/types.ts`) holds the new state of every
+entity the batch touched, keyed by id/name, `null` for deleted, so clients
+merge it and never re-implement operations (a rename patches every variable
+whose expressions changed). Undo/redo emit an `ops` event with the inverse
+patch. `by` is the client id sent in header `X-Client` ("ui-<random>",
+"mcp"), so a client can tell its own edits.
+
+```ts
+type Op =
+  | { op: "addVariable"; variable: Variable; layout?: NodeLayout }
+  | { op: "updateVariable"; id: string; set: Partial<Variable> }       // any field but id/deps
+  | { op: "deleteVariable"; id: string }                               // also removes it from inflows/outflows
+  | { op: "renameVariable"; id: string; newName: string }              // rewrites every expression that uses it
+  | { op: "connectFlow"; stock: string; flow: string; direction: "in" | "out" }
+  | { op: "disconnectFlow"; stock: string; flow: string }
+  | { op: "addComponent"; component: Component; region?: Region }
+  | { op: "updateComponent"; id: string; set: Partial<Component> }
+  | { op: "deleteComponent"; id: string; moveVariablesTo?: string }
+  | { op: "moveToComponent"; ids: string[]; component: string }
+  | { op: "setDimension"; dimension: Dimension }                       // add or replace
+  | { op: "deleteDimension"; name: string }
+  | { op: "setInput"; input: Input } | { op: "deleteInput"; name: string }
+  | { op: "setUnit"; unit: CustomUnit } | { op: "deleteUnit"; symbol: string }
+  | { op: "setTime"; time: Partial<TimeSettings> }
+  | { op: "setNumerics"; numerics: "julia" | "python" }
+  | { op: "setCode"; block: CodeBlock } | { op: "deleteCode"; id: string }
+  | { op: "layout"; set: Partial<Layout> }                             // merge: nodes/flows/clouds/regions/links by key; null deletes a key
+  | { op: "setLenses"; lenses: Lens[] } | { op: "setStories"; stories: Story[] };
+```
+
+Layout operations are not pushed on undo separately from the edit that made
+them when sent in the same batch. Pure moves (`layout` alone) are undoable.
+
+## 5. Engine HTTP API
+
+Server on `127.0.0.1:<port>` (default 8765, `studio(; port)`). Every `/api`
+request needs header `Authorization: Bearer <token>` (random token per start,
+printed, put in the URL the launcher opens as `#token=…`, written to
+`~/.pysdstudio/server.json` `{url, token, pid}` so the MCP server finds it).
+`/api/events` and `/api/runs/:id/export` also accept `?token=` (EventSource
+and download links can't send headers). JSON in and out. Errors: `{error: string, details?: any}` with 4xx/5xx.
+
+| Method, path | Body | Answer |
+|---|---|---|
+| GET `/api/health` | | `{ok, version, pysd}` |
+| GET `/api/project` | | `Project` |
+| POST `/api/project/new` | `{name}` | `Project` |
+| POST `/api/project/open` | `{path}` (folder or main .jl) | `Project` |
+| POST `/api/project/import` | `{path, into?}` (.mdl/.xmile/.stmx; folder to write) | `Project` |
+| POST `/api/project/save` | `{path?}` | `{path, files: string[]}` |
+| GET `/api/project/code` | | `{files: {[relpath]: string}}` (what save would write) |
+| POST `/api/ops` | `{ops, baseVersion?}` | `{version, applied: Op[], patch}` |
+| POST `/api/undo`, `/api/redo` | | `{version}` |
+| GET `/api/events` | | SSE: `ops`, `project` (whole project replaced), `diagnostics`, `run` |
+| POST `/api/check` | `{units?: boolean}` | `{ok, diagnostics: {[id]: Diagnostic[]}, global: Diagnostic[]}` (builds the Model) |
+| POST `/api/expr/deps` | `{expr, component?}` | `{deps: string[], unknown: string[], error?}` |
+| GET `/api/functions` | | `[{name, signature, doc, vensim?, category}]` for autocompletion |
+| POST `/api/runs` | `{name?, params?: {[id]: number \| number[]}, inputs?: {[name]: {file, sheet}}, time?: Partial<TimeSettings>}` | `{id}` (async; `run` events: queued/running/done/error) |
+| GET `/api/runs` | | `[{id, name, status, createdAt, params, error?, seconds?}]` |
+| GET `/api/runs/:id` | | run record + `{variables: [{id, dims, elements}]}` |
+| POST `/api/runs/:id/series` | `{ids: string[]}` | `{time: number[], series: {[id]: {[elementLabel]: number[]}}}` (scalar: key `""`) |
+| DELETE `/api/runs/:id` | | `{ok}` |
+| GET `/api/runs/:id/export?format=csv\|xlsx\|parquet` | | file |
+| GET `/api/fs/list?path=` | | `{path, entries: [{name, dir}]}` (open dialog; under home only) |
+
+Builds are cached by a hash of the generated code; a run rebuilds only when
+the model changed.
+
+## 6. UI
+
+- **One map:** one infinite canvas. Each component is a region. Semantic zoom:
+  below a zoom threshold a region collapses to a box showing its name, stock
+  count and aggregated links to other regions ("12 →"); above it, its
+  variables show. A variable used by another region is drawn there as a
+  faded *ghost* only inside lenses or when hovered, never stored.
+- **Notation:** stocks = rectangles, flows = double-line pipes with a valve
+  and the flow name, clouds at open ends, auxiliaries = names (with a small
+  circle), parameters = names with a diamond/underline, lookups = names with a
+  small chart icon, data = clock icon, initial = name with "t₀" badge;
+  info links = thin curved arrows. Arrays show a stacked shadow and dims tag.
+  Memory operators show a badge (smooth/delay/…). Diagnostics: red outline.
+- **Lenses** (`Lens`): a query drawn with its own automatic layout (ELK) in a
+  panel over the map, without touching map positions; everything stays
+  editable.
+
+  ```ts
+  type LensQuery =
+    | { kind: "neighbourhood"; of: string; up: number; down: number }   // causes/uses
+    | { kind: "loop"; ids: string[] }                                    // one feedback loop
+    | { kind: "path"; from: string; to: string }
+    | { kind: "filter"; components?: string[]; kinds?: VarKind[]; unit?: string; text?: string; dims?: string[] };
+  interface Lens { id: string; name: string; query: LensQuery }
+  interface Story { id: string; name: string; steps: { lens?: string; camera?: {x:number;y:number;zoom:number}; note?: string }[] }
+  ```
+- **Panels:** inspector (all Variable fields; equation editor = CodeMirror 6
+  with Julia highlighting, autocompletion of variable ids, functions and
+  units, live `deps` check); dimensions editor; inputs (Excel) editor; units;
+  time settings; components; code blocks; lookup editor (draggable points);
+  diagnostics list; DSL code view (read-only `GET /api/project/code`, synced).
+- **Results:** run button, runs list, plots (uPlot) of chosen variables and
+  elements, compare runs, sliders from `limits` for parameters, CSV/XLSX
+  export. Hover a node → sparkline of the last run.
+- Keyboard: S stock, F flow, A auxiliary, P parameter, L link, Del, Ctrl+Z/Y,
+  Ctrl+S, / search.
+
+## 7. MCP server (`mcp/`)
+
+stdio server, reads `~/.pysdstudio/server.json` (or `PYSDSTUDIO_URL` +
+`PYSDSTUDIO_TOKEN`). Tools map onto the API; edits go through `/api/ops` so
+they are live and undoable:
+
+- read: `get_model` (summary: components, variables with kind/unit/equation),
+  `get_variable`, `list_dimensions`, `get_code`, `check_model`, `list_runs`,
+  `get_results` (ids, optional elements, downsampled), `list_functions`
+- edit: `add_stock`, `add_flow` (with from/to stock or cloud), `add_variable`
+  (auxiliary/parameter/lookup/initial/data), `update_variable`,
+  `rename_variable`, `delete_variable`, `connect_flow`, `add_component`,
+  `set_dimension`, `set_time`, `set_input`, `apply_ops` (raw batch), `undo`
+- project: `new_model`, `open_model`, `import_model`, `save_model`
+- run: `run_model` (waits, returns summary: final values, min/max of key vars)
+- layout: new variables without a position are auto-placed by the UI (ELK,
+  near their dependencies), so tools don't need coordinates.
+
+## 8. Releases
+
+- **R1 (demo end of 2026, release January):** everything above.
+- **R2:** sensitivity (one at a time, ForwardDiff derivatives, many runs,
+  Morris/Sobol via GlobalSensitivity.jl), NaN-derivative finder, Monte Carlo
+  (Measurements), XMILE export.
+- **R3:** feedback loops (detection, polarity, loop dominance/LTM), graph
+  analysis (centrality, cycles), calibration to data, Tauri desktop shell.
+
+## 9. Conventions
+
+- Julia ≥ 1.10. PySD.jl from `https://github.com/SDXorg/PySD.jl` (`[sources]`).
+  Code in Julian style: dispatch, no type piracy, docstrings for exports.
+- Code examples in docs: Julia (and TypeScript for the UI/MCP), never Python.
+- UI: TypeScript strict, React 19, Vite, zustand store, @xyflow/react
+  (React Flow) canvas, elkjs layout, CodeMirror 6, uPlot. No UI kit framework;
+  plain CSS modules with CSS variables (light/dark).
+- Tests: Julia `test/runtests.jl`; UI `vitest`; MCP `vitest`. Round-trip test
+  over `test/models`.
+- Licence MIT.

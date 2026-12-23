@@ -1,0 +1,55 @@
+{
+  "format": "pysdstudio/1",
+  "name": "teacup",
+  "path": null,
+  "version": 0,
+  "dirty": false,
+  "doc": {
+    "time": { "start": 0, "stop": 30, "dt": 0.125, "saveat": 0.125, "unit": "minute" },
+    "numerics": "julia",
+    "dimensions": [ { "name": "cup", "elements": ["small", "large"] } ],
+    "units": [],
+    "inputs": [],
+    "components": [ { "id": "teacup_view", "name": null, "title": "Teacup", "metadata": {} } ],
+    "variables": [
+      { "id": "teacup_temperature", "name": "teacup_temperature", "component": "teacup_view", "kind": "stock",
+        "dims": [], "unit": "°F", "title": "Teacup Temperature", "limits": [32, 212],
+        "description": "The temperature of the tea.",
+        "inflows": [], "outflows": ["heat_loss_to_room"], "initialValue": "180", "deps": ["heat_loss_to_room"] },
+      { "id": "heat_loss_to_room", "name": "heat_loss_to_room", "component": "teacup_view", "kind": "flow",
+        "dims": [], "unit": "°F/minute", "title": "Heat Loss to Room",
+        "equation": "(teacup_temperature - room_temperature) / characteristic_time",
+        "deps": ["teacup_temperature", "room_temperature", "characteristic_time"] },
+      { "id": "room_temperature", "name": "room_temperature", "component": "teacup_view", "kind": "parameter",
+        "dims": [], "unit": "°F", "title": "Room Temperature", "limits": [-459.67, null], "value": "70", "deps": [] },
+      { "id": "characteristic_time", "name": "characteristic_time", "component": "teacup_view", "kind": "parameter",
+        "dims": [], "unit": "minute", "title": "Characteristic Time", "limits": [0, null], "value": "10", "deps": [] },
+      { "id": "cooling_effect", "name": "cooling_effect", "component": "teacup_view", "kind": "lookup",
+        "dims": [], "unit": "", "value": "piecewise_linear(0 => 1.0, 50 => 0.8, 100 => 0.5)", "deps": [] },
+      { "id": "smoothed_loss", "name": "smoothed_loss", "component": "teacup_view", "kind": "auxiliary",
+        "dims": [], "unit": "°F/minute", "equation": "smooth(heat_loss_to_room, 2)", "deps": ["heat_loss_to_room"],
+        "extra": { "operators": ["smooth"] } },
+      { "id": "cup_volume", "name": "cup_volume", "component": "teacup_view", "kind": "parameter",
+        "dims": ["cup"], "unit": "ml", "value": "[200, 400]", "deps": [] }
+    ],
+    "code": []
+  },
+  "layout": {
+    "format": "pysdstudio-layout/1",
+    "nodes": {
+      "teacup_temperature": { "x": 300, "y": 200, "w": 120, "h": 60 },
+      "heat_loss_to_room": { "x": 520, "y": 230 },
+      "room_temperature": { "x": 560, "y": 360 },
+      "characteristic_time": { "x": 420, "y": 360 },
+      "cooling_effect": { "x": 160, "y": 360 },
+      "smoothed_loss": { "x": 700, "y": 120 },
+      "cup_volume": { "x": 160, "y": 120 }
+    },
+    "flows": { "heat_loss_to_room": { "points": [ { "x": 420, "y": 230 }, { "x": 680, "y": 230 } ] } },
+    "clouds": { "heat_loss_to_room:sink": { "x": 700, "y": 230 } },
+    "regions": { "teacup_view": { "x": 100, "y": 60, "w": 760, "h": 380, "title": "Teacup" } },
+    "links": {},
+    "lenses": [ { "id": "l1", "name": "What drives the heat loss?", "query": { "kind": "neighbourhood", "of": "heat_loss_to_room", "up": 2, "down": 0 } } ],
+    "stories": []
+  }
+}

@@ -1,0 +1,8 @@
+Manifest.toml
+ui/node_modules/
+ui/dist/
+mcp/node_modules/
+mcp/dist/
+*.studio.cache/
+/test/tmp/
+.DS_Store

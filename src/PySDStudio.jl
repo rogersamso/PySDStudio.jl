@@ -1,0 +1,29 @@
+"""
+    PySDStudio
+
+A stock-and-flow editor for PySD.jl models: a local web app. `studio()` starts
+the engine and opens the browser. See docs/design.md.
+"""
+module PySDStudio
+
+using PySD, DimensionalData, Unitful
+using HTTP, JSON3, Sockets, SHA, Random, Dates
+
+export studio
+
+# Engine core (engine agent): the open project, reading/writing DSL, operations, server
+include("state.jl")        # Session: project, version, undo, clients, events
+include("document.jl")     # Model (PySD.jl) → document; open a project folder
+include("codegen.jl")      # document → DSL files; save
+include("deps.jl")         # expressions: dependencies, renames
+include("ops.jl")          # operations → patches, undo
+include("check.jl")        # build the Model from the document, units, diagnostics
+include("functions.jl")    # function catalogue for autocompletion
+# Import, runs (import/runs agent)
+include("import.jl")       # Vensim/XMILE → project via PySD's translator
+include("sketch.jl")       # Vensim sketch / XMILE views → layout
+include("runs.jl")         # runs queue, results, export
+# HTTP
+include("server.jl")       # routes, auth, SSE, static UI; studio()
+
+end

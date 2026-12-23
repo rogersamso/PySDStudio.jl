@@ -1,0 +1,25 @@
+name = "PySDStudio"
+uuid = "c6231aea-900a-465d-be3c-1ae463784080"
+authors = ["Roger Samsó"]
+version = "0.1.0-dev"
+
+[deps]
+Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
+DimensionalData = "0703355e-b756-11e9-17c0-8b28908087d0"
+HTTP = "cd3eb016-35fb-5094-929b-558a96fad6f3"
+JSON3 = "0f8b85d8-7281-11e9-16c2-39a750bddbf1"
+PySD = "d7e3e0f0-7a2b-4e3a-9c1d-5a6b8c9d0e1f"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"
+Sockets = "6462fe0b-24de-5631-8697-dd941f90decc"
+Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
+
+[compat]
+PySD = "0.14"
+julia = "1.11"
+
+[extras]
+Test = "8dfdfd4c-6c19-48d9-9b4e-6e0b1bc6a7d2"
+
+[targets]
+test = ["Test"]
