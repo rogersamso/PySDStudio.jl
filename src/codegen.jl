@@ -108,7 +108,7 @@ each dimension, in order.
 """
 function dims_code(dims)
     io = IOBuffer()
-    println(io, "# Dimensions (Vensim subscript ranges) and subsets: plain Julia values.")
+    println(io, "# Dimensions and their subsets: plain Julia values.")
     println(io, "using DimensionalData: Dim")
     println(io)
     for (k, d) in enumerate(dims)
