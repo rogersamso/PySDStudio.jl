@@ -42,7 +42,7 @@ export function Plot({ data }: { data: PlotData }) {
       pxAlign: false,
       scales: { x: { time: false } },
       cursor: { drag: { x: true, y: false }, focus: { prox: 24 } },
-      focus: { alpha: 0.35 },
+      focus: { alpha: 0.5 },
       legend: { live: true },
       axes: [
         { ...axis(data.timeUnit ? `time (${data.timeUnit})` : "time"), values: (_u, vals) => vals.map((v) => fmt(v)) },

@@ -26,7 +26,7 @@
 .res-tabs button[aria-selected="true"] { background: var(--accent); color: white; }
 .res-tabs.small { margin: 6px 8px; align-self: flex-start; }
 
-.res-body { flex: 1; display: grid; grid-template-columns: 250px 1fr 270px; min-height: 0; }
+.res-body { flex: 1; display: grid; grid-template-columns: 250px 1fr 270px; grid-template-rows: minmax(0, 1fr); min-height: 0; }
 .res-col { min-height: 0; min-width: 0; overflow: auto; }
 .res-left { border-right: 1px solid var(--line); }
 .res-right { border-left: 1px solid var(--line); display: flex; flex-direction: column; }
