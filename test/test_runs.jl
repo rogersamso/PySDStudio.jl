@@ -26,6 +26,36 @@ function wait_run(ch, id; timeout = 300)
     error("run $id didn't finish")
 end
 
+# a CSV's rows as fields ("…" quotes, "" inside them)
+function parse_csv(text)
+    rows = Vector{String}[]
+    for line in split(text, '\n'; keepempty = false)
+        fields, buf, quoted = String[], IOBuffer(), false
+        chars = collect(line)
+        i = 1
+        while i <= length(chars)
+            c = chars[i]
+            if quoted
+                if c == '"'
+                    (i < length(chars) && chars[i+1] == '"') ? (print(buf, '"'); i += 1) : (quoted = false)
+                else
+                    print(buf, c)
+                end
+            elseif c == '"'
+                quoted = true
+            elseif c == ','
+                push!(fields, String(take!(buf)))
+            else
+                print(buf, c)
+            end
+            i += 1
+        end
+        push!(fields, String(take!(buf)))
+        push!(rows, fields)
+    end
+    rows
+end
+
 @testset "runs" begin
     s = S.Session(S.read_project(ARRAYS2D))
     ch = S.subscribe!(s)
@@ -35,6 +65,7 @@ end
         seen, rec = wait_run(ch, id)
         @test seen == ["queued", "running", "done"]
         @test rec.name == "base" && rec.seconds >= 0
+        @test rec.times == 5 && rec.elements == S.result_elements(S._runs_get_results(s, id)[2]) > 6
         r = call(s, "GET", "/api/runs/$id")
         @test r["status"] == "done" && r["params"] == Dict()
         vars = Dict(v["id"] => v for v in r["variables"])
@@ -102,6 +133,36 @@ end
         @test sh["A1"] == "time" && sh["A6"] == 4
         e = try call(s, "GET", "/api/runs/$id/export?format=parquet") catch e; e end
         @test e isa S.ApiError && e.status == 400
+        e = try call(s, "GET", "/api/runs/$id/export?format=csv&layout=diagonal") catch e; e end
+        @test e isa S.ApiError && e.status == 400
+    end
+
+    @testset "export: long CSV parsed back equals the run" begin
+        id = first(r["id"] for r in call(s, "GET", "/api/runs") if r["name"] == "base")
+        resp = call(s, "GET", "/api/runs/$id/export?format=csv&layout=long")
+        @test HTTP.header(resp, "Content-Type") == "text/csv; charset=utf-8"
+        @test occursin("filename=\"base.csv\"", HTTP.header(resp, "Content-Disposition"))
+        rows = parse_csv(String(copy(resp.body)))
+        header = popfirst!(rows)
+        @test header == ["variable", "element", "region", "sector", "time", "value"]
+        @test all(r -> length(r) == 6, rows)
+        # every name with values, every element, every saved time: the same numbers as the series
+        r = S._runs_get_results(s, id)[2]
+        names = [v["id"] for v in S.run_variables(Dict("doc" => Dict("variables" => [])), r)]
+        sr = S.run_series(r, names)
+        expected = Dict((v, el, t) => y for (v, els) in sr["series"] for (el, ys) in els for (t, y) in zip(sr["time"], ys))
+        got = Dict((row[1], row[2], parse(Float64, row[5])) =>
+                   (x = parse(Float64, row[6]); isfinite(x) ? x : nothing) for row in rows)
+        @test length(rows) == length(expected) == length(got) == S.result_elements(r) * length(r.time)
+        @test got == expected
+        @test Set(row[1] for row in rows) == Set(names)
+        # dimension columns: the element of each dimension; empty when the name doesn't have it
+        st = only(row for row in rows if row[1] == "stock" && row[2] == "south,b" && row[5] == "0.0")
+        @test st[3:4] == ["south", "b"]
+        tot = first(row for row in rows if row[1] == "total")
+        @test tot[2:4] == ["", "", ""]
+        @test any(row -> row[1] == "broken" && row[6] == "NaN", rows)
+        @test S.splitelement("") == [] && S.splitelement("a,b") == ["a", "b"]
     end
 
     @testset "delete, cap" begin

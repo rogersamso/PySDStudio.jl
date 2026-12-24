@@ -181,6 +181,8 @@ export type RunStatus = "queued" | "running" | "done" | "error" | "deleted";   /
 export interface RunRecord {
   id: string; name: string; status: RunStatus; createdAt: string;
   params: Record<string, number | number[]>; error?: string; seconds?: number;
+  times?: number;       // done: how many saved times
+  elements?: number;    // done: values per saved time (every element of every name with values)
 }
 export interface RunVariables { variables: { id: string; dims: string[]; elements: string[] }[] }
 export interface Series { time: number[]; series: Record<string, Record<string, number[]>> }

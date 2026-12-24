@@ -304,11 +304,6 @@ sees the saved state, the folder and (Save as a new name) the new model name.
 Layout operations are not pushed on undo separately from the edit that made
 them when sent in the same batch. Pure moves (`layout` alone) are undoable.
 
-## 5. Engine HTTP API
-
-Server on `127.0.0.1:<port>` (default 8765, `studio(; port)`). Every `/api`
-request needs header `Authorization: Bearer <token>` (random token per start,
-printed, put in the URL the launcher opens as `#token=…`, written to
 **Automatic layout is not an edit.** When a client places nodes that have no
 position (a model opened without a layout file, variables an MCP tool added),
 it sends `{op: "layout", auto: true, set}`. A batch made only of such
@@ -319,6 +314,11 @@ survives a placement. Undoing an edit older than a placement may drop those
 positions; the client then places the nodes again. Clients merge a patch
 without `dirty` keeping their current flag.
 
+## 5. Engine HTTP API
+
+Server on `127.0.0.1:<port>` (default 8765, `studio(; port)`). Every `/api`
+request needs header `Authorization: Bearer <token>` (random token per start,
+printed, put in the URL the launcher opens as `#token=…`, written to
 `~/.pysdstudio/server.json` `{url, token, pid}` so the MCP server finds it).
 `/api/events` and `/api/runs/:id/export` also accept `?token=` (EventSource
 and download links can't send headers). JSON in and out. Errors: `{error: string, details?: any}` with 4xx/5xx.
@@ -339,11 +339,11 @@ and download links can't send headers). JSON in and out. Errors: `{error: string
 | POST `/api/expr/deps` | `{expr, component?}` | `{deps: string[], unknown: string[], error?}` |
 | GET `/api/functions` | | `[{name, signature, doc, aka?, category}]` (`aka`: the name in other SD tools, e.g. "IF THEN ELSE") for autocompletion |
 | POST `/api/runs` | `{name?, params?: {[id]: number \| number[]}, inputs?: {[name]: {file, sheet}}, time?: Partial<TimeSettings>}` | `{id}` (async; `run` events: queued/running/done/error) |
-| GET `/api/runs` | | `[{id, name, status, createdAt, params, error?, seconds?}]` |
+| GET `/api/runs` | | `[{id, name, status, createdAt, params, error?, seconds?, times?, elements?}]` (done: saved times, values per time) |
 | GET `/api/runs/:id` | | run record + `{variables: [{id, dims, elements}]}` |
 | POST `/api/runs/:id/series` | `{ids: string[]}` | `{time: number[], series: {[id]: {[elementLabel]: number[]}}}` (scalar: key `""`) |
 | DELETE `/api/runs/:id` | | `{ok}` (emits a `run` event with status `"deleted"`) |
-| GET `/api/runs/:id/export?format=csv\|xlsx\|parquet` | | file |
+| GET `/api/runs/:id/export?format=csv\|xlsx&layout=wide\|long` | | file; CSV `wide` (default: a column per element) or `long` (`variable, element, <one column per dimension>, time, value`) |
 | GET `/api/fs/list?path=` | | `{path, entries: [{name, dir}]}` (open dialog; under home only) |
 
 Builds are cached by a hash of the generated code; a run rebuilds only when

@@ -246,7 +246,11 @@ function fakeRun(body) {
     emit("run", { type: "run", run: publicRun(run) });
     setTimeout(() => {
       if (!runs.includes(run)) return;
-      try { computeRun(run, body, doc); run.status = "done"; }
+      try {
+        computeRun(run, body, doc); run.status = "done";
+        run.times = run.time.length;
+        run.elements = Object.values(run.data).reduce((n, els) => n + Object.keys(els).length, 0);
+      }
       catch (e) { run.status = "error"; run.error = e.message; run.time = []; run.data = {}; }
       run.seconds = (Date.now() - t0) / 1000;
       emit("run", { type: "run", run: publicRun(run) });
@@ -288,6 +292,20 @@ function emptyProject(name) {
     doc: { time: { start: 0, stop: 100, dt: 0.25, saveat: 1, unit: "yr" }, numerics: "julia", dimensions: [], units: [],
       inputs: [], components: [{ id: cid, name: null, title: name, metadata: {} }], variables: [], code: [] },
     layout: { format: "pysdstudio-layout/1", nodes: {}, flows: {}, clouds: {}, regions: {}, links: {}, lenses: [], stories: [] } };
+}
+
+// long: variable, element, one column per dimension, time, value (as the engine's layout=long)
+function exportLongCsv(r) {
+  const dimsOf = (id) => varById(id)?.dims ?? [];
+  const dims = [...new Set(Object.keys(r.data).flatMap(dimsOf))];
+  const q = (s) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  const lines = [["variable", "element", ...dims, "time", "value"].join(",")];
+  for (const [id, els] of Object.entries(r.data)) for (const [e, ys] of Object.entries(els)) {
+    const parts = e ? e.split(",") : [], own = dimsOf(id);
+    const cells = dims.map((d) => (own.includes(d) ? parts[own.indexOf(d)] ?? "" : ""));
+    r.time.forEach((t, i) => lines.push([q(id), q(e), ...cells.map(q), t, ys[i] ?? ""].join(",")));
+  }
+  return lines.join("\n") + "\n";
 }
 
 function exportCsv(r) {
@@ -414,7 +432,7 @@ const server = http.createServer(async (req, res) => {
       // the mock writes CSV for xlsx too (the engine writes a real workbook)
       res.writeHead(200, { "Content-Type": fmt === "csv" ? "text/csv" : "application/octet-stream",
         "Content-Disposition": `attachment; filename="${project.name}-${r.name.replace(/[^\w.-]+/g, "_")}.${fmt}"` });
-      return res.end(exportCsv(r));
+      return res.end(fmt === "csv" && url.searchParams.get("layout") === "long" ? exportLongCsv(r) : exportCsv(r));
     }
     const m = /^\/api\/runs\/([^/]+)(\/series)?$/.exec(p);
     if (m) {

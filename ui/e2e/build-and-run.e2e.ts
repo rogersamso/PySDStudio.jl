@@ -2,7 +2,7 @@
 // inspector, a run, and the plot of the stock.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
-import { closeBrowser, engineProject, openApp, resetEngine } from "./helpers";
+import { closeBrowser, engineProject, env, openApp, resetEngine } from "./helpers";
 
 let page: Page;
 beforeEach(async () => { await resetEngine("teacup"); });
@@ -70,5 +70,21 @@ describe("build and run a model", () => {
     await plot.waitFor();
     await expect.poll(async () => plot.locator(".u-legend").innerText()).toContain("population");
     await expect.poll(async () => page.locator('.react-flow__node[data-id="population"] .sf-tank-value').innerText()).toMatch(/\d/);
+
+    // export: the CSV link is the long table; parsed back, it holds the run's values
+    const row = page.locator(".res-runs li").first();
+    const href = await row.getByText("CSV", { exact: true }).getAttribute("href");
+    expect(href).toContain("layout=long");
+    const csv = await (await page.request.get(new URL(href!, env().app).href)).text();
+    const [header, ...lines] = csv.trim().split("\n");
+    expect(header).toBe("variable,element,time,value");
+    const runId = /runs\/([^/]+)\/export/.exec(href!)![1];
+    const series = await (await fetch(`${env().engine}/api/runs/${runId}/series`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: ["population"] }) })).json();
+    const pop = lines.filter((l) => l.startsWith("population,")).map((l) => Number(l.split(",")[3]));
+    expect(pop).toEqual(series.series.population[""]);
+    // the menu offers the wide CSV and Excel too
+    await row.getByLabel("more export formats").click();
+    expect(await row.getByRole("menuitem").allInnerTexts()).toEqual(["CSV", "CSV, wide", "Excel"]);
   });
 });

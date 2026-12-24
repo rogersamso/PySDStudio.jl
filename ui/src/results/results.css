@@ -41,6 +41,12 @@
 .res-runs li.active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .res-runs a { color: var(--accent); font-size: 10px; text-decoration: none; }
 .res-runs a:hover { text-decoration: underline; }
+.res-export { position: relative; display: inline-flex; align-items: center; gap: 1px; }
+.res-export-more { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 10px; padding: 0 2px; }
+.res-export-menu { position: absolute; right: 0; top: 100%; z-index: 30; display: flex; flex-direction: column; min-width: 96px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow); padding: 3px 0; }
+.res-runs .res-export-menu a { font-size: 12px; padding: 4px 10px; white-space: nowrap; }
+.res-runs .res-export-menu a:hover { background: var(--hover); text-decoration: none; }
 .res-run-name { flex: 1; min-width: 0; border: 1px solid transparent; background: transparent; color: var(--fg); font: inherit; padding: 1px 3px; border-radius: 3px; }
 .res-run-name:hover, .res-run-name:focus { border-color: var(--line); background: var(--bg); }
 .res-secs { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }

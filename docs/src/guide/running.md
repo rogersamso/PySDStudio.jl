@@ -108,8 +108,29 @@ To change a parameter for good, edit its value in the Inspector.
 
 ## Export a run
 
-Each finished run has **CSV** and **XLSX** links in the runs list, which
-download the run's results as a CSV file or an Excel workbook.
+Each finished run has a **CSV** link in the runs list, and a **▾** button
+next to it with the other formats:
+
+- **CSV** (the link, and first in the menu): a *long* table, one row per
+  variable, element and saved time, with the columns `variable`, `element`
+  (such as `north,a`), one column per dimension of the model (the element of
+  that dimension, empty when the variable doesn't have it), `time` and
+  `value`. It stays a handful of columns however large the model is, and
+  spreadsheets, pandas-style tools and Julia's DataFrames read it directly:
+
+  ```julia
+  using CSV, DataFrames
+  df = CSV.read("Run 1.csv", DataFrame)
+  subset(df, :variable => ByRow(==("stock")), :region => ByRow(==("north")))
+  ```
+
+- **CSV, wide**: one row per saved time and one column per variable and
+  element, as a spreadsheet of the run. A large model has tens of thousands
+  of columns.
+- **Excel**: an Excel workbook laid out as the wide CSV (more sheets when
+  there are more columns than a sheet holds). It is offered only when the
+  saved times fit in a sheet's rows; above about a million cells the editor
+  asks first, since such a workbook is slow to write and to open.
 
 ## Delete a run
 

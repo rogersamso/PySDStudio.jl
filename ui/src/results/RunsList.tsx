@@ -1,4 +1,4 @@
-import { api } from "../api/client";
+import { ExportMenu } from "./ExportMenu";
 import { useProject } from "../store/project";
 import { deleteRun, runLabel } from "./actions";
 import { useResults } from "./state";
@@ -25,12 +25,7 @@ export function RunsList({ active }: { active: string | null }) {
               onClick={(e) => { e.stopPropagation(); dispatch({ type: "keep", id: r.id }); }}>keep</button>
           )}
           <span className="res-secs">{r.seconds != null ? `${r.seconds.toFixed(1)}s` : r.status === "error" ? "error" : "…"}</span>
-          {r.status === "done" && (
-            <>
-              <a href={api.exportUrl(r.id, "csv")} download onClick={(e) => e.stopPropagation()} title="Export CSV">CSV</a>
-              <a href={api.exportUrl(r.id, "xlsx")} download onClick={(e) => e.stopPropagation()} title="Export Excel">XLSX</a>
-            </>
-          )}
+          {r.status === "done" && <ExportMenu run={r} />}
           <button className="res-x" aria-label="delete run" title="Delete run"
             onClick={(e) => { e.stopPropagation(); void deleteRun(r.id); }}>×</button>
         </li>
