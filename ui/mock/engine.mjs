@@ -269,6 +269,19 @@ function checkModel() {
   return { ok: Object.keys(diagnostics).length === 0, diagnostics, global };
 }
 
+// open/import: a project JSON file; a folder holding one; or a model file (.jl, .mdl, XMILE)
+// with a project JSON of the same name next to it (the mock's stand-in for reading/translating)
+function projectFileFor(p) {
+  if (!fs.existsSync(p)) return null;
+  if (p.endsWith(".project.json")) return p;
+  if (fs.statSync(p).isDirectory()) {
+    const f = fs.readdirSync(p).find((n) => n.endsWith(".project.json"));
+    return f ? path.join(p, f) : null;
+  }
+  const twin = p.replace(/\.(jl|mdl|xmile|stmx|itmx)$/i, ".project.json");
+  return twin !== p && fs.existsSync(twin) ? twin : null;
+}
+
 function emptyProject(name) {
   const cid = `${name}_view`;
   return { format: "pysdstudio/1", name, path: null, version: project.version + 1, dirty: false,
@@ -419,8 +432,9 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, project);
     }
     if (p === "/api/project/open" || p === "/api/project/import") {
-      if (json.path && fs.existsSync(json.path) && json.path.endsWith(".project.json")) {
-        project = { ...JSON.parse(fs.readFileSync(json.path, "utf8")), version: project.version + 1 };
+      const file = json.path && projectFileFor(json.path);
+      if (file) {
+        project = { ...JSON.parse(fs.readFileSync(file, "utf8")), version: project.version + 1 };
         undo.length = 0; redo.length = 0;
         emitProject(by);
       }
