@@ -22,7 +22,7 @@ export default defineConfig({
       reporter: ["text-summary", "text", "html"],
       reportsDirectory: "coverage",
       // `npx vitest run --coverage` fails below these (CI runs it)
-      thresholds: { lines: 85, statements: 80, functions: 75, branches: 70 },
+      thresholds: { lines: 85, statements: 90, functions: 90, branches: 80 },
     },
   },
 } as never);
