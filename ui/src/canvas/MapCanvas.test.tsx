@@ -94,6 +94,21 @@ describe("MapCanvas tools", () => {
     expect(useCanvas.getState().editing).toBe(`map:${op.variable.id}`);
   });
 
+  it("the initial and data tools add variables of their kind", async () => {
+    const { container } = await renderMap("teacup");
+    act(() => useTool.getState().setTool("initial"));
+    fireEvent.click(container.querySelector(".react-flow__pane")!, { clientX: 300, clientY: 200 });
+    await vi.waitFor(() => expect(calls.length).toBe(1));
+    expect((calls[0][0] as Extract<Op, { op: "addVariable" }>).variable).toMatchObject({ kind: "initial", name: "initial_1", equation: "0" });
+    act(() => useTool.getState().setTool("data"));
+    fireEvent.click(container.querySelector(".react-flow__pane")!, { clientX: 340, clientY: 220 });
+    await vi.waitFor(() => expect(calls.length).toBe(2));
+    const op = calls[1][0] as Extract<Op, { op: "addVariable" }>;
+    expect(op.variable).toMatchObject({ kind: "data", name: "data_1", value: "piecewise_linear(0 => 0, 10 => 1)" });
+    expect(op.variable.component).toBe("teacup_view");
+    expect(useTool.getState().tool).toBe("select");
+  });
+
   it("Shift keeps the tool; the select tool adds nothing", async () => {
     const { container } = await renderMap("teacup");
     act(() => useTool.getState().setTool("parameter"));

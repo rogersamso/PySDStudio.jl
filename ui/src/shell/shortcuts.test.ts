@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionFor, inModal, isTypingTarget } from "./shortcuts";
+import { actionFor, inModal, isTypingTarget, TOOL_KEYS } from "./shortcuts";
 
 function el(html: string, sel?: string): HTMLElement {
   const d = document.createElement("div");
@@ -30,6 +30,10 @@ describe("shortcuts guard", () => {
     expect(actionFor({ key: "Delete", target: body })).toBe("delete");
     expect(actionFor({ key: "Backspace", target: body })).toBe("delete");
     expect(actionFor({ key: "s", target: body })).toEqual({ tool: "stock" });
+    expect(actionFor({ key: "i", target: body })).toEqual({ tool: "initial" });
+    expect(actionFor({ key: "D", target: body })).toEqual({ tool: "data" });
+    // every tool has its own key
+    expect(new Set(Object.values(TOOL_KEYS)).size).toBe(Object.keys(TOOL_KEYS).length);
     expect(actionFor({ key: "Escape", target: body })).toEqual({ tool: "select" });
     expect(actionFor({ key: "x", target: body })).toBeNull();
   });

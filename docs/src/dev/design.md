@@ -399,7 +399,8 @@ layout there, so the folder keeps one model.
 - **Results:** run button, runs list, plots (uPlot) of chosen variables and
   elements, compare runs, sliders from `limits` for parameters, CSV/XLSX
   export. Hover a node → sparkline of the last run.
-- Keyboard: S stock, F flow, A auxiliary, P parameter, L link, Del, Ctrl+Z/Y,
+- Keyboard: S stock, F flow, A auxiliary, P parameter, K lookup, I initial,
+  D data, L link, R region, Del, Ctrl+Z/Y,
   Ctrl+S, / search, Ctrl+Enter run (in the equation editor: commit, then run).
   Ctrl+S works everywhere, also while typing; the other keys are left to text
   fields while typing. A modal dialog (`aria-modal="true"`: the file dialogs)

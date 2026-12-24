@@ -42,7 +42,9 @@ const OPEN_W = 640, OPEN_H = 420;
 export const DETAIL_ZOOM = 0.9;
 const MIN_ZOOM = 0.03, MAX_ZOOM = 4;
 
-const VAR_TOOLS: Partial<Record<Tool, VarKind>> = { stock: "stock", auxiliary: "auxiliary", parameter: "parameter", lookup: "lookup" };
+const VAR_TOOLS: Partial<Record<Tool, VarKind>> = {
+  stock: "stock", auxiliary: "auxiliary", parameter: "parameter", lookup: "lookup", initial: "initial", data: "data",
+};
 
 export function MapCanvas() {
   return (
@@ -652,7 +654,7 @@ function addVariableAt(p: Project, kind: VarKind, at: Point, b: SceneBuilder) {
   if (!component) { useProject.getState().setError("The model has no component to add to"); return; }
   const vars = useProject.getState().vars;
   const name = autoName(kind, component, vars);
-  const v = newVariable(kind, name, component);
+  const v = newVariable(kind, name, component, p.doc.inputs);
   const ops: Op[] = [{ op: "addVariable", variable: v, layout: { x: Math.round(at.x), y: Math.round(at.y), ...(region ? { region } : {}) } }];
   useCanvas.getState().setEditing(editKey(v.id));
   useProject.getState().send(ops).then(() => useProject.getState().select([v.id]));

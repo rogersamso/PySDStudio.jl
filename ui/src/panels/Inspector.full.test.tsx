@@ -373,6 +373,7 @@ describe("Inspector lookups and data", () => {
     seed("features", ["demand_history"]);
     const calls = spySend();
     render(<Inspector />);
+    expect(screen.getByRole("button", { name: "Edit input sheets…" })).toBeTruthy();
     type(screen.getByLabelText("time cells"), "A");
     type(screen.getByLabelText("value cells"), "B");
     fireEvent.change(screen.getByLabelText("method"), { target: { value: "interpolate" } });
@@ -396,6 +397,12 @@ describe("Inspector lookups and data", () => {
     act(() => useProject.getState().select(["policy_path"]));
     render(<Inspector />);
     expect(screen.getByRole("img", { name: /Lookup graph/ })).toBeTruthy();
+    // not read from Excel: a link to the input sheets
+    const shown = vi.fn();
+    window.addEventListener("pysdstudio:show-panel", shown);
+    fireEvent.click(screen.getByRole("button", { name: "input sheets…" }));
+    expect((shown.mock.calls[0][0] as CustomEvent).detail).toEqual({ tab: "inputs" });
+    window.removeEventListener("pysdstudio:show-panel", shown);
     fireEvent.click(screen.getByRole("radio", { name: "Expression" }));
     typeEquation("data expression", "1");
     expect(calls.at(-1)).toEqual(upd("policy_path", { value: "1" }));
@@ -407,6 +414,12 @@ describe("Inspector lookups and data", () => {
     useProject.setState((s) => ({ project: { ...s.project!, doc: { ...s.project!.doc, inputs: [] } } }));
     render(<Inspector />);
     expect(screen.getByText(/No input sheets yet/)).toBeTruthy();
+    // the Inputs tab, where a sheet gets its file and sheet name, is one click away
+    const shown = vi.fn();
+    window.addEventListener("pysdstudio:show-panel", shown);
+    fireEvent.click(screen.getByRole("button", { name: "Add an input sheet…" }));
+    expect((shown.mock.calls[0][0] as CustomEvent).detail).toEqual({ tab: "inputs" });
+    window.removeEventListener("pysdstudio:show-panel", shown);
     expect((screen.getByLabelText("sheet") as HTMLSelectElement).value).toBe("other");
   });
 });

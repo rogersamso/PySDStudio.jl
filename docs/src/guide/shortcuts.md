@@ -27,6 +27,8 @@ Alt).
 | A | Auxiliary |
 | P | Parameter |
 | K | Lookup |
+| I | Initial |
+| D | Data |
 | L | Link |
 | R | Region (component) |
 
