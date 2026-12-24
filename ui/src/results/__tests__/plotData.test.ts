@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { axisLabel, buildPlotData, elementAllowed, tableRows } from "../plotData";
+import { axisLabel, buildPlotData, elementAllowed, fairShare, limitIds, MAX_PLOT_LINES, omittedNote, tableRows } from "../plotData";
 import type { Variable } from "../../doc/types";
 
 const v = (id: string, unit: string, dims: string[] = []): Variable => ({ id, name: id, component: "c", kind: "stock", dims, unit });
@@ -43,5 +43,58 @@ describe("plot data", () => {
     const rows = tableRows({ time: Array.from({ length: 1001 }, (_, i) => i), series: [], timeUnit: "" }, 100);
     expect(rows.length).toBeLessThanOrEqual(102);
     expect(rows.at(-1)).toBe(1000);
+  });
+  it("draws at most MAX_PLOT_LINES lines of a huge array, and says how many it left out", () => {
+    const big: Record<string, number[]> = {};
+    for (let i = 0; i < 3920; i++) big[`e${i}`] = [i, i + 1];
+    const d = buildPlotData({
+      runs: [{ id: "a", name: "a", data: { time: [0, 1], series: { pop: big, prey: { "": [1, 2] } } } }],
+      ids: ["prey", "pop"], vars, elements: () => [], timeUnit: "",
+    });
+    expect(d.series.length).toBe(MAX_PLOT_LINES);
+    expect(d.series[0].label).toBe("prey");                 // the order of the ids is kept
+    expect(d.omitted).toBe(3921 - MAX_PLOT_LINES);
+  });
+  it("shares the line budget between compared runs, with the same lines in each", () => {
+    const els = (k: number) => Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`e${i}`, [k]]));
+    const d = buildPlotData({
+      runs: [1, 2, 3].map((k) => ({ id: `r${k}`, name: `R${k}`, data: { time: [0], series: { pop: els(k) } } })),
+      ids: ["pop"], vars, elements: () => [], timeUnit: "", maxLines: 12,
+    });
+    expect(d.series.length).toBe(12);
+    expect(d.omitted).toBe(6);
+    const per = (r: string) => d.series.filter((s) => s.runId === r).map((s) => s.element);
+    expect(per("r1")).toEqual(["e0", "e1", "e2", "e3"]);
+    expect(per("r3")).toEqual(per("r1"));
+  });
+  it("shares the lines fairly between variables, small ones first served", () => {
+    expect(fairShare([1, 3920], 60)).toEqual([1, 59]);
+    expect(fairShare([464, 3920], 60)).toEqual([30, 30]);
+    expect(fairShare([5, 40, 40], 60)).toEqual([5, 28, 27]);
+    expect(fairShare([3, 3, 3], 2)).toEqual([1, 1, 0]);
+    expect(fairShare([0, 2], 10)).toEqual([0, 2]);
+    // a big array picked last still gets lines
+    const big = Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`e${i}`, [i]]));
+    const d = buildPlotData({
+      runs: [{ id: "a", name: "a", data: { time: [0], series: { pop: big, pred: big } } }],
+      ids: ["pred", "pop"], vars, elements: () => [], timeUnit: "", maxLines: 10,
+    });
+    expect(d.series.filter((s) => s.varId === "pop").length).toBe(5);
+    expect(d.omitted).toBe(990);
+  });
+  it("small plots leave nothing out", () => {
+    const d = buildPlotData({
+      runs: [{ id: "a", name: "a", data: { time: [0], series: { prey: { "": [1] } } } }],
+      ids: ["prey"], vars, elements: () => [], timeUnit: "",
+    });
+    expect(d.omitted).toBe(0);
+    expect(omittedNote(0, 0)).toBe("");
+  });
+  it("limits the variables fetched and names what is left out", () => {
+    const ids = Array.from({ length: 500 }, (_, i) => `v${i}`);
+    expect(limitIds(ids, 30)).toEqual({ ids: ids.slice(0, 30), omitted: 470 });
+    expect(limitIds(["a"], 30)).toEqual({ ids: ["a"], omitted: 0 });
+    expect(omittedNote(470, 0)).toBe("470 more variables not plotted: pick fewer variables or elements.");
+    expect(omittedNote(1, 3860)).toBe("1 more variable not plotted; 3860 more lines not drawn: pick fewer variables or elements.");
   });
 });

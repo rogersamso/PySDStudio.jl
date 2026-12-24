@@ -12,7 +12,19 @@ export interface PlotSeries {
   dash: number;             // dash style, follows the run (0 = solid = active run)
   values: (number | null)[];
 }
-export interface PlotData { time: number[]; series: PlotSeries[]; timeUnit: string }
+/** `omitted`: variable+element lines left out to stay within the line budget (0 = none). */
+export interface PlotData { time: number[]; series: PlotSeries[]; timeUnit: string; omitted?: number }
+
+/** Most variables the panel fetches and plots at once (a canvas selection can hold hundreds). */
+export const MAX_PLOT_VARS = 30;
+/** Most lines drawn at once, over all compared runs: beyond this uPlot and its legend get slow
+ *  (one 3-D array of a large model has thousands of elements). */
+export const MAX_PLOT_LINES = 60;
+
+/** The first `max` ids, and how many were left out. */
+export function limitIds(ids: string[], max = MAX_PLOT_VARS): { ids: string[]; omitted: number } {
+  return ids.length <= max ? { ids, omitted: 0 } : { ids: ids.slice(0, max), omitted: ids.length - max };
+}
 
 export const DASHES: (number[] | undefined)[] = [undefined, [6, 4], [2, 3], [10, 3, 2, 3], [1, 5]];
 
@@ -40,10 +52,22 @@ export interface BuildArgs {
   vars: Map<string, Variable>;
   elements: (varId: string) => (string[] | undefined)[]; // per-dimension choice
   timeUnit: string;
+  maxLines?: number;                                     // default MAX_PLOT_LINES
 }
 
-export function buildPlotData({ runs, ids, vars, elements, timeUnit }: BuildArgs): PlotData {
+export function buildPlotData({ runs, ids, vars, elements, timeUnit, maxLines = MAX_PLOT_LINES }: BuildArgs): PlotData {
   if (!runs.length) return { time: [], series: [], timeUnit };
+  // the same variable+element lines in every run: the budget is shared by the runs, and
+  // fairly by the variables (a huge array doesn't crowd out the others, and vice versa)
+  const maxKeys = Math.max(1, Math.floor(maxLines / runs.length));
+  const labels = ids.map((id) => {
+    const choice = elements(id), seen = new Set<string>();
+    for (const run of runs) for (const el of Object.keys(run.data.series[id] ?? {})) if (elementAllowed(el, choice)) seen.add(el);
+    return [...seen];
+  });
+  const quota = fairShare(labels.map((l) => l.length), maxKeys);
+  const keep = new Set(ids.flatMap((id, k) => labels[k].slice(0, quota[k]).map((el) => `${id}|${el}`)));
+  const omitted = labels.reduce((a, l) => a + l.length, 0) - keep.size;
   const time = merged(runs.map((r) => r.data.time));
   const colorOf = new Map<string, number>();
   const series: PlotSeries[] = [];
@@ -57,6 +81,7 @@ export function buildPlotData({ runs, ids, vars, elements, timeUnit }: BuildArgs
       for (const [el, ys] of Object.entries(els)) {
         if (!elementAllowed(el, choice)) continue;
         const ck = `${id}|${el}`;
+        if (!keep.has(ck)) continue;
         if (!colorOf.has(ck)) colorOf.set(ck, colorOf.size);
         const values = pos ? time.map((t) => { const i = pos.get(t); return i === undefined ? null : ys[i] ?? null; })
           : ys.map((y) => (y == null || Number.isNaN(y) ? null : y));
@@ -68,7 +93,30 @@ export function buildPlotData({ runs, ids, vars, elements, timeUnit }: BuildArgs
       }
     }
   });
-  return { time, series, timeUnit };
+  return { time, series, timeUnit, omitted };
+}
+
+/** Split `budget` among items wanting `sizes`: equal shares, what an item doesn't need goes to the
+ *  others (water filling); when there are more items than budget, the first ones get one each. */
+export function fairShare(sizes: number[], budget: number): number[] {
+  const q = sizes.map(() => 0);
+  let left = Math.max(0, budget);
+  let open = sizes.map((_, i) => i).filter((i) => sizes[i] > 0);
+  while (left > 0 && open.length) {
+    const share = Math.floor(left / open.length);
+    if (share === 0) { for (const i of open.slice(0, left)) q[i]++; break; }
+    for (const i of open) { const g = Math.min(share, sizes[i] - q[i]); q[i] += g; left -= g; }
+    open = open.filter((i) => q[i] < sizes[i]);
+  }
+  return q;
+}
+
+/** What the plot leaves out, in words ("" = nothing): variables beyond MAX_PLOT_VARS, lines beyond the budget. */
+export function omittedNote(omittedVars: number, omittedLines: number): string {
+  const parts: string[] = [];
+  if (omittedVars) parts.push(`${omittedVars} more variable${omittedVars === 1 ? "" : "s"} not plotted`);
+  if (omittedLines) parts.push(`${omittedLines} more line${omittedLines === 1 ? "" : "s"} not drawn`);
+  return parts.length ? `${parts.join("; ")}: pick fewer variables or elements.` : "";
 }
 
 /** Axis label from the units: one unit → it; several → "mixed units" (each series names its unit). */

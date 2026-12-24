@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import type { RunVariables, Series } from "../doc/types";
 import { useProject } from "../store/project";
 import { runLabel, settleReplacements } from "./actions";
-import { buildPlotData } from "./plotData";
+import { buildPlotData, limitIds, omittedNote } from "./plotData";
 import { Plot } from "./Plot";
 import { RunButton } from "./RunButton";
 import { RunsList } from "./RunsList";
@@ -74,7 +74,9 @@ export function ResultsPanel() {
 
   const shown = useShownIds();
   const runIds = useMemo(() => [active, ...compare.filter((c) => c !== active)].filter((x): x is string => !!x), [active, compare]);
-  const seriesByRun = useMultiSeries(runIds, shown);
+  // fetch and plot only the first MAX_PLOT_VARS (a canvas selection can hold hundreds)
+  const plotted = useMemo(() => limitIds(shown), [shown]);
+  const seriesByRun = useMultiSeries(runIds, plotted.ids);
 
   const [infoState, setInfo] = useState<{ id: string; info: RunVariables | null } | null>(null);
   useEffect(() => {
@@ -90,11 +92,12 @@ export function ResultsPanel() {
       const r = runs.find((x) => x.id === id);
       return { id, name: r ? runLabel(r, localNames) : id, data: seriesByRun[id] };
     }),
-    ids: shown,
+    ids: plotted.ids,
     vars,
     elements: (id) => (vars.get(id)?.dims ?? []).map((_, d) => elements[`${id}|${d}`]),
     timeUnit: project?.doc.time.unit ?? "",
-  }), [runIds, seriesByRun, runs, localNames, shown, vars, elements, project?.doc.time.unit]);
+  }), [runIds, seriesByRun, runs, localNames, plotted, vars, elements, project?.doc.time.unit]);
+  const note = omittedNote(plotted.omitted, plotData.omitted ?? 0);
 
   // resize by dragging the top edge
   const drag = useRef<{ y: number; h: number } | null>(null);
@@ -128,6 +131,7 @@ export function ResultsPanel() {
         <div className="res-body">
           <section className="res-col res-left"><RunsList active={active} /></section>
           <section className="res-col res-main">
+            {note && <div className="res-note res-plot-note" role="status">{note}</div>}
             {view === "plot" ? <Plot data={plotData} /> : <TableView data={plotData} />}
           </section>
           <section className="res-col res-right">
