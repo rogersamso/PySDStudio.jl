@@ -168,7 +168,7 @@ function crowding(pts: Point[]): number {
 }
 
 /** Candidate routes with the valve on a straight run along `axis`, with their extra costs. */
-function throughValve(src: Rect, v: Point, dst: Rect, axis: "x" | "y", ts: number[]): EndPath[] {
+function throughValve(src: Rect, v: Point, dst: Rect, axis: "x" | "y", ts: number[], taken?: Point[]): EndPath[] {
   const vr = v as Partial<Rect>;
   const len = axis === "x" ? vr.w : vr.h;
   const pill = len ? len / 2 + 6 : VALVE_ROOM;
@@ -177,7 +177,8 @@ function throughValve(src: Rect, v: Point, dst: Rect, axis: "x" | "y", ts: numbe
   const o = axis === "x" ? "y" : "x";
   // the pill is wider than tall: it reads best on a horizontal run
   const axisCost = axis === "y" && (vr.w ?? 0) > (vr.h ?? 0) ? 150 : 0;
-  for (const a of endPaths(src, v, axis, pill, ts)) for (const b of endPaths(dst, v, axis, pill, ts)) {
+  const ends = (r: Rect) => (taken?.length ? withShiftedEntries(r, endPaths(r, v, axis, pill, ts), taken, axis) : endPaths(r, v, axis, pill, ts));
+  for (const a of ends(src)) for (const b of ends(dst)) {
     const ia = a.pts[a.pts.length - 1][axis], ib = b.pts[b.pts.length - 1][axis];
     if (Math.sign(v[axis] - ia) === Math.sign(v[axis] - ib)) continue;
     // room for the pill on a straight run: an elbow must stay clear of it; a run that goes straight
@@ -210,21 +211,76 @@ function routeLength(pts: Point[]): number {
   return l;
 }
 
+/** Entry shifts along a node's edge tried when another pipe already enters where this one would. */
+const ENTRY_SHIFTS = [16, -16, 28, -28];
+const TAKEN_TOL = 9, TAKEN_COST = 600;
+
+/** The same path entering its node `k` px further along the edge it starts on (the leading points that
+ *  share the entry's edge coordinate move together, so the path stays orthogonal), or null when the
+ *  edge is too short. */
+function shiftEntry(r: Rect, pts: Point[], k: number, axis: "x" | "y"): Point[] | null {
+  const a = pts[0];
+  const onSide = near(Math.abs(a.x - r.x), r.w / 2, 0.5);      // left or right edge: shift along y
+  const c: "x" | "y" = onSide ? "y" : "x";
+  const half = onSide ? r.h / 2 : r.w / 2;
+  if (Math.abs(a[c] - r[c] + k) > half - 10) return null;
+  const out = pts.map((p) => ({ ...p }));
+  for (let i = 0; i < out.length && near(pts[i][c], a[c], 0.5); i++) {
+    if (i === out.length - 1 && c !== axis) return null;        // the last point must stay on the valve's run
+    out[i][c] += k;
+  }
+  return out;
+}
+
+/** With entries taken by other pipes: every end path also entering a little further along its edge. */
+function withShiftedEntries(r: Rect, paths: EndPath[], taken: Point[], axis: "x" | "y"): EndPath[] {
+  if (!taken.some((t) => inside(r, t, TAKEN_TOL))) return paths;
+  const out = [...paths];
+  for (const p of paths) {
+    if (p.straight) continue;
+    for (const k of ENTRY_SHIFTS) {
+      const q = shiftEntry(r, p.pts, k, axis);
+      if (q) out.push({ pts: q, cost: p.cost + Math.abs(k) });
+    }
+  }
+  return out;
+}
+
+const takenHits = (pts: Point[], taken: Point[]) =>
+  [pts[0], pts[pts.length - 1]].filter((e) => taken.some((t) => Math.hypot(t.x - e.x, t.y - e.y) <= TAKEN_TOL)).length;
+
 /** A new orthogonal route source → valve → sink that passes through the valve on a straight segment.
  *  The valve sits on a horizontal run when the ends are left and right of it, a vertical one when they
  *  are above and below; elbows go between. With obstacles (other nodes), the cheapest candidate that
- *  avoids them is taken. */
-export function freshRoute(src: Rect, valve: Point, dst: Rect, obstacles?: Rect[]): Point[] {
+ *  avoids them is taken. `taken`: where other pipes already meet the two ends; this pipe then enters
+ *  a little further along the edge rather than share their stub. */
+export function freshRoute(src: Rect, valve: Point, dst: Rect, obstacles?: Rect[], taken?: Point[]): Point[] {
   const ts = obstacles?.length ? [0.5, 0.15, 0.85] : [0.5];
   const cands: EndPath[] = [];
-  for (const axis of ["x", "y"] as const) cands.push(...throughValve(src, valve, dst, axis, ts));
+  for (const axis of ["x", "y"] as const) cands.push(...throughValve(src, valve, dst, axis, ts, taken));
   if (!cands.length) return dedupe([...leg(src, valve), ...leg(dst, valve).reverse().slice(1)]);
   let best = cands[0].pts, score = Infinity;
   for (const c of cands) {
-    const sc = (obstacles?.length ? routeHits(c.pts, obstacles) * 10000 : 0) + c.cost + routeLength(c.pts) + (c.pts.length - 2) * 40;
+    const sc = (obstacles?.length ? routeHits(c.pts, obstacles) * 10000 : 0) + (taken?.length ? takenHits(c.pts, taken) * TAKEN_COST : 0) +
+      c.cost + routeLength(c.pts) + (c.pts.length - 2) * 40;
     if (sc < score) { score = sc; best = c.pts; }
   }
   return best;
+}
+
+/** Where a dropped valve (or any box) goes so it doesn't sit on another node: where it is when it
+ *  overlaps nothing, else the nearest spot just clear of what it overlaps (`gap` px away). */
+export function clearOf(r: Rect, others: Rect[], gap = 10): Point {
+  const hits = (q: Point) => others.some((o) => Math.abs(q.x - o.x) < (r.w + o.w) / 2 && Math.abs(q.y - o.y) < (r.h + o.h) / 2);
+  if (!hits(r)) return { x: r.x, y: r.y };
+  const cands: Point[] = [];
+  for (const o of others) {
+    if (Math.abs(r.x - o.x) >= (r.w + o.w) / 2 || Math.abs(r.y - o.y) >= (r.h + o.h) / 2) continue;
+    cands.push({ x: o.x - (o.w + r.w) / 2 - gap, y: r.y }, { x: o.x + (o.w + r.w) / 2 + gap, y: r.y },
+      { x: r.x, y: o.y - (o.h + r.h) / 2 - gap }, { x: r.x, y: o.y + (o.h + r.h) / 2 + gap });
+  }
+  cands.sort((a, b) => Math.hypot(a.x - r.x, a.y - r.y) - Math.hypot(b.x - r.x, b.y - r.y));
+  return cands.find((q) => !hits(q)) ?? cands[0];
 }
 
 /** Nearest point on a polyline (for sliding a valve along its pipe). */

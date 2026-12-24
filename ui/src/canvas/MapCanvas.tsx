@@ -14,7 +14,7 @@ import { nodeTypes, type MapNode } from "./nodes";
 import { edgeTypes, type MapEdge } from "./edges";
 import { SceneBuilder, computeScene, type RegionBox } from "./build";
 import { autoName, cloudKey, cloudNodeId as cloudNodeIdOf, newVariable, regionNodeId } from "./model";
-import { CLOUD, clipToRect, freshRoute, nearestOnPolyline, nodeSize, pipeRoute, type Rect } from "./geometry";
+import { CLOUD, clearOf, clipToRect, freshRoute, nearestOnPolyline, nodeSize, pipeRoute, type Rect } from "./geometry";
 import { planModules, planPlacement, unplaced } from "./autolayout";
 import { SearchBox } from "./SearchBox";
 import { Navigator } from "./Navigator";
@@ -823,6 +823,41 @@ function commitMoves(p: Project, moved: Set<string>, rfNodes: MapNode[], b: Scen
     return v ? nodeSize(v, L.nodes[id]) : { w: 40, h: 28 };
   };
   const rectAt = (id: string, q: Point): Rect => ({ ...q, ...sizeOf(id) });
+  // the region's nodes but these, at their final positions (obstacles for routes and dropped valves)
+  const othersIn = (region: string | undefined, skip: string[]): Rect[] => {
+    const out: Rect[] = [];
+    if (sc) for (const [vid, r] of sc.regionOfVar) {
+      if (r !== region || skip.includes(vid)) continue;
+      const q = after(vid);
+      if (q) out.push(rectAt(vid, q));
+    }
+    return out;
+  };
+  // a valve dropped onto a node (even one of its own ends) moves just clear of it: else its pipe would cross it
+  if (sc) for (const f of touched) {
+    if (!moved.has(f) || shiftedFlows.has(f) || slid.has(f) || !nodesSet[f]) continue;
+    const e = sc.ends.get(f)!;
+    const ends = [e.source ?? `cloud:${f}:source`, e.sink ?? `cloud:${f}:sink`];
+    if (ends.some((id) => moved.has(id))) continue;          // moved with its ends: the pipe keeps its shape
+    const obstacles = othersIn(sc.regionOfVar.get(f), [f]);
+    for (const id of ends) if (id.startsWith("cloud:")) { const q = after(id); if (q) obstacles.push(rectAt(id, q)); }
+    const v = after(f)!;
+    const q = clearOf(rectAt(f, v), obstacles);
+    if (q.x !== v.x || q.y !== v.y) {
+      nodesSet[f] = { ...nodesSet[f], x: Math.round(q.x), y: Math.round(q.y) };
+      placedNow[f] = { x: Math.round(q.x), y: Math.round(q.y) };
+    }
+  }
+  // where pipes meet a node: a new route enters elsewhere on the same side rather than share their stub
+  const entriesOn = (node: string, except: string): Point[] => {
+    const out: Point[] = [];
+    if (sc) for (const [g, e] of sc.ends) {
+      if (g === except || (e.source !== node && e.sink !== node)) continue;
+      const pts = flows[g] === undefined ? L.flows[g]?.points : flows[g]?.points;
+      if (pts && pts.length >= 2) out.push(e.source === node ? pts[0] : pts[pts.length - 1]);
+    }
+    return out;
+  };
   for (const f of touched) {
     if (shiftedFlows.has(f)) continue;
     const e = sc!.ends.get(f)!;
@@ -840,14 +875,9 @@ function commitMoves(p: Project, moved: Set<string>, rfNodes: MapNode[], b: Scen
     } else if (slid.has(f) && !moved.has(sid) && !moved.has(tid)) {
       route = slid.get(f)!;
     } else {
-      const obstacles: Rect[] = [];
-      const region = sc!.regionOfVar.get(f);
-      for (const [vid, r] of sc!.regionOfVar) {
-        if (r !== region || vid === f || vid === sid || vid === tid) continue;
-        const q = after(vid);
-        if (q) obstacles.push(rectAt(vid, q));
-      }
-      route = freshRoute(rectAt(sid, s1), rectAt(f, v1), rectAt(tid, t1), obstacles);
+      const obstacles = othersIn(sc!.regionOfVar.get(f), [f, sid, tid]);
+      const taken = [...(e.source ? entriesOn(e.source, f) : []), ...(e.sink ? entriesOn(e.sink, f) : [])];
+      route = freshRoute(rectAt(sid, s1), rectAt(f, v1), rectAt(tid, t1), obstacles, taken);
     }
     flows[f] = { points: route.map((q) => ({ x: Math.round(q.x), y: Math.round(q.y) })) };
   }

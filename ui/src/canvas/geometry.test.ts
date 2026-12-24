@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { freshRoute, nearestOnPolyline, onRoute, pipeRoute, routeHits, type Rect } from "./geometry";
+import { clearOf, freshRoute, nearestOnPolyline, onRoute, pipeRoute, routeHits, type Rect } from "./geometry";
 import type { Point } from "../doc/types";
 
 const orth = (pts: Point[]) => pts.every((p, i) => i === 0 || p.x === pts[i - 1].x || p.y === pts[i - 1].y);
@@ -91,5 +91,37 @@ describe("pipe routes keep the valve on the pipe", () => {
     const pts = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }];
     expect(nearestOnPolyline(pts, { x: 40, y: 30 })).toEqual({ x: 40, y: 0 });
     expect(nearestOnPolyline(pts, { x: 130, y: 60 })).toEqual({ x: 100, y: 60 });
+  });
+});
+
+describe("pipe limits", () => {
+  const stock: Rect = { x: 300, y: 200, w: 140, h: 84 };
+  it("a valve dropped onto a node moves just clear of it", () => {
+    const v: Rect = { x: 320, y: 210, w: 100, h: 26 };
+    const q = clearOf(v, [stock]);
+    expect(Math.abs(q.y - stock.y) >= (stock.h + v.h) / 2 || Math.abs(q.x - stock.x) >= (stock.w + v.w) / 2).toBe(true);
+    expect(q).toEqual({ x: 320, y: 200 + 42 + 13 + 10 });      // the nearest side: below
+    expect(clearOf({ x: 600, y: 200, w: 100, h: 26 }, [stock])).toEqual({ x: 600, y: 200 });
+  });
+  it("a second pipe into the same side of a stock enters beside the first, not on its stub", () => {
+    // two flows from the upper left both come down into the stock's top
+    const first = freshRoute({ x: 0, y: 100, w: 40, h: 40 }, { x: 120, y: 100, w: 90, h: 26 } as Point, stock);
+    const end = first[first.length - 1];
+    expect(end.y).toBe(stock.y - stock.h / 2);
+    const cloudB: Rect = { x: 0, y: 40, w: 40, h: 40 };
+    const v2 = { x: 120, y: 40, w: 90, h: 26 } as Point;
+    const plain = freshRoute(cloudB, v2, stock);
+    expect(plain[plain.length - 1]).toEqual(end);             // the same stub
+    const second = freshRoute(cloudB, v2, stock, [], [end]);
+    const e2 = second[second.length - 1];
+    expect(e2.y).toBe(end.y);                                 // still the top ...
+    expect(Math.abs(e2.x - end.x)).toBeGreaterThanOrEqual(16); // ... beside the first
+    expect(onRoute(second, v2, 0.5)).toBe(true);
+    expect(orth(second)).toBe(true);
+  });
+  it("without taken entries routes are as before", () => {
+    const v = { x: 120, y: 100, w: 90, h: 26 } as Point;
+    const c: Rect = { x: 0, y: 100, w: 40, h: 40 };
+    expect(freshRoute(c, v, stock, undefined, [])).toEqual(freshRoute(c, v, stock));
   });
 });

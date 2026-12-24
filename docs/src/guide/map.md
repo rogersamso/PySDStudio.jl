@@ -122,7 +122,9 @@ a cloud or a region's title.
 
 - Pipes and arrows follow what you move.
 - When you drag a flow's valve, its pipe is drawn again through the new
-  spot.
+  spot. A valve dropped onto a stock or a variable moves just clear of it,
+  so the pipe never runs across it, and a pipe drawn again enters a stock
+  beside the pipes already there rather than on top of them.
 - **Alt+drag** a valve to slide it along the pipe it already has. Without
   a keyboard: choose "Slide along its pipe" in the valve's menu, then drag
   the valve.
