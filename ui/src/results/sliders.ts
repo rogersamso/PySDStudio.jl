@@ -1,5 +1,5 @@
 // Slider logic for parameters with `limits` (pure, tested).
-import type { Variable } from "../doc/types";
+import type { RunRecord, Series, Variable } from "../doc/types";
 
 export interface SliderSpec {
   id: string;
@@ -29,12 +29,34 @@ export function scalarValue(v: Variable): number | null {
   return Number(s);
 }
 
+/** A scalar parameter with limits whose value isn't a number in the file (an Excel constant,
+ *  an expression): its slider takes the value a run computed. */
+export function needsRunValue(v: Variable): boolean {
+  return v.kind === "parameter" && !!v.limits && !v.dims.length && scalarValue(v) === null;
+}
+
+/** The run that holds the model's own values: the newest finished one that changed no parameter. */
+export function baseRun(runs: RunRecord[]): string | null {
+  for (let i = runs.length - 1; i >= 0; i--) {
+    const r = runs[i];
+    if (r.status === "done" && !Object.keys(r.params ?? {}).length) return r.id;
+  }
+  return null;
+}
+
+/** A parameter's value in a run's series (parameters repeat their value), or undefined. */
+export function runValueOf(data: Series | null | undefined, id: string): number | undefined {
+  const y = data?.series[id]?.[""]?.[0];
+  return typeof y === "number" && Number.isFinite(y) ? y : undefined;
+}
+
 /** Slider for a parameter, or null when it has no limits or no scalar value.
+ *  `runValue`: the value a run computed, used when the file's value isn't a number.
  *  An infinite bound (null) is replaced by the value ± max(|value|, 1)
  *  (and clamped by the other bound), so half-open limits still give a usable range. */
-export function sliderFor(v: Variable): SliderSpec | null {
+export function sliderFor(v: Variable, runValue?: number): SliderSpec | null {
   if (v.kind !== "parameter" || !v.limits || v.dims.length) return null;
-  const value = scalarValue(v);
+  const value = scalarValue(v) ?? runValue ?? null;
   if (value === null) return null;
   const [lo, hi, st] = v.limits;
   const span = Math.max(Math.abs(value), 1);

@@ -29,7 +29,7 @@
 .res-body { flex: 1; display: grid; grid-template-columns: 250px 1fr 270px; grid-template-rows: minmax(0, 1fr); min-height: 0; }
 .res-col { min-height: 0; min-width: 0; overflow: auto; }
 .res-left { border-right: 1px solid var(--line); }
-.res-right { border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+.res-right { border-left: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
 .res-main { display: flex; flex-direction: column; padding: 6px 8px 0; overflow: hidden; }
 .res-empty { padding: 12px; color: var(--muted); font-size: 12px; }
 .res-note { padding: 4px 8px; color: var(--muted); font-size: 11px; }
@@ -68,7 +68,7 @@
 .res-dim-name { color: var(--muted); font-size: 11px; margin-right: 3px; }
 
 /* sliders */
-.res-sliders { padding: 0 10px 8px; display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+.res-sliders { padding: 0 10px 8px; display: flex; flex-direction: column; gap: 8px; overflow: auto; flex: 1; min-height: 0; }
 .res-slider-top { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
 .res-slider-top button { font-size: 11px; padding: 2px 8px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 4px; cursor: pointer; }
 .res-slider-top button:disabled { opacity: 0.5; cursor: default; }
