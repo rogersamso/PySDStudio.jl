@@ -29,7 +29,7 @@
 .res-body { flex: 1; display: grid; grid-template-columns: 250px 1fr 270px; grid-template-rows: minmax(0, 1fr); min-height: 0; }
 .res-col { min-height: 0; min-width: 0; overflow: auto; }
 .res-left { border-right: 1px solid var(--line); }
-.res-right { border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+.res-right { border-left: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
 .res-main { display: flex; flex-direction: column; padding: 6px 8px 0; overflow: hidden; }
 .res-empty { padding: 12px; color: var(--muted); font-size: 12px; }
 .res-note { padding: 4px 8px; color: var(--muted); font-size: 11px; }
@@ -57,7 +57,7 @@
 .res-picker { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .res-picker-top { display: flex; flex-direction: column; gap: 4px; padding: 0 8px 6px; font-size: 12px; color: var(--muted); }
 .res-picker-top input[type="search"] { width: 100%; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--fg); font: inherit; }
-.res-picker ul { list-style: none; margin: 0; padding: 0 0 6px; overflow: auto; }
+.res-picker ul { list-style: none; margin: 0; padding: 0 0 6px; overflow: auto; flex: 1; min-height: 0; }
 .res-picker li label { display: flex; align-items: center; gap: 5px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
 .res-picker li label:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); }
 .res-kind { width: 16px; text-align: center; color: var(--muted); font-size: 11px; }
@@ -68,7 +68,7 @@
 .res-dim-name { color: var(--muted); font-size: 11px; margin-right: 3px; }
 
 /* sliders */
-.res-sliders { padding: 0 10px 8px; display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+.res-sliders { padding: 0 10px 8px; display: flex; flex-direction: column; gap: 8px; overflow: auto; flex: 1; min-height: 0; }
 .res-slider-top { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
 .res-slider-top button { font-size: 11px; padding: 2px 8px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 4px; cursor: pointer; }
 .res-slider-top button:disabled { opacity: 0.5; cursor: default; }

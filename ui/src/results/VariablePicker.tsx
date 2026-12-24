@@ -1,26 +1,23 @@
 import { useMemo, useState } from "react";
-import type { RunVariables, Variable } from "../doc/types";
+import type { Variable } from "../doc/types";
 import { useProject } from "../store/project";
 import { splitElement } from "./plotData";
+import { pickerRows } from "./picker";
 import { useResults } from "./state";
 
 const KIND_ICON: Record<string, string> = {
   stock: "▭", flow: "⇉", auxiliary: "○", parameter: "◇", lookup: "⌇", data: "◷", initial: "t₀",
 };
 
-export function VariablePicker({ shown, info }: { shown: string[]; info: RunVariables | null }) {
+/** `labelsOf(id)`: the element labels of a shown array (from its fetched series; [] until then). */
+export function VariablePicker({ shown, labelsOf }: { shown: string[]; labelsOf: (id: string) => string[] }) {
   const vars = useProject((s) => s.vars);
-  const { followSelection, elements, dispatch } = useResults();
+  const followSelection = useResults((s) => s.followSelection);
+  const elements = useResults((s) => s.elements);
+  const dispatch = useResults((s) => s.dispatch);
   const [q, setQ] = useState("");
-  const list = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    const all = [...vars.values()].filter((v) => v.kind !== "lookup");
-    const hits = needle
-      ? all.filter((v) => v.id.toLowerCase().includes(needle) || (v.title ?? "").toLowerCase().includes(needle))
-      : all;
-    return hits.sort((a, b) => Number(shown.includes(b.id)) - Number(shown.includes(a.id)) || a.id.localeCompare(b.id));
-  }, [vars, q, shown]);
-  const infoById = useMemo(() => new Map((info?.variables ?? []).map((v) => [v.id, v])), [info]);
+  const { rows: list, more } = useMemo(() => pickerRows(vars.values(), q, shown), [vars, q, shown]);
+  const shownSet = useMemo(() => new Set(shown), [shown]);
 
   return (
     <div className="res-picker">
@@ -36,19 +33,20 @@ export function VariablePicker({ shown, info }: { shown: string[]; info: RunVari
         {list.map((v) => (
           <li key={v.id}>
             <label>
-              <input type="checkbox" checked={shown.includes(v.id)}
+              <input type="checkbox" checked={shownSet.has(v.id)}
                 onChange={() => dispatch({ type: "togglePick", id: v.id, current: shown })} />
               <span className="res-kind" title={v.kind}>{KIND_ICON[v.kind]}</span>
               <span className="res-vname">{v.id}</span>
               {v.unit && <span className="res-unit">{v.unit}</span>}
             </label>
-            {shown.includes(v.id) && v.dims.length > 0 && (
-              <ElementPicker v={v} labels={infoById.get(v.id)?.elements ?? []} elements={elements}
+            {shownSet.has(v.id) && v.dims.length > 0 && (
+              <ElementPicker v={v} labels={labelsOf(v.id)} elements={elements}
                 set={(key, els) => dispatch({ type: "setElements", key, elements: els })} />
             )}
           </li>
         ))}
       </ul>
+      {more > 0 && <div className="res-note">{more} more: type to search.</div>}
     </div>
   );
 }

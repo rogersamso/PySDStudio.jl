@@ -1,11 +1,10 @@
 // Results panel (bottom of the app): runs list, plot/table of chosen variables,
 // compare runs, sliders for parameters with limits. Collapsible and resizable.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../api/client";
-import type { RunVariables, Series } from "../doc/types";
+import type { Series } from "../doc/types";
 import { useProject } from "../store/project";
 import { runLabel, settleReplacements } from "./actions";
-import { buildPlotData } from "./plotData";
+import { buildPlotData, limitIds, omittedNote } from "./plotData";
 import { Plot } from "./Plot";
 import { RunButton } from "./RunButton";
 import { RunsList } from "./RunsList";
@@ -74,27 +73,26 @@ export function ResultsPanel() {
 
   const shown = useShownIds();
   const runIds = useMemo(() => [active, ...compare.filter((c) => c !== active)].filter((x): x is string => !!x), [active, compare]);
-  const seriesByRun = useMultiSeries(runIds, shown);
+  // fetch and plot only the first MAX_PLOT_VARS (a canvas selection can hold hundreds)
+  const plotted = useMemo(() => limitIds(shown), [shown]);
+  const seriesByRun = useMultiSeries(runIds, plotted.ids);
 
-  const [infoState, setInfo] = useState<{ id: string; info: RunVariables | null } | null>(null);
-  useEffect(() => {
-    if (!active) return;
-    let alive = true;
-    api.runInfo(active).then((r) => alive && setInfo({ id: active, info: r }), () => alive && setInfo({ id: active, info: null }));
-    return () => { alive = false; };
-  }, [active]);
-  const info = infoState && infoState.id === active ? infoState.info : null;
+  // element labels for the picker's chips: the keys of the series fetched for the active run
+  // (no request of its own: GET /api/runs/:id lists every element of the model, ~1 MB on a large one)
+  const activeSeries = active ? seriesByRun[active] : undefined;
+  const labelsOf = useMemo(() => (id: string) => Object.keys(activeSeries?.series[id] ?? {}), [activeSeries]);
 
   const plotData = useMemo(() => buildPlotData({
     runs: runIds.filter((id) => seriesByRun[id]).map((id) => {
       const r = runs.find((x) => x.id === id);
       return { id, name: r ? runLabel(r, localNames) : id, data: seriesByRun[id] };
     }),
-    ids: shown,
+    ids: plotted.ids,
     vars,
     elements: (id) => (vars.get(id)?.dims ?? []).map((_, d) => elements[`${id}|${d}`]),
     timeUnit: project?.doc.time.unit ?? "",
-  }), [runIds, seriesByRun, runs, localNames, shown, vars, elements, project?.doc.time.unit]);
+  }), [runIds, seriesByRun, runs, localNames, plotted, vars, elements, project?.doc.time.unit]);
+  const note = omittedNote(plotted.omitted, plotData.omitted ?? 0);
 
   // resize by dragging the top edge
   const drag = useRef<{ y: number; h: number } | null>(null);
@@ -128,6 +126,7 @@ export function ResultsPanel() {
         <div className="res-body">
           <section className="res-col res-left"><RunsList active={active} /></section>
           <section className="res-col res-main">
+            {note && <div className="res-note res-plot-note" role="status">{note}</div>}
             {view === "plot" ? <Plot data={plotData} /> : <TableView data={plotData} />}
           </section>
           <section className="res-col res-right">
@@ -135,7 +134,7 @@ export function ResultsPanel() {
               <button role="tab" aria-selected={side === "variables"} onClick={() => dispatch({ type: "setSide", side: "variables" })}>Variables</button>
               <button role="tab" aria-selected={side === "sliders"} onClick={() => dispatch({ type: "setSide", side: "sliders" })}>Sliders</button>
             </div>
-            {side === "variables" ? <VariablePicker shown={shown} info={info} /> : <Sliders />}
+            {side === "variables" ? <VariablePicker shown={shown} labelsOf={labelsOf} /> : <Sliders />}
           </section>
         </div>
       )}

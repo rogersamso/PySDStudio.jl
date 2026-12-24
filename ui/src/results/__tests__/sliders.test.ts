@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { changedParams, niceStep, scalarValue, sliderFor, snap } from "../sliders";
-import type { Variable } from "../../doc/types";
+import { baseRun, changedParams, needsRunValue, niceStep, runValueOf, scalarValue, sliderFor, snap } from "../sliders";
+import type { RunRecord, Variable } from "../../doc/types";
 
 const param = (p: Partial<Variable>): Variable =>
   ({ id: "k", name: "k", component: "c", kind: "parameter", dims: [], unit: "1/yr", value: "0.5", ...p });
@@ -48,5 +48,24 @@ describe("slider steps", () => {
   it("sends only changed values", () => {
     const specs = [sliderFor(param({ limits: [0, 1] }))!, sliderFor(param({ id: "m", value: "2", limits: [0, 4] }))!];
     expect(changedParams(specs, { k: 0.5, m: 3 })).toEqual({ m: 3 });
+  });
+  it("takes the value of an Excel constant from a run", () => {
+    const xl = param({ value: 'constant(world, "k")', limits: [0, 10] });
+    expect(needsRunValue(xl)).toBe(true);
+    expect(needsRunValue(param({ limits: [0, 1] }))).toBe(false);
+    expect(needsRunValue(param({ value: "x", limits: [0, 1], dims: ["r"] }))).toBe(false);
+    expect(sliderFor(xl)).toBeNull();
+    expect(sliderFor(xl, 4)).toMatchObject({ min: 0, max: 10, value: 4 });
+    expect(sliderFor(param({ limits: [0, 1] }), 0.9)?.value).toBe(0.5);   // the file's number wins
+    const data = { time: [0, 1], series: { k: { "": [4, 4] }, bad: { "": [null as unknown as number] } } };
+    expect(runValueOf(data, "k")).toBe(4);
+    expect(runValueOf(data, "bad")).toBeUndefined();
+    expect(runValueOf(null, "k")).toBeUndefined();
+  });
+  it("the base run is the newest finished run that changed no parameter", () => {
+    const r = (id: string, status: RunRecord["status"], params = {}): RunRecord => ({ id, name: id, status, createdAt: "", params });
+    expect(baseRun([r("a", "done"), r("b", "done", { k: 2 }), r("c", "running")])).toBe("a");
+    expect(baseRun([r("a", "done"), r("d", "done")])).toBe("d");
+    expect(baseRun([r("b", "done", { k: 2 }), r("e", "error")])).toBeNull();
   });
 });
