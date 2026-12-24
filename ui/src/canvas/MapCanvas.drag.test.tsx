@@ -89,16 +89,35 @@ describe("MapCanvas drag", () => {
     expect(set.flows!.heat_loss_to_room).toBeTruthy();
   });
 
-  it("dropping a variable into another region puts it there", async () => {
-    const { node, container } = await renderMap("arrays");
-    await new Promise((r) => setTimeout(r, 300));                // after the first fit
-    act(() => useCanvas.getState().requestCamera({ x: 0, y: 0, zoom: 0.5 }));
-    await vi.waitFor(() => expect(container.querySelector(".react-flow__viewport")!.getAttribute("style")).toContain("scale(0.5)"), { timeout: 3000 });
-    await vi.waitFor(() => expect(node("population_rate_2")).toBeTruthy());
-    // (in jsdom the drag sees the pointer delta 1:1: the animated camera move leaves the drag's zoom at 1)
-    drag(node("population_rate_2"), 1700 - 360, 0);
+  it("dropping a variable into another component's region moves it to that component", async () => {
+    // teacup plus a second component, drawn below it: the whole map fits at full zoom
+    const p = seed("teacup");
+    p.doc.components.push({ id: "saucer_view", name: null, title: "Saucer", metadata: {} });
+    p.doc.variables.push({ id: "spill", name: "spill", component: "saucer_view", kind: "auxiliary", dims: [], unit: "", equation: "1" });
+    p.layout.regions.saucer_view = { x: 100, y: 500, w: 760, h: 400, title: "Saucer" };
+    p.layout.nodes.spill = { x: 300, y: 700 };
+    useProject.getState().load(p);
+    calls = spySend();
+    const r = render(<MapCanvas />);
+    await vi.waitFor(() => expect(r.container.querySelectorAll(".react-flow__edge").length).toBeGreaterThan(0), { timeout: 3000 });
+    const node = (id: string) => r.container.querySelector(`.react-flow__node[data-id="${id}"]`) as HTMLElement;
+    // room_temperature (700, 380) → somewhere in 500 < y < 900 whatever the zoom (0.6) does to the delta
+    drag(node("room_temperature"), 0, 320);
     await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0));
-    const set = layoutSet();
-    expect(set.nodes!.population_rate_2.region).toBe("view:Economy");
-  }, 20_000);
+    const ops = calls.at(-1)!;
+    expect(ops).toContainEqual({ op: "moveToComponent", ids: ["room_temperature"], component: "saucer_view" });
+    expect((ops[0] as Extract<Op, { op: "layout" }>).set.nodes!.room_temperature.region).toBeUndefined();
+  });
+
+  it("dropping a variable into an imported view's region records the region", async () => {
+    const p = seed("teacup");
+    p.layout.regions["view:Notes"] = { x: 100, y: 500, w: 760, h: 400, title: "Notes" };
+    useProject.getState().load(p);
+    calls = spySend();
+    const r = render(<MapCanvas />);
+    await vi.waitFor(() => expect(r.container.querySelectorAll(".react-flow__edge").length).toBeGreaterThan(0), { timeout: 3000 });
+    drag(r.container.querySelector('.react-flow__node[data-id="room_temperature"]')!, 0, 320);
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0));
+    expect((calls.at(-1)![0] as Extract<Op, { op: "layout" }>).set.nodes!.room_temperature.region).toBe("view:Notes");
+  });
 });
