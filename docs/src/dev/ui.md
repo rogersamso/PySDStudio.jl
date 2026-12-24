@@ -14,9 +14,10 @@ the built UI from `ui/dist`. You need Node only to work on the UI itself.
   Unicode input, live name check)
 - **uPlot** for the results plots
 - **zustand** for state (the project, the UI, runs)
-- **Vitest** + jsdom + Testing Library for tests, **oxlint** for linting
-- **Playwright** (dev dependency) for driving the app in a real browser,
-  e.g. for screenshots
+- **Vitest** + jsdom + Testing Library for tests (with V8 coverage),
+  **oxlint** for linting
+- **Playwright** (dev dependency) for the end-to-end tests and for driving the
+  app in a real browser, e.g. for screenshots
 
 The document types in `ui/src/doc/types.ts` are the contract with the engine.
 Change them only together with the [design](design.md) and the Julia code.
@@ -60,7 +61,10 @@ Options:
   (the fixtures live in `test/fixtures/`; `node mock/gen-fixtures.mjs`
   regenerates the large synthetic ones)
 - `PORT=8797 node mock/engine.mjs` listens on another port; tell Vite with
-  `ENGINE_PORT=8797 npm run dev`
+  `ENGINE_PORT=8797 npm run dev` (`PORT=0` picks a free port; the line the
+  mock prints names it)
+- opening a folder, or a `.jl`, `.mdl` or XMILE file, loads the
+  `.project.json` file in that folder or next to that file
 - `MOCK_RUN_MS=2000` slows runs down (default 300 ms between run states), to
   see the queued and running states
 - an unknown name in an equation makes a run fail, as in the real engine, so
@@ -98,14 +102,58 @@ open = false)` and start Vite with `ENGINE_PORT=8799 npm run dev`.
 
 ```sh
 npm test          # Vitest, once (jsdom); `npx vitest` keeps watching
-npx tsc -b        # type check (the project references in tsconfig.json)
+npx tsc -b        # type check (the project references in tsconfig.json, tests included)
 npm run lint      # oxlint
 ```
 
-Tests sit next to the code they test (`*.test.ts`, and
+Tests sit next to the code they test (`*.test.ts(x)`, and
 `src/results/__tests__/`). Most logic (geometry, hierarchy, keyboard
 shortcuts, plot data, unit parsing, lookup editing) is written as pure
-functions so it can be tested without a DOM.
+functions so it can be tested without a DOM. Components are tested by
+rendering them with the store loaded from a fixture project
+(`test/fixtures/*.project.json`) and the engine mocked, then acting as a user
+would and checking the operations sent and what is shown. The helpers live in
+`src/test/`:
+
+| file | what it gives |
+|---|---|
+| `setup.ts` | unmounts after each test; the browser APIs jsdom lacks |
+| `api.ts` | a stand-in for `api/client.ts`: `vi.mock("../api/client", () => import("../test/api"))` |
+| `fixtures.ts` | `seed("teacup")` loads a fixture into the store; `spySend()` records the operations sent |
+| `cm.ts` | typing into the CodeMirror equation editors |
+| `flow.ts` | sizes and a `ResizeObserver` for React Flow, so the map and lenses draw nodes and edges in jsdom |
+
+### Coverage
+
+```sh
+npx vitest run --coverage     # text summary in the terminal, HTML in ui/coverage/index.html
+```
+
+Every file of `src/` counts, tested or not. The run fails when lines drop
+under 85 % (statements and functions 90 %, branches 80 %): the thresholds are
+in `vite.config.ts`, which also lists the few files left out and why (the entry
+point `main.tsx`, type declarations). CI runs the same command.
+
+### End-to-end tests
+
+`ui/e2e/` drives the app in a real browser (Playwright's Chromium) against the
+mock engine:
+
+```sh
+npx playwright install chromium   # once
+npm run test:e2e
+```
+
+`e2e/global-setup.ts` starts the mock engine on port 8804 and Vite on 5204
+(change them with `E2E_MOCK_PORT` and `E2E_VITE_PORT`), each in its own process
+group, with a temporary home folder that holds models for the file dialogs;
+both are stopped when the tests end. The journeys: a new model with a stock and
+a flow drawn on the map, equations typed in the inspector, a run and its plot;
+Open, Save as and Import through the file dialogs; and a touch screen smoke
+test (labels under the toolbar icons, tap to select, long-press for a node's
+menu). The mock engine opens a project folder or a model file through the
+`.project.json` file next to it, which is how these models are "read" and
+"translated" without Julia.
 
 ## Building `ui/dist`
 

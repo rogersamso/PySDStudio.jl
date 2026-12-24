@@ -17,7 +17,7 @@ You need Node.js 20 or newer.
 cd mcp
 npm install        # also builds dist/ (prepare script)
 npm run build      # rebuild after changes
-npm test           # starts the mock engine on port 8776 and calls every tool
+npm test           # starts the mock engine on a free port and calls every tool
 ```
 
 Later, once published: `npx -y pysdstudio-mcp`.

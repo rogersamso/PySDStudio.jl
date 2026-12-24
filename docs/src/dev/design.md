@@ -454,6 +454,8 @@ they are live and undoable:
 - UI: TypeScript strict, React 19, Vite, zustand store, @xyflow/react
   (React Flow) canvas, elkjs layout, CodeMirror 6, uPlot. No UI kit framework;
   plain CSS modules with CSS variables (light/dark).
-- Tests: Julia `test/runtests.jl`; UI `vitest`; MCP `vitest`. Round-trip test
-  over `test/models`.
+- Tests: Julia `test/runtests.jl`; UI `vitest` (and Playwright end-to-end
+  tests in `ui/e2e/`); MCP `vitest`. Round-trip test over `test/models`. Line
+  coverage at least 85 % in every part (every engine file), checked in CI
+  (`docs/src/dev/testing.md`).
 - Licence MIT.
