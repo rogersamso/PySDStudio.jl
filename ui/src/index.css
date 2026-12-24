@@ -12,6 +12,8 @@
   --ribbon-a: #f4a28c; --ribbon-b: #f8c6a8; --ribbon-dash: rgba(255, 255, 255, 0.95);
   --valve-bg: #ffffff; --valve-border: #f8c6a8; --valve-fg: #7a3b2e;
   --cloud: #f4b79f; --link: #c7b8c2; --link-hl: #8e3b6b;
+  --mini-module: rgba(142, 59, 107, 0.07); --mini-module-line: rgba(142, 59, 107, 0.7);
+  --mini-region: rgba(142, 59, 107, 0.2); --mini-region-line: rgba(142, 59, 107, 0.45);
   --glow: 0 0 0 3px rgba(142, 59, 107, 0.22), 0 0 16px rgba(142, 59, 107, 0.32);
   --err-ring: 0 0 0 3px rgba(209, 75, 87, 0.28);
   --p-param-bg: #eaf4f1; --p-param-bd: #5fa592; --p-param-fg: #2c5f52;
@@ -39,6 +41,8 @@
     --ribbon-a: #f4a28c; --ribbon-b: #f8c6a8; --ribbon-dash: rgba(255, 255, 255, 0.9);
     --valve-bg: #2a1f2d; --valve-border: #f4a28c; --valve-fg: #f8c6a8;
     --cloud: #d9927c; --link: #6b5a66; --link-hl: #e0a3c8;
+    --mini-module: rgba(224, 163, 200, 0.08); --mini-module-line: rgba(224, 163, 200, 0.75);
+    --mini-region: rgba(224, 163, 200, 0.3); --mini-region-line: rgba(224, 163, 200, 0.6);
     --glow: 0 0 0 3px rgba(224, 163, 200, 0.3), 0 0 18px rgba(224, 163, 200, 0.35);
     --err-ring: 0 0 0 3px rgba(240, 113, 120, 0.4);
     --p-param-bg: #18302a; --p-param-bd: #5fa592; --p-param-fg: #b2e3d5;

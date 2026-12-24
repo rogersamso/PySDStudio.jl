@@ -19,6 +19,8 @@ one-key shortcut, shown when you hover over the button:
 | Auxiliary | A | add an auxiliary variable (click) |
 | Parameter | P | add a parameter (click) |
 | Lookup | K | add a lookup (click) |
+| Initial | I | add an initial variable: computed once, at the start (click) |
+| Data | D | add a data series: a value in time, from Excel or points (click) |
 | Link | L | use one variable in another's equation (drag) |
 | Region (component) | R | draw a new region, which is a new component (drag) |
 
@@ -30,18 +32,20 @@ you click (or when you release the mouse, for flows, links and regions) to
 keep the tool and add several things in a row. On a touch screen, tap the
 tool again for the next one.
 
-There are no tools for *initial* and *data* variables: add an auxiliary or
-a parameter and change its kind in the inspector.
-
 ## Add a stock or a variable
 
-1. Choose Stock, Auxiliary, Parameter or Lookup.
+1. Choose Stock, Auxiliary, Parameter, Lookup, Initial or Data.
 2. Click (or tap) an empty spot of the map.
 3. A name box opens on the new variable. Type the name and press Enter.
 
 New variables get a name like `stock_1` or `auxiliary_1` until you rename
 them, and start with the value `0` (a lookup starts as a straight line from
-(0, 0) to (1, 1)). Names are Julia names: letters, digits and `_`, not
+(0, 0) to (1, 1)). A data series starts reading the model's first input
+sheet, times in column A and values in column B (`data(scenario, "A",
+"B")`), or, when the model has no input sheets yet, as a line of points from
+(0, 0) to (10, 1). The Inspector's Data section switches between Excel,
+points, a parent run and an expression, and its **input sheets…** link opens
+the Inputs tab, where a sheet gets its Excel file and sheet name. Names are Julia names: letters, digits and `_`, not
 starting with a digit. The map shows them with spaces instead of
 underscores.
 
@@ -138,6 +142,26 @@ a cloud or a region's title.
 **Tidy up** (bottom left of the map) lays things out again: select a region
 (click its title), or at least two variables, and click it.
 
+### Tidy overlaps
+
+**Tidy overlaps** (next to Tidy up, and in a region's menu) moves
+overlapping symbols apart, as little as it can, so that the drawing stays
+the one you know: each symbol only moves as far as it must, and what was
+left of, above or next to what stays so. Select a region to tidy all of it,
+or some variables to move only those (the others stay put and the chosen
+ones make room). A selection without overlaps says "No overlaps here" and
+changes nothing. One Ctrl+Z puts everything back.
+
+The editor never does this by itself on a model you drew or opened. It does
+it once right after an [import](import-export.md), when the imported diagram
+has overlapping labels: an `.mdl` sketch is drawn with small symbols, and
+on the map the names are larger. The map then says how many symbols it
+moved; Ctrl+Z shows the diagram exactly as it was drawn.
+
+![An imported diagram as drawn: names overlap](../assets/guide/tidy-overlaps-before.png)
+
+![The same diagram after Tidy overlaps](../assets/guide/tidy-overlaps-after.png)
+
 ## Rename a variable
 
 Double-click it on the map, or select it and press F2 or Enter, or choose
@@ -191,7 +215,10 @@ The Inspector also has a "Find a variable…" box when nothing is selected.
 - The buttons at the bottom left zoom in, zoom out and **fit the view** to
   the whole model.
 - The small overview map at the bottom right can be dragged and scrolled
-  too.
+  too. It outlines the modules and fills the components, and shows the
+  variables in their kind's colour (stocks plum, flows peach, the pills in
+  their own colours), so even a model of thousands of variables reads at a
+  glance.
 - Double-click a module or component card to zoom to it (see
   [Modules and lenses](modules.md)).
 
@@ -267,9 +294,9 @@ The map works with fingers alone (a tablet with no keyboard and no mouse):
 | Drag (Select tool) | Move what is under the finger; on empty space, pan the map |
 | Two fingers | Pinch to zoom, move them together to pan, with any tool |
 | Long-press a variable | Its menu: Rename, Add to selection / Remove from selection, Delete; for a valve, Slide along its pipe |
-| Long-press a region's title or card | Select region, Zoom to it, Tidy up |
+| Long-press a region's title or card | Select region, Zoom to it, Tidy up, Tidy overlaps |
 | Long-press empty space, then drag | Draw a selection box (the box starts once the hint "Drag to draw a selection box" shows) |
-| Tap (Stock, Auxiliary, Parameter, Lookup tool) | Add one there |
+| Tap (Stock, Auxiliary, Parameter, Lookup, Initial, Data tool) | Add one there |
 | Drag (Flow, Link or Region tool) | Draw, as with the mouse |
 | Tap a link, then drag its handle | Bend the link |
 
@@ -283,7 +310,9 @@ never gets in the way of drawing.
 - No copy and paste of variables yet.
 - Regions can't be resized by hand (they grow when you drop a variable at
   their edge) or renamed on the map (use the Comps tab).
-- Variables are added one at a time with the mouse; there is no tool for
-  initial and data variables (change the kind in the Inspector).
-- Variables placed automatically (by an import or an AI assistant) can
-  overlap; Tidy up helps.
+- Variables are added one at a time with the mouse.
+- Variables an AI assistant adds are placed automatically and can still
+  overlap: Tidy overlaps (or Tidy up) fixes that. An import done by an AI
+  assistant isn't tidied by itself.
+- A stock moved by Tidy overlaps can leave a small bend in a pipe drawn in
+  the imported diagram; drag the valve to straighten it.

@@ -27,6 +27,7 @@ describe("api", () => {
     await api.project();
     expect((calls[1].init.headers as Record<string, string>).Authorization).toBe("Bearer abc123");
     expect(api.exportUrl("r1", "csv")).toBe("/api/runs/r1/export?format=csv&token=abc123");
+    expect(api.exportUrl("r1", "csv", "long")).toBe("/api/runs/r1/export?format=csv&layout=long&token=abc123");
   });
 
   it("maps every call to its route", async () => {

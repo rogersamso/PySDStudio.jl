@@ -23,6 +23,8 @@ const TOOLS: { tool: Tool; label: string; short: string; key: string; icon: (p: 
   { tool: "auxiliary", label: "Auxiliary", short: "Aux", key: "A", icon: Icon.Auxiliary },
   { tool: "parameter", label: "Parameter", short: "Param", key: "P", icon: Icon.Parameter },
   { tool: "lookup", label: "Lookup", short: "Lookup", key: "K", icon: Icon.Lookup },
+  { tool: "initial", label: "Initial (computed once, at the start)", short: "Initial", key: "I", icon: Icon.Initial },
+  { tool: "data", label: "Data (a series in time)", short: "Data", key: "D", icon: Icon.Data },
   { tool: "link", label: "Link", short: "Link", key: "L", icon: Icon.Link },
   { tool: "region", label: "Region (component)", short: "Region", key: "R", icon: Icon.Region },
 ];

@@ -7,6 +7,7 @@ import { seed, spySend } from "../test/fixtures";
 import { checkModel, confirmDiscard, deleteSelection, importModel, newProject, openProject, redo, save, undo, writeProject } from "./actions";
 import { useUi } from "./ui";
 import { deleteOps } from "../canvas/keys";
+import { useCanvas } from "../canvas/state";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -70,12 +71,16 @@ describe("open, import, new", () => {
     const proj = p();
     seed("teacup");
     vi.mocked(api.open).mockResolvedValueOnce(proj as never);
+    useCanvas.setState({ tidyAfterImport: false });
     expect(await openProject("/m/arrays")).toBe(true);
     expect(useProject.getState().project!.name).toBe("arrays");
+    expect(useCanvas.getState().tidyAfterImport).toBe(false);        // an open never moves a layout
     vi.mocked(api.import).mockResolvedValueOnce({ ...proj, name: "imported" } as never);
     expect(await importModel("/m/x.mdl", "/m/x")).toBe(true);
     expect(api.import).toHaveBeenCalledWith("/m/x.mdl", "/m/x");
     expect(useProject.getState().project!.name).toBe("imported");
+    expect(useCanvas.getState().tidyAfterImport).toBe(true);         // the map removes the diagram's overlaps once
+    useCanvas.setState({ tidyAfterImport: false });
     vi.mocked(api.newProject).mockResolvedValueOnce({ ...proj, name: "fresh" } as never);
     expect(await newProject("fresh")).toBe(true);
     expect(useProject.getState().project!.name).toBe("fresh");
@@ -84,6 +89,7 @@ describe("open, import, new", () => {
     expect(await openProject("/nope")).toBe(false);
     expect(useProject.getState().error).toBe("not set");
     expect(await importModel("/nope.mdl")).toBe(false);
+    expect(useCanvas.getState().tidyAfterImport).toBe(false);
     expect(await newProject("1bad")).toBe(false);
   });
 });

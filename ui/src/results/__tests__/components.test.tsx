@@ -116,13 +116,18 @@ describe("RunsList", () => {
     fireEvent.change(within(items[1]).getByLabelText("run name"), { target: { value: "high a" } });
     expect(useResults.getState().localNames["2"]).toBe("high a");
     expect(useResults.getState().kept).toContain("2");          // renaming keeps a slider run
-    expect(within(items[1]).getByText("CSV").getAttribute("href")).toBe("/api/runs/2/export?format=csv&token=t");
-    expect(within(items[1]).getByText("XLSX").getAttribute("href")).toContain("format=xlsx");
+    // export: CSV long by default; the menu has the wide CSV and Excel
+    expect(within(items[1]).getByText("CSV").getAttribute("href")).toBe("/api/runs/2/export?format=csv&layout=long&token=t");
     // clicks on the controls of a row don't activate it
     useProject.setState({ activeRun: null });
     fireEvent.click(within(items[1]).getByLabelText("run name"));
     fireEvent.click(within(items[2]).getByText("CSV"));
-    fireEvent.click(within(items[2]).getByText("XLSX"));
+    fireEvent.click(within(items[2]).getByLabelText("more export formats"));
+    const menu = within(items[2]).getByRole("menu", { name: "Export" });
+    expect(within(menu).getAllByRole("menuitem").map((a) => a.textContent)).toEqual(["CSV", "CSV, wide", "Excel"]);
+    expect(within(menu).getByText("Excel").getAttribute("href")).toContain("format=xlsx");
+    fireEvent.click(within(menu).getByText("Excel"));
+    expect(within(items[2]).queryByRole("menu")).toBeNull();
     expect(useProject.getState().activeRun).toBeNull();
     fireEvent.click(within(items[0]).getByLabelText("delete run"));
     await vi.waitFor(() => expect(api.deleteRun).toHaveBeenCalledWith("3"));

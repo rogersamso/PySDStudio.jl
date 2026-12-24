@@ -1,5 +1,5 @@
 // Pure helpers that read the stock-and-flow structure out of the document.
-import type { Component, Layout, Project, Variable, VarKind } from "../doc/types";
+import type { Component, Input, Layout, Project, Variable, VarKind } from "../doc/types";
 
 export interface FlowEnds { source: string | null; sink: string | null }
 
@@ -77,15 +77,18 @@ export function autoName(kind: VarKind, c: Component | undefined, taken: { has(i
   }
 }
 
-/** A new variable with sensible defaults for its kind. */
-export function newVariable(kind: VarKind, name: string, c: Component): Variable {
+/** A new variable with sensible defaults for its kind. A data variable reads the model's first
+ *  input sheet (time in column A, values in B) when it has one, else a series of points. */
+export function newVariable(kind: VarKind, name: string, c: Component, inputs: Input[] = []): Variable {
   const v: Variable = { id: variableId(name, c), name, component: c.id, kind, dims: [], unit: "" };
   switch (kind) {
     case "stock": v.initialValue = "0"; v.inflows = []; v.outflows = []; break;
     case "flow": case "auxiliary": case "initial": v.equation = "0"; break;
     case "parameter": v.value = "0"; break;
     case "lookup": v.value = "piecewise_linear(0 => 0, 1 => 1)"; break;
-    case "data": v.value = "0"; break;
+    case "data":
+      v.value = inputs.length ? `data(${inputs[0].name}, "A", "B")` : "piecewise_linear(0 => 0, 10 => 1)";
+      break;
   }
   return v;
 }

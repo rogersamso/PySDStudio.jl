@@ -26,6 +26,31 @@ function have_translator()
     end
 end
 
+# the name of the tool .mdl files come from, which saved projects never contain
+# (built here so that the sources don't spell it either)
+const BANNED_WORD = lowercase(reverse("misneV"))
+has_banned_word(file) = occursin(BANNED_WORD, lowercase(read(file, String)))
+all_files(dir) = [joinpath(r, f) for (r, _, fs) in walkdir(dir) for f in fs]
+
+@testset "neutral wording of the translator's files" begin
+    dir = mktempdir()
+    w = uppercasefirst(BANNED_WORD)
+    write(joinpath(dir, "names.tsv"), "# $(w)'s names of the model's variables, for results and comparisons\n$(BANNED_WORD)\tjulia\nTeacup Temperature\tteacup_temperature\nHeat Of Cup\tteacup_temperature\n")
+    write(joinpath(dir, "dims.jl"), "# Dimensions ($w subscript ranges) and subsets: plain Julia values.\nusing DimensionalData: Dim\nconst a = 1\n")
+    @test sort(basename.(S.neutral_wording!(dir))) == ["dims.jl", "names.tsv"]
+    @test !any(has_banned_word, all_files(dir))
+    @test read(joinpath(dir, "names.tsv"), String) == S.NAMES_TSV_HEADER * "Teacup Temperature\tteacup_temperature\nHeat Of Cup\tteacup_temperature\n"
+    @test startswith(read(joinpath(dir, "dims.jl"), String), "# Dimensions (.mdl subscript ranges) and subsets: plain Julia values.\nusing")
+    @test occursin("const a = 1", read(joinpath(dir, "dims.jl"), String))
+    @test isempty(S.neutral_wording!(dir))              # idempotent: nothing more to change
+    @test isempty(S.neutral_wording!(mktempdir()))      # no translator files
+    # the sketch still reads the rewritten names.tsv: the header row maps nothing
+    ix = S.NameIndex(Dict("doc" => Dict("variables" => [Dict("id" => "teacup_temperature", "name" => "teacup_temperature")]));
+                     names_tsv = joinpath(dir, "names.tsv"))
+    @test ix.byname[S.normalize_name("Heat Of Cup")] == "teacup_temperature"
+    @test !haskey(ix.byname, S.normalize_name("original"))
+end
+
 @testset "import" begin
     @testset "data files: references and staging" begin
         root = mktempdir()
@@ -101,6 +126,16 @@ end
                                                     "contact_infectivity", "total_population", "duration"])
             end
             JSON3.write(p)      # JSON-able
+            # neither the import's folder nor a save of it names the translator's source tool
+            @test !any(has_banned_word, all_files(p["path"]))
+            saved = mktempdir()
+            S.write_project(p, saved)
+            S.write_project(p, p["path"])
+            @test !any(has_banned_word, all_files(saved)) && !any(has_banned_word, all_files(p["path"]))
+            # names.tsv still maps original names for the sketch
+            tsv = joinpath(p["path"], "names.tsv")
+            isfile(tsv) && @test startswith(readline(tsv), "# The original names") &&
+                                 count(l -> occursin('\t', l), eachline(tsv)) > 1
         end
     end
 

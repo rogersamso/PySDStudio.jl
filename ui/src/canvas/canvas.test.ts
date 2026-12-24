@@ -33,6 +33,10 @@ describe("model helpers", () => {
     expect(autoName("stock", c, new Set(["stock_1"]))).toBe("stock_2");
     expect(variableId("x", { id: "e", name: "energy", metadata: {} })).toBe("energy.x");
     expect(newVariable("stock", "s", c)).toMatchObject({ kind: "stock", initialValue: "0", inflows: [], outflows: [] });
+    expect(newVariable("initial", "i", c)).toMatchObject({ kind: "initial", equation: "0" });
+    // data: the first input sheet when the model has one, else a series of points
+    expect(newVariable("data", "d", c).value).toBe("piecewise_linear(0 => 0, 10 => 1)");
+    expect(newVariable("data", "d", c, [{ name: "scenario", file: "in.xlsx", sheet: "S" }]).value).toBe('data(scenario, "A", "B")');
     expect(isIdentifier("stock_1")).toBe(true);
     expect(isIdentifier("1x")).toBe(false);
     expect(isIdentifier("café_ñ")).toBe(true);

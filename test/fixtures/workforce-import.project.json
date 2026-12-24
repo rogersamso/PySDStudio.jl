@@ -1,0 +1,685 @@
+{
+ "name": "workforce",
+ "format": "pysdstudio/1",
+ "doc": {
+  "units": [],
+  "numerics": "python",
+  "variables": [
+   {
+    "deps": [],
+    "name": "average_tenure",
+    "kind": "parameter",
+    "id": "average_tenure",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "",
+    "title": "Average Tenure",
+    "value": "35",
+    "limits": [
+     30,
+     300,
+     1
+    ]
+   },
+   {
+    "deps": [
+     "average_tenure",
+     "experts"
+    ],
+    "name": "departure",
+    "kind": "flow",
+    "equation": "experts / average_tenure",
+    "id": "departure",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "people/wk",
+    "title": "Departure"
+   },
+   {
+    "deps": [],
+    "name": "effect_of_pressure_on_hiring",
+    "kind": "lookup",
+    "id": "effect_of_pressure_on_hiring",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "",
+    "title": "Effect of Pressure on Hiring",
+    "value": "piecewise_linear(-1 => 0, -0.25 => 0, 0 => 2.5, 0.5 => 15, 1 => 20, 2 => 25, 3 => 25)"
+   },
+   {
+    "deps": [
+     "expert_hours_spent_on_rookie_supervision_per_week",
+     "expert_hours_worked_per_week"
+    ],
+    "name": "expert_hours_on_task_per_week",
+    "kind": "auxiliary",
+    "equation": "expert_hours_worked_per_week - expert_hours_spent_on_rookie_supervision_per_week",
+    "id": "expert_hours_on_task_per_week",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "people*hr/wk",
+    "title": "Expert-Hours on Task per Week"
+   },
+   {
+    "deps": [
+     "hours_of_supervision_required_per_rookie_per_week",
+     "rookies"
+    ],
+    "name": "expert_hours_spent_on_rookie_supervision_per_week",
+    "kind": "auxiliary",
+    "equation": "hours_of_supervision_required_per_rookie_per_week * rookies",
+    "id": "expert_hours_spent_on_rookie_supervision_per_week",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "hr*people/wk",
+    "title": "Expert-Hours Spent on Rookie Supervision per Week"
+   },
+   {
+    "deps": [
+     "expert_workweek",
+     "experts"
+    ],
+    "name": "expert_hours_worked_per_week",
+    "kind": "auxiliary",
+    "equation": "experts * expert_workweek",
+    "id": "expert_hours_worked_per_week",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "hr*people/wk",
+    "title": "Expert-Hours Worked per Week"
+   },
+   {
+    "deps": [
+     "expert_hours_on_task_per_week",
+     "expert_time_per_task"
+    ],
+    "name": "expert_task_completion",
+    "kind": "auxiliary",
+    "equation": "expert_hours_on_task_per_week / expert_time_per_task",
+    "id": "expert_task_completion",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "Tasks/wk",
+    "title": "Expert Task Completion"
+   },
+   {
+    "deps": [],
+    "name": "expert_time_per_task",
+    "kind": "parameter",
+    "id": "expert_time_per_task",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "people*hr",
+    "title": "Expert Time per Task",
+    "value": "10"
+   },
+   {
+    "deps": [],
+    "name": "expert_workweek",
+    "kind": "parameter",
+    "id": "expert_workweek",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "hr/wk",
+    "title": "Expert Workweek",
+    "value": "40"
+   },
+   {
+    "name": "experts",
+    "id": "experts",
+    "deps": [
+     "departure",
+     "maturation"
+    ],
+    "inflows": [
+     "maturation"
+    ],
+    "initialValue": "50",
+    "kind": "stock",
+    "outflows": [
+     "departure"
+    ],
+    "component": "equations_view",
+    "dims": [],
+    "unit": "",
+    "title": "Experts"
+   },
+   {
+    "deps": [
+     "effect_of_pressure_on_hiring",
+     "pressure_to_hire"
+    ],
+    "name": "hiring",
+    "kind": "flow",
+    "equation": "effect_of_pressure_on_hiring(pressure_to_hire)",
+    "id": "hiring",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "people/wk",
+    "title": "Hiring"
+   },
+   {
+    "deps": [],
+    "name": "hours_of_supervision_required_per_rookie_per_week",
+    "kind": "parameter",
+    "id": "hours_of_supervision_required_per_rookie_per_week",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "people*hr/people",
+    "title": "Hours of Supervision Required per Rookie Per Week",
+    "value": "20"
+   },
+   {
+    "deps": [
+     "maturation_time",
+     "rookies"
+    ],
+    "name": "maturation",
+    "kind": "flow",
+    "equation": "rookies / maturation_time",
+    "id": "maturation",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "people/wk",
+    "title": "Maturation"
+   },
+   {
+    "deps": [],
+    "name": "maturation_time",
+    "kind": "parameter",
+    "id": "maturation_time",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "wk",
+    "title": "Maturation Time",
+    "value": "15",
+    "limits": [
+     0,
+     80
+    ]
+   },
+   {
+    "deps": [
+     "target_backlog",
+     "task_backlog"
+    ],
+    "name": "pressure_to_hire",
+    "kind": "auxiliary",
+    "equation": "(task_backlog - target_backlog) / target_backlog",
+    "id": "pressure_to_hire",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "",
+    "title": "Pressure to Hire"
+   },
+   {
+    "deps": [
+     "rookie_hours_worked_per_week"
+    ],
+    "name": "rookie_hours_on_task_per_week",
+    "kind": "auxiliary",
+    "equation": "rookie_hours_worked_per_week",
+    "id": "rookie_hours_on_task_per_week",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "people*hr/wk",
+    "title": "Rookie-Hours on Task per Week"
+   },
+   {
+    "deps": [
+     "rookie_workweek",
+     "rookies"
+    ],
+    "name": "rookie_hours_worked_per_week",
+    "kind": "auxiliary",
+    "equation": "rookie_workweek * rookies",
+    "id": "rookie_hours_worked_per_week",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "Person_Hours",
+    "title": "Rookie-Hours Worked per Week"
+   },
+   {
+    "deps": [
+     "rookie_hours_on_task_per_week",
+     "rookie_time_per_task"
+    ],
+    "name": "rookie_task_completion",
+    "kind": "auxiliary",
+    "equation": "rookie_hours_on_task_per_week / rookie_time_per_task",
+    "id": "rookie_task_completion",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "Tasks/wk",
+    "title": "Rookie Task Completion"
+   },
+   {
+    "deps": [],
+    "name": "rookie_time_per_task",
+    "kind": "parameter",
+    "id": "rookie_time_per_task",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "people*hr",
+    "title": "Rookie Time per Task",
+    "value": "30"
+   },
+   {
+    "deps": [],
+    "name": "rookie_workweek",
+    "kind": "parameter",
+    "id": "rookie_workweek",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "hr/wk",
+    "title": "Rookie Workweek",
+    "value": "40"
+   },
+   {
+    "name": "rookies",
+    "id": "rookies",
+    "deps": [
+     "hiring",
+     "maturation"
+    ],
+    "inflows": [
+     "hiring"
+    ],
+    "initialValue": "5",
+    "kind": "stock",
+    "outflows": [
+     "maturation"
+    ],
+    "component": "equations_view",
+    "dims": [],
+    "unit": "",
+    "title": "Rookies"
+   },
+   {
+    "deps": [],
+    "name": "target_backlog",
+    "kind": "parameter",
+    "id": "target_backlog",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "",
+    "title": "Target Backlog",
+    "value": "500"
+   },
+   {
+    "deps": [],
+    "name": "task_arrival",
+    "kind": "parameter",
+    "id": "task_arrival",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "Tasks/wk",
+    "title": "Task Arrival",
+    "value": "230"
+   },
+   {
+    "deps": [
+     "task_arrival",
+     "task_completion"
+    ],
+    "name": "task_backlog",
+    "kind": "stock",
+    "id": "task_backlog",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "Tasks",
+    "title": "Task Backlog",
+    "rate": "task_arrival - task_completion",
+    "initialValue": "500"
+   },
+   {
+    "deps": [
+     "expert_task_completion",
+     "rookie_task_completion",
+     "task_backlog"
+    ],
+    "name": "task_completion",
+    "kind": "auxiliary",
+    "equation": "min(expert_task_completion + rookie_task_completion, task_backlog)",
+    "id": "task_completion",
+    "component": "equations_view",
+    "dims": [],
+    "unit": "",
+    "title": "Task Completion"
+   }
+  ],
+  "time": {
+   "saveat": 0.03125,
+   "stop": 150,
+   "start": 0,
+   "unit": "wk",
+   "dt": 0.03125
+  },
+  "dimensions": [],
+  "code": [
+   {
+    "source": "# Units of the model that Unitful.jl and PySD.jl don't have: each its own dimension.\nimport Unitful",
+    "id": "code1",
+    "file": "units.jl"
+   },
+   {
+    "source": "module ModelUnits\nusing Unitful\nusing Unitful: @dimension, @refunit\n\n@dimension 𝐔0 \"Person_Hours\" DimPerson_Hours\n@refunit Person_Hours \"Person_Hours\" UnitPerson_Hours 𝐔0 false\n@dimension 𝐔1 \"Tasks\" DimTasks\n@refunit Tasks \"Tasks\" UnitTasks 𝐔1 false\n\nconst localfactors = copy(Unitful.basefactors)\nfunction __init__()\n    merge!(Unitful.basefactors, localfactors)\n    Unitful.register(ModelUnits)\nend\nend",
+    "id": "code2",
+    "file": "units.jl"
+   },
+   {
+    "source": "Unitful.register(ModelUnits)",
+    "id": "code3",
+    "file": "units.jl"
+   }
+  ],
+  "components": [
+   {
+    "name": null,
+    "id": "equations_view",
+    "file": "equations.jl",
+    "metadata": {}
+   }
+  ],
+  "inputs": []
+ },
+ "layout": {
+  "nodes": {
+   "task_backlog": {
+    "w": 80.0,
+    "x": 413.0,
+    "region": "equations_view",
+    "h": 40.0,
+    "y": 470.0
+   },
+   "rookie_hours_worked_per_week": {
+    "x": 449.0,
+    "region": "equations_view",
+    "y": 237.0
+   },
+   "hours_of_supervision_required_per_rookie_per_week": {
+    "x": 617.0,
+    "region": "equations_view",
+    "y": 292.0
+   },
+   "expert_task_completion": {
+    "x": 670.0,
+    "region": "equations_view",
+    "y": 401.0
+   },
+   "target_backlog": {
+    "x": 141.0,
+    "region": "equations_view",
+    "y": 377.0
+   },
+   "maturation_time": {
+    "x": 534.0,
+    "region": "equations_view",
+    "y": 82.0
+   },
+   "rookie_workweek": {
+    "x": 316.0,
+    "region": "equations_view",
+    "y": 236.0
+   },
+   "task_completion": {
+    "x": 584.0,
+    "labelPos": "bottom",
+    "region": "equations_view",
+    "y": 469.0
+   },
+   "rookie_task_completion": {
+    "x": 552.0,
+    "region": "equations_view",
+    "y": 401.0
+   },
+   "effect_of_pressure_on_hiring": {
+    "x": 80.0,
+    "region": "equations_view",
+    "y": 213.0
+   },
+   "expert_hours_worked_per_week": {
+    "x": 772.0,
+    "region": "equations_view",
+    "y": 236.0
+   },
+   "experts": {
+    "w": 80.0,
+    "x": 758.0,
+    "region": "equations_view",
+    "h": 40.0,
+    "y": 154.0
+   },
+   "average_tenure": {
+    "x": 928.0,
+    "region": "equations_view",
+    "y": 112.0
+   },
+   "rookie_hours_on_task_per_week": {
+    "x": 523.0,
+    "region": "equations_view",
+    "y": 339.0
+   },
+   "maturation": {
+    "x": 548.0,
+    "labelPos": "bottom",
+    "region": "equations_view",
+    "y": 154.0
+   },
+   "rookie_time_per_task": {
+    "x": 444.0,
+    "region": "equations_view",
+    "y": 401.0
+   },
+   "expert_workweek": {
+    "x": 886.0,
+    "region": "equations_view",
+    "y": 235.0
+   },
+   "hiring": {
+    "x": 186.0,
+    "labelPos": "bottom",
+    "region": "equations_view",
+    "y": 153.0
+   },
+   "task_arrival": {
+    "x": 312.0,
+    "labelPos": "bottom",
+    "region": "equations_view",
+    "y": 472.0
+   },
+   "expert_hours_spent_on_rookie_supervision_per_week": {
+    "x": 617.0,
+    "region": "equations_view",
+    "y": 227.0
+   },
+   "expert_time_per_task": {
+    "x": 787.0,
+    "region": "equations_view",
+    "y": 401.0
+   },
+   "expert_hours_on_task_per_week": {
+    "x": 731.0,
+    "region": "equations_view",
+    "y": 335.0
+   },
+   "rookies": {
+    "w": 80.0,
+    "x": 312.0,
+    "region": "equations_view",
+    "h": 40.0,
+    "y": 155.0
+   },
+   "departure": {
+    "x": 886.0,
+    "labelPos": "bottom",
+    "region": "equations_view",
+    "y": 154.0
+   },
+   "pressure_to_hire": {
+    "x": 210.0,
+    "region": "equations_view",
+    "y": 330.0
+   }
+  },
+  "format": "pysdstudio-layout/1",
+  "links": {
+   "expert_hours_worked_per_week->expert_hours_on_task_per_week": {
+    "bend": 0.152
+   },
+   "expert_hours_spent_on_rookie_supervision_per_week->expert_hours_on_task_per_week": {
+    "bend": 0.31
+   },
+   "task_backlog->pressure_to_hire": {
+    "bend": 0.151
+   },
+   "target_backlog->pressure_to_hire": {
+    "bend": 0.026
+   },
+   "rookies->maturation": {
+    "bend": 0.334
+   },
+   "experts->departure": {
+    "bend": 0.578
+   },
+   "average_tenure->departure": {
+    "bend": -0.024
+   },
+   "rookies->rookie_hours_worked_per_week": {
+    "bend": 0.057
+   },
+   "rookie_hours_on_task_per_week->rookie_task_completion": {
+    "bend": 0.049
+   },
+   "pressure_to_hire->hiring": {
+    "bend": 0.223
+   },
+   "experts->expert_hours_worked_per_week": {
+    "bend": 0.171
+   },
+   "rookies->expert_hours_spent_on_rookie_supervision_per_week": {
+    "bend": 0.065
+   },
+   "expert_hours_on_task_per_week->expert_task_completion": {
+    "bend": 0.143
+   },
+   "task_backlog->task_completion": {
+    "bend": -0.27
+   },
+   "maturation_time->maturation": {
+    "bend": 0.086
+   },
+   "rookie_hours_worked_per_week->rookie_hours_on_task_per_week": {
+    "bend": 0.09
+   },
+   "rookie_task_completion->task_completion": {
+    "bend": 0.092
+   },
+   "expert_task_completion->task_completion": {
+    "bend": 0.069
+   }
+  },
+  "stories": [],
+  "lenses": [],
+  "flows": {
+   "task_arrival": {
+    "points": [
+     {
+      "x": 242.0,
+      "y": 472.0
+     },
+     {
+      "x": 312.0,
+      "y": 472.0
+     },
+     {
+      "x": 373.0,
+      "y": 470.8
+     }
+    ]
+   },
+   "maturation": {
+    "points": [
+     {
+      "x": 352.0,
+      "y": 154.8
+     },
+     {
+      "x": 718.0,
+      "y": 154.0
+     }
+    ]
+   },
+   "task_completion": {
+    "points": [
+     {
+      "x": 453.0,
+      "y": 469.8
+     },
+     {
+      "x": 663.0,
+      "y": 469.0
+     }
+    ]
+   },
+   "hiring": {
+    "points": [
+     {
+      "x": 88.0,
+      "y": 154.0
+     },
+     {
+      "x": 186.0,
+      "y": 153.0
+     },
+     {
+      "x": 272.0,
+      "y": 154.4
+     }
+    ]
+   },
+   "departure": {
+    "points": [
+     {
+      "x": 798.0,
+      "y": 154.0
+     },
+     {
+      "x": 991.0,
+      "y": 154.0
+     }
+    ]
+   }
+  },
+  "clouds": {
+   "task_completion:sink": {
+    "x": 663.0,
+    "y": 469.0
+   },
+   "hiring:source": {
+    "x": 88.0,
+    "y": 154.0
+   },
+   "departure:sink": {
+    "x": 991.0,
+    "y": 154.0
+   },
+   "task_arrival:source": {
+    "x": 242.0,
+    "y": 472.0
+   }
+  },
+  "regions": {
+   "equations_view": {
+    "w": 1041.0,
+    "x": 0.0,
+    "title": "View 1",
+    "h": 530.0,
+    "y": 0.0
+   }
+  }
+ },
+ "dirty": true,
+ "version": 0,
+ "path": null
+}

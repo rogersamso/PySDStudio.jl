@@ -78,6 +78,12 @@ can't be plotted.
 **Table** (top right of the panel) shows the same series as numbers. Long
 runs show only some of the rows; export the run to get them all.
 
+Values that are only rounding noise of the computation, such as `2.2e-16`
+for a stock that has emptied, show as `0` in the legend, the table and on
+the map: a value counts as noise when it is under a millionth of a
+millionth (10⁻¹²) of the series' range (or of 1 when the series is flat).
+Exported files keep the numbers exactly as computed.
+
 ## Compare runs
 
 Tick the box in front of a run to draw it on top of the active run. You can
@@ -108,8 +114,29 @@ To change a parameter for good, edit its value in the Inspector.
 
 ## Export a run
 
-Each finished run has **CSV** and **XLSX** links in the runs list, which
-download the run's results as a CSV file or an Excel workbook.
+Each finished run has a **CSV** link in the runs list, and a **▾** button
+next to it with the other formats:
+
+- **CSV** (the link, and first in the menu): a *long* table, one row per
+  variable, element and saved time, with the columns `variable`, `element`
+  (such as `north,a`), one column per dimension of the model (the element of
+  that dimension, empty when the variable doesn't have it), `time` and
+  `value`. It stays a handful of columns however large the model is, and
+  spreadsheets, pandas-style tools and Julia's DataFrames read it directly:
+
+  ```julia
+  using CSV, DataFrames
+  df = CSV.read("Run 1.csv", DataFrame)
+  subset(df, :variable => ByRow(==("stock")), :region => ByRow(==("north")))
+  ```
+
+- **CSV, wide**: one row per saved time and one column per variable and
+  element, as a spreadsheet of the run. A large model has tens of thousands
+  of columns.
+- **Excel**: an Excel workbook laid out as the wide CSV (more sheets when
+  there are more columns than a sheet holds). It is offered only when the
+  saved times fit in a sheet's rows; above about a million cells the editor
+  asks first, since such a workbook is slow to write and to open.
 
 ## Delete a run
 

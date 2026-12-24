@@ -25,6 +25,9 @@ export interface CanvasState {
   /** a request to move the map's camera (stories) */
   camera: { x: number; y: number; zoom: number; seq: number } | null;
   requestCamera: (c: { x: number; y: number; zoom: number }) => void;
+  /** set by an import: once the map is placed, remove its diagram's overlaps (one undoable step) */
+  tidyAfterImport: boolean;
+  setTidyAfterImport: (b: boolean) => void;
 }
 
 let seq = 0;
@@ -48,4 +51,6 @@ export const useCanvas = create<CanvasState>((set) => ({
   setMotion: (motion) => { try { localStorage.setItem("pysdstudio-motion", motion ? "on" : "off"); } catch { /* private mode */ } set({ motion }); },
   searchOpen: false,
   setSearchOpen: (searchOpen) => set({ searchOpen }),
+  tidyAfterImport: false,
+  setTidyAfterImport: (tidyAfterImport) => set({ tidyAfterImport }),
 }));

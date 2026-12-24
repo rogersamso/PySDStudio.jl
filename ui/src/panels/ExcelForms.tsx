@@ -13,6 +13,11 @@ function SheetSelect({ value, inputs, onChange }: { value: string; inputs: Input
   );
 }
 
+/** Shows the Inputs tab of the side panel (where sheets get their file and sheet name). */
+export function showInputs() {
+  window.dispatchEvent(new CustomEvent("pysdstudio:show-panel", { detail: { tab: "inputs" } }));
+}
+
 export function ExcelForm({ e, inputs, onCommit }: { e: ExcelExpr; inputs: Input[]; onCommit: (expr: string) => void }) {
   const set = (patch: Partial<ExcelExpr>) => onCommit(printExcel({ ...e, ...patch } as ExcelExpr));
   return (
@@ -20,6 +25,10 @@ export function ExcelForm({ e, inputs, onCommit }: { e: ExcelExpr; inputs: Input
       {e.fn !== "parents" && (
         <Field label="Sheet" hint={inputs.length ? undefined : "No input sheets yet: add one in the Inputs tab."}>
           <SheetSelect value={e.sheet} inputs={inputs} onChange={(sheet) => set({ sheet })} />
+          <button type="button" className="link-btn excel-inputs-link" onClick={showInputs}
+            title="Add an Excel file and sheet, or change one, in the Inputs tab">
+            {inputs.length ? "Edit input sheets…" : "Add an input sheet…"}
+          </button>
         </Field>
       )}
       {e.fn === "constant" && (

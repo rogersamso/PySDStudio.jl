@@ -6,6 +6,7 @@ import { create } from "zustand";
 import type { Variable } from "../doc/types";
 import { useProject } from "../store/project";
 import { useSeries } from "../results/series";
+import { snapZero } from "../results/plotData";
 import { useCanvas } from "./state";
 
 export interface StockView { value: number; level: number }      // level 0..1
@@ -91,13 +92,16 @@ export function useRunViewSync() {
     const stocks = new Map<string, StockView>(), flows = new Map<string, FlowView>();
     for (const id of ids) {
       const v = vars.get(id);
-      const value = total(data.series[id], i);
-      if (!v || value === null) continue;
+      const raw = total(data.series[id], i);
+      if (!v || raw === null) continue;
       if (v.kind === "stock") {
-        const level = stockLevel(value, ranges.stocks.get(id) ?? [value, value], v);
+        const r = ranges.stocks.get(id) ?? [raw, raw];
+        const value = snapZero(raw, r[0], r[1]);       // a stock at 2.2e-16 is empty
+        const level = stockLevel(value, r, v);
         const old = prev.stocks.get(id);
         stocks.set(id, old && old.value === value && old.level === level ? old : { value, level });
       } else {
+        const value = snapZero(raw, -ranges.flowMax, ranges.flowMax);
         const width = ribbonWidth(value, ranges.flowMax);
         const old = prev.flows.get(id);
         flows.set(id, old && old.value === value && old.width === width ? old : { value, width });

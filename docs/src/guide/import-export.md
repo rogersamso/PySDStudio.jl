@@ -59,7 +59,10 @@ translate the file. Click the message to close it.
   [Modules and lenses](modules.md)).
 - The map is laid out from the model's own diagram: variables, valves and
   clouds keep their places, and each view of an `.mdl` model becomes a
-  region. Copies of a variable that a view shows but another view defines
+  region. Where the diagram's names overlap on the map (its symbols are
+  drawn smaller than the map's), the editor moves them apart once, as
+  little as it can ([Tidy overlaps](map.md#Tidy-overlaps)); one Ctrl+Z
+  shows the diagram exactly as drawn. Copies of a variable that a view shows but another view defines
   (shadow variables) are left out: use a [lens](modules.md) to see where a
   variable comes from.
 

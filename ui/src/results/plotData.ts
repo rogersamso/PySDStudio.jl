@@ -137,6 +137,31 @@ export function tableRows(d: PlotData, maxRows = 500): number[] {
   return rows;
 }
 
+/** Relative size under which a value is rounding noise of the computation (e.g. `1 - 0.9 - 0.1`). */
+export const ZERO_REL = 1e-12;
+
+/** Smallest and largest finite value (`[Infinity, -Infinity]` when there is none). */
+export function valueRange(values: Iterable<number | null | undefined>): [number, number] {
+  let lo = Infinity, hi = -Infinity;
+  for (const y of values) if (y != null && Number.isFinite(y)) { if (y < lo) lo = y; if (y > hi) hi = y; }
+  return [lo, hi];
+}
+
+/** `x`, or 0 when it is float noise next to the values it comes with (their range `lo..hi`):
+ *  |x| ≤ 1e-12 × the range's scale, or ≤ 1e-12 when the range is a single value (a stock
+ *  showing 2.2e-16 is empty). */
+export function snapZero(x: number, lo: number, hi: number): number {
+  if (!Number.isFinite(x)) return x;
+  const scale = hi > lo ? Math.max(hi - lo, Math.abs(lo), Math.abs(hi)) : 1;
+  return Math.abs(x) <= ZERO_REL * scale ? 0 : x;
+}
+
+/** Per series: its values with float noise snapped to 0 (for labels; plots keep the raw data). */
+export function snappedFmt(values: (number | null)[]): (x: number | null | undefined) => string {
+  const [lo, hi] = valueRange(values);
+  return (x) => fmt(x == null ? x : snapZero(x, lo, hi));
+}
+
 export function fmt(x: number | null | undefined): string {
   if (x == null || Number.isNaN(x)) return "–";
   const a = Math.abs(x);

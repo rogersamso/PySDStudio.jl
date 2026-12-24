@@ -44,9 +44,20 @@ export default async function setup(project: TestProject) {
   fs.mkdirSync(path.join(home, "models", "arrays"), { recursive: true });
   fs.copyFileSync(path.join(fixtures, "arrays.project.json"), path.join(home, "models", "arrays", "arrays.project.json"));
   fs.writeFileSync(path.join(home, "models", "arrays", "arrays.jl"), "# arrays model (the mock reads arrays.project.json)\n");
+  // a model with no positions yet (as a project without its .studio.json): the map places it
+  fs.mkdirSync(path.join(home, "models", "unplaced"), { recursive: true });
+  const bare = JSON.parse(fs.readFileSync(path.join(fixtures, "teacup.project.json"), "utf8"));
+  bare.name = "unplaced"; bare.path = path.join(home, "models", "unplaced"); bare.dirty = false;
+  bare.layout = { ...bare.layout, nodes: {}, flows: {}, clouds: {}, links: {} };
+  fs.writeFileSync(path.join(home, "models", "unplaced", "unplaced.project.json"), JSON.stringify(bare));
+  fs.writeFileSync(path.join(home, "models", "unplaced", "unplaced.jl"), "# the mock reads unplaced.project.json\n");
   fs.mkdirSync(path.join(home, "imports"));
   fs.copyFileSync(path.join(fixtures, "teacup.project.json"), path.join(home, "imports", "teacup.project.json"));
   fs.writeFileSync(path.join(home, "imports", "teacup.mdl"), "{UTF-8}\n");
+  // an import whose diagram has overlapping symbols (test/models/mdl/workforce.mdl, as the engine imports it)
+  fs.mkdirSync(path.join(home, "sketches"));
+  fs.copyFileSync(path.join(fixtures, "workforce-import.project.json"), path.join(home, "sketches", "workforce.project.json"));
+  fs.writeFileSync(path.join(home, "sketches", "workforce.mdl"), "{UTF-8}\n");
   fs.mkdirSync(path.join(home, "saved"));
 
   const pidDir = process.env.E2E_PID_DIR ?? home;

@@ -79,7 +79,7 @@ export function applyPatch(p: Project, patch: Patch, version: number): Project {
     stories: patch.stories ?? l.stories,
   };
   return {
-    ...p, doc, layout, version, dirty: patch.dirty ?? true,
+    ...p, doc, layout, version, dirty: patch.dirty ?? p.dirty,   // an automatic layout patch has no `dirty`
     name: patch.name ?? p.name, path: patch.path ?? p.path,
   };
 }

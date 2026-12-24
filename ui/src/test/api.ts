@@ -40,7 +40,8 @@ export const api = {
   runInfo: vi.fn(async (_id: string): Promise<never> => { throw new Error("not set"); }),
   series: vi.fn(async (_id: string, _ids: string[]) => ({ time: [] as number[], series: {} })),
   deleteRun: vi.fn(async (_id: string) => ({ ok: true })),
-  exportUrl: (id: string, format: string) => `/api/runs/${id}/export?format=${format}&token=t`,
+  exportUrl: (id: string, format: string, layout?: string) =>
+    `/api/runs/${id}/export?format=${format}${layout ? `&layout=${layout}` : ""}&token=t`,
   listDir: vi.fn(async (path?: string) => ({ path: path || "/home/u", entries: [] as { name: string; dir: boolean }[] })),
 };
 

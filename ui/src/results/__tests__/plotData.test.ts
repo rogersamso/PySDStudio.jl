@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { axisLabel, buildPlotData, elementAllowed, fairShare, limitIds, MAX_PLOT_LINES, omittedNote, tableRows } from "../plotData";
+import { axisLabel, buildPlotData, elementAllowed, fairShare, fmt, limitIds, MAX_PLOT_LINES, omittedNote, snappedFmt, snapZero, tableRows, valueRange } from "../plotData";
 import type { Variable } from "../../doc/types";
 
 const v = (id: string, unit: string, dims: string[] = []): Variable => ({ id, name: id, component: "c", kind: "stock", dims, unit });
@@ -96,5 +96,24 @@ describe("plot data", () => {
     expect(limitIds(["a"], 30)).toEqual({ ids: ["a"], omitted: 0 });
     expect(omittedNote(470, 0)).toBe("470 more variables not plotted: pick fewer variables or elements.");
     expect(omittedNote(1, 3860)).toBe("1 more variable not plotted; 3860 more lines not drawn: pick fewer variables or elements.");
+  });
+});
+
+describe("float noise", () => {
+  it("snapZero: noise next to the range's scale is 0, real values stay", () => {
+    expect(snapZero(2.2e-16, 0, 1)).toBe(0);
+    expect(snapZero(-3e-13, -500, 2000)).toBe(0);
+    expect(snapZero(1e-9, 0, 1)).toBe(1e-9);
+    expect(snapZero(2.2e-16, 2.2e-16, 2.2e-16)).toBe(0);     // flat run: absolute epsilon
+    expect(snapZero(1e-6, 1e-6, 1e-6)).toBe(1e-6);
+    expect(snapZero(1e-15, 0, 1e-14)).toBe(1e-15);           // tiny but meaningful scale
+    expect(snapZero(Number.NaN, 0, 1)).toBeNaN();
+  });
+  it("valueRange skips null and non-finite; snappedFmt formats per series", () => {
+    expect(valueRange([null, 3, Number.NaN, -1, undefined])).toEqual([-1, 3]);
+    expect(valueRange([])).toEqual([Infinity, -Infinity]);
+    const f = snappedFmt([1, 0.5, 2.2e-16]);
+    expect([f(2.2e-16), f(0.5), f(null)]).toEqual(["0", "0.5", "–"]);
+    expect(fmt(2.2e-16)).toBe("2.200e-16");
   });
 });

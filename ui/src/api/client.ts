@@ -61,8 +61,8 @@ export const api = {
   runInfo: (id: string) => call<RunRecord & RunVariables>("GET", `/api/runs/${id}`),
   series: (id: string, ids: string[]) => call<Series>("POST", `/api/runs/${id}/series`, { ids }),
   deleteRun: (id: string) => call<{ ok: boolean }>("DELETE", `/api/runs/${id}`),
-  exportUrl: (id: string, format: "csv" | "xlsx" | "parquet") =>
-    `/api/runs/${id}/export?format=${format}&token=${encodeURIComponent(token())}`,
+  exportUrl: (id: string, format: "csv" | "xlsx", layout?: "wide" | "long") =>
+    `/api/runs/${id}/export?format=${format}${layout ? `&layout=${layout}` : ""}&token=${encodeURIComponent(token())}`,
   listDir: (path?: string) =>
     call<{ path: string; entries: { name: string; dir: boolean }[] }>(
       "GET", `/api/fs/list?path=${encodeURIComponent(path ?? "")}`),

@@ -147,7 +147,7 @@ function _runs_execute(s, st::RunStore, id, project, params, ins)
         lock(st.lock) do
             _runs_record(st, id) === nothing || (st.results[id] = r)
         end
-        _runs_set_status!(s, st, id, "done"; seconds = secs)
+        _runs_set_status!(s, st, id, "done"; seconds = secs, times = length(r.time), elements = result_elements(r))
     catch e
         msg = sprint(showerror, e)
         length(msg) > 4000 && (msg = msg[1:prevind(msg, 4000)] * " …")
@@ -232,6 +232,23 @@ function run_variables(project, r)
 end
 
 """
+    result_elements(r) -> Int
+
+How many values a run's results have per saved time: the elements of every
+name with numeric values (a scalar counts one). A wide export has this many
+columns (and the time), a long one this many rows per time. The UI uses it to
+tell whether an export fits in a spreadsheet.
+"""
+function result_elements(r)
+    n = 0
+    for var in r.model.vars
+        _runs_isconstant(var) && !_runs_tabular(_runs_stored(r, var)) && continue
+        n += prod(length, var.dims; init = 1)
+    end
+    n
+end
+
+"""
     run_series(r, ids) -> Dict
 
 `{time, series: {id: {elementLabel: values}}}` for the names `ids` (a scalar's
@@ -239,27 +256,29 @@ values under `""`; parameters repeat their value; NaN and Inf are `nothing`,
 null in JSON). Names without values are left out.
 """
 function run_series(r, ids)
-    n = length(r.time)
     series = Dict{String,Any}()
     for id in ids
         var = get(r.model.byname, Symbol(id), nothing)
         var === nothing && continue
-        c = _runs_isconstant(var)
-        x = c ? _runs_stored(r, var) : r[var.name]
-        c && !_runs_tabular(x) && continue
-        if isempty(var.dims)
-            series[id] = Dict{String,Any}("" => _runs_clean(c ? fill(x, n) : x))
-        else
-            d = Dict{String,Any}()
-            labels = _runs_labels(var)
-            for (k, J) in enumerate(CartesianIndices(reverse(map(length, var.dims))))
-                I = CartesianIndex(reverse(Tuple(J)))
-                d[labels[k]] = _runs_clean(c ? fill(parent(x)[I], n) : [parent(y)[I] for y in x])
-            end
-            series[id] = d
-        end
+        es = _runs_element_series(r, var)
+        es === nothing && continue
+        series[id] = Dict{String,Any}(label => _runs_clean(ys) for (label, ys) in es)
     end
     Dict{String,Any}("time" => r.time, "series" => series)
+end
+
+# a name's values over time per element label (`""` for a scalar; parameters repeat their
+# value), raw numbers; `nothing` for a name without numeric values (lookups, data series)
+function _runs_element_series(r, var)
+    n = length(r.time)
+    c = _runs_isconstant(var)
+    x = c ? _runs_stored(r, var) : r[var.name]
+    c && !_runs_tabular(x) && return nothing
+    isempty(var.dims) && return ["" => (c ? fill(x, n) : x)]
+    labels = _runs_labels(var)
+    [labels[k] => (I = CartesianIndex(reverse(Tuple(J)));
+                   c ? fill(parent(x)[I], n) : [parent(y)[I] for y in x])
+     for (k, J) in enumerate(CartesianIndices(reverse(map(length, var.dims))))]
 end
 
 """
@@ -290,6 +309,48 @@ function export_csv(io::IO, r)
         println(io)
     end
 end
+
+"""
+    export_long_csv(io, r)
+
+Write a run's results as a long ("tidy") CSV: one row per name, element and
+saved time, with the columns `variable`, `element` (the element label, `a,b`),
+one column per dimension of the model (the element of that dimension, empty
+when the name doesn't have it), `time` and `value`. A large model's wide CSV
+has tens of thousands of columns; this one has a few.
+
+Temporary: this will be replaced by PySD.jl's `results_table`/`save_results`
+once they are released.
+"""
+function export_long_csv(io::IO, r)
+    vars = r.model.vars
+    dimcols = String[]
+    for v in vars, d in v.dims
+        n = String(DimensionalData.name(d))
+        n in dimcols || push!(dimcols, n)
+    end
+    col = Dict(n => k for (k, n) in enumerate(dimcols))
+    println(io, join(_runs_csvfield.(["variable"; "element"; dimcols; "time"; "value"]), ','))
+    times = [_runs_csvnum(t) for t in r.time]
+    for v in vars
+        es = _runs_element_series(r, v)
+        es === nothing && continue
+        vname = _runs_csvfield(String(v.name))
+        vdims = [col[String(DimensionalData.name(d))] for d in v.dims]
+        for (label, ys) in es
+            cells = fill("", length(dimcols))
+            for (k, part) in enumerate(splitelement(label))
+                cells[vdims[k]] = _runs_csvfield(part)
+            end
+            prefix = join([vname; _runs_csvfield(label); cells], ',')
+            for i in eachindex(times)
+                print(io, prefix, ',', times[i], ',', _runs_csvnum(ys[i]), '\n')
+            end
+        end
+    end
+end
+
+splitelement(label::AbstractString) = isempty(label) ? SubString{String}[] : split(label, ',')
 
 const XLSX_MAX_COLUMNS = 16_000   # Excel's limit is 16384 columns a sheet
 
@@ -377,19 +438,23 @@ route!("DELETE", "/api/runs/:id") do req, params, s
 end
 
 route!("GET", "/api/runs/:id/export") do req, params, s
-    format = get(query_params(req), "format", "csv")
+    q = query_params(req)
+    format = get(q, "format", "csv")
+    layout = get(q, "layout", "wide")
     rec, r = _runs_get_results(s, params["id"])
     fname = replace(rec["name"], r"[^\w\-. ]" => "_")
-    io = IOBuffer()
     if format == "csv"
-        export_csv(io, r)
+        layout in ("wide", "long") || throw(ApiError(400, "layout: wide or long"))
+        writer = layout == "long" ? export_long_csv : export_csv
         ctype = "text/csv; charset=utf-8"
     elseif format == "xlsx"
-        export_xlsx(io, r)
+        writer = export_xlsx
         ctype = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     else
         throw(ApiError(400, "format: csv or xlsx"))
     end
+    # a large model's export takes seconds: off the server's thread
+    body = offload(() -> (io = IOBuffer(); writer(io, r); take!(io)))
     HTTP.Response(200, ["Content-Type" => ctype, "Cache-Control" => "no-store",
-                        "Content-Disposition" => "attachment; filename=\"$fname.$format\""], take!(io))
+                        "Content-Disposition" => "attachment; filename=\"$fname.$format\""], body)
 end

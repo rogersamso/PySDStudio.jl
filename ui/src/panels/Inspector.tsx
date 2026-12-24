@@ -7,7 +7,7 @@ import { Field, Section, TextInput, UnitInput, NumberInput, KeyValueEditor, Seg 
 import { LookupEditor } from "./LookupEditor";
 import { ArrayGrid } from "./ArrayGrid";
 import { PartsEditor } from "./PartsEditor";
-import { ExcelForm } from "./ExcelForms";
+import { ExcelForm, showInputs } from "./ExcelForms";
 import { InsertMenu } from "./InsertMenu";
 import { parseLookup, printLookup } from "./lib/lookup";
 import { parseExcel, printExcel } from "./lib/excel";
@@ -342,7 +342,8 @@ function DataBody({ v, upd }: { v: Variable; upd: (s: Set) => void }) {
       {mode === "points" && pts && <LookupEditor points={pts} xLabel="time" yLabel={v.name} onCommit={(p) => upd({ value: printLookup(p) })} />}
       {mode === "expr" && <EquationEditor value={value} component={v.component} varId={v.id} ariaLabel="data expression"
         placeholder='data(sheet, "A", "B")' onCommit={(value) => upd({ value })} />}
-      <small className="muted">A series in time: used as <code>{v.name}(t)</code>.</small>
+      <small className="muted">A series in time: used as <code>{v.name}(t)</code>.
+        {mode !== "excel" && <> Read it from Excel: <button type="button" className="link-btn" onClick={showInputs}>input sheets…</button></>}</small>
     </>
   );
 }

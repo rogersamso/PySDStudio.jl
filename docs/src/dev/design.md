@@ -77,6 +77,11 @@ mymodel/
 - `.mdl`, XMILE `.xmile/.stmx/.itmx`: the engine calls Python PySD's
   translator (`pysd.translate_to_julia(path, backend="dsl")`, PySD ≥ 3.15) into a project folder, then opens it.
   The Python executable is a setting (`PYSDSTUDIO_PYTHON`, default `python3`).
+  The translator also writes `names.tsv` (original name ⇥ Julia name, used to
+  match the sketch) and comments naming the tool the `.mdl` format comes from;
+  the editor rewrites those comments in neutral words (".mdl subscript
+  ranges", "original names") after translating and on every save
+  (`neutral_wording!`), keeping the data rows. The translator is not changed.
 - The layout comes from the source's sketch: MDL sketch lines (`10,…` =
   variable with x,y,w,h; `11,…` valves; `12,…` clouds/comments; `1,…` arrows
   with from/to ids), XMILE `<views>` (`<stock x= y=>`, `<flow>` with `<pts>`,
@@ -284,7 +289,7 @@ type Op =
   | { op: "setTime"; time: Partial<TimeSettings> }
   | { op: "setNumerics"; numerics: "julia" | "python" }
   | { op: "setCode"; block: CodeBlock } | { op: "deleteCode"; id: string }
-  | { op: "layout"; set: Partial<Layout> }                             // merge: nodes/flows/clouds/regions/links by key; null deletes a key
+  | { op: "layout"; set: Partial<Layout>; auto?: boolean }             // merge: nodes/flows/clouds/regions/links by key; null deletes a key
   | { op: "setLenses"; lenses: Lens[] } | { op: "setStories"; stories: Story[] }
   | { op: "groupByTitlePrefix"; seps?: string[] };                    // §3.4: group = title prefix (default seps "-", ":", ".")
 ```
@@ -298,6 +303,16 @@ sees the saved state, the folder and (Save as a new name) the new model name.
 
 Layout operations are not pushed on undo separately from the edit that made
 them when sent in the same batch. Pure moves (`layout` alone) are undoable.
+
+**Automatic layout is not an edit.** When a client places nodes that have no
+position (a model opened without a layout file, variables an MCP tool added),
+it sends `{op: "layout", auto: true, set}`. A batch made only of such
+operations bumps the version and emits its patch (without `dirty`), but keeps
+the project's `dirty` flag as it was and touches neither undo nor redo. So
+opening a model leaves it clean, undo never "un-places" nodes, and a redo
+survives a placement. Undoing an edit older than a placement may drop those
+positions; the client then places the nodes again. Clients merge a patch
+without `dirty` keeping their current flag.
 
 ## 5. Engine HTTP API
 
@@ -324,11 +339,11 @@ and download links can't send headers). JSON in and out. Errors: `{error: string
 | POST `/api/expr/deps` | `{expr, component?}` | `{deps: string[], unknown: string[], error?}` |
 | GET `/api/functions` | | `[{name, signature, doc, aka?, category}]` (`aka`: the name in other SD tools, e.g. "IF THEN ELSE") for autocompletion |
 | POST `/api/runs` | `{name?, params?: {[id]: number \| number[]}, inputs?: {[name]: {file, sheet}}, time?: Partial<TimeSettings>}` | `{id}` (async; `run` events: queued/running/done/error) |
-| GET `/api/runs` | | `[{id, name, status, createdAt, params, error?, seconds?}]` |
+| GET `/api/runs` | | `[{id, name, status, createdAt, params, error?, seconds?, times?, elements?}]` (done: saved times, values per time) |
 | GET `/api/runs/:id` | | run record + `{variables: [{id, dims, elements}]}` |
 | POST `/api/runs/:id/series` | `{ids: string[]}` | `{time: number[], series: {[id]: {[elementLabel]: number[]}}}` (scalar: key `""`) |
 | DELETE `/api/runs/:id` | | `{ok}` (emits a `run` event with status `"deleted"`) |
-| GET `/api/runs/:id/export?format=csv\|xlsx\|parquet` | | file |
+| GET `/api/runs/:id/export?format=csv\|xlsx&layout=wide\|long` | | file; CSV `wide` (default: a column per element) or `long` (`variable, element, <one column per dimension>, time, value`) |
 | GET `/api/fs/list?path=` | | `{path, entries: [{name, dir}]}` (open dialog; under home only) |
 
 Builds are cached by a hash of the generated code; a run rebuilds only when
@@ -389,7 +404,8 @@ layout there, so the folder keeps one model.
 - **Results:** run button, runs list, plots (uPlot) of chosen variables and
   elements, compare runs, sliders from `limits` for parameters, CSV/XLSX
   export. Hover a node → sparkline of the last run.
-- Keyboard: S stock, F flow, A auxiliary, P parameter, L link, Del, Ctrl+Z/Y,
+- Keyboard: S stock, F flow, A auxiliary, P parameter, K lookup, I initial,
+  D data, L link, R region, Del, Ctrl+Z/Y,
   Ctrl+S, / search, Ctrl+Enter run (in the equation editor: commit, then run).
   Ctrl+S works everywhere, also while typing; the other keys are left to text
   fields while typing. A modal dialog (`aria-modal="true"`: the file dialogs)

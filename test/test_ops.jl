@@ -162,6 +162,33 @@ end
         @test s.project["layout"]["nodes"]["k"]["x"] == 1
     end
 
+    @testset "automatic layout: not an edit" begin
+        s = newsession()
+        @test !s.project["dirty"]
+        auto(nodes) = Dict("op" => "layout", "auto" => true, "set" => Dict("nodes" => nodes))
+        r = ops!(s, auto(Dict("teacup_temperature" => Dict("x" => 5, "y" => 6))))
+        @test r["version"] == 1 && !haskey(r["patch"], "dirty")
+        @test !s.project["dirty"] && isempty(s.undo)
+        @test s.project["layout"]["nodes"]["teacup_temperature"]["x"] == 5
+        @test P.is_automatic(Any[auto(Dict())]) && !P.is_automatic(Any[]) &&
+              !P.is_automatic(Any[auto(Dict()), Dict("op" => "setNumerics", "numerics" => "python")]) &&
+              !P.is_automatic(Any[Dict("op" => "layout", "set" => Dict())])
+        # after an edit: stays dirty, undo still undoes the edit, a redo survives a later placement
+        ops!(s, Dict("op" => "setNumerics", "numerics" => "python"))
+        ops!(s, auto(Dict("room_temperature" => Dict("x" => 1, "y" => 1))))
+        @test s.project["dirty"] && length(s.undo) == 1
+        P.undo!(s)
+        @test s.project["doc"]["numerics"] == "julia"
+        ops!(s, auto(Dict("room_temperature" => Dict("x" => 2, "y" => 2))))
+        @test length(s.redo) == 1
+        P.redo!(s)
+        @test s.project["doc"]["numerics"] == "python"
+        # mixed with a real edit: an edit
+        s2 = newsession()
+        ops!(s2, auto(Dict()), Dict("op" => "setNumerics", "numerics" => "python"))
+        @test s2.project["dirty"] && length(s2.undo) == 1
+    end
+
     @testset "renames across components" begin
         s = P.Session(P.read_project(joinpath(DSL, "supply_chain")))
         ops!(s, Dict("op" => "renameVariable", "id" => "retailer.orders_placed", "newName" => "orders"))

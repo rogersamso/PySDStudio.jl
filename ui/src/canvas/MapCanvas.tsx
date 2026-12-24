@@ -20,9 +20,12 @@ import { SearchBox } from "./SearchBox";
 import { Navigator } from "./Navigator";
 import { useCanvasKeys } from "./keys";
 import { tidyUp } from "./tidy";
+import { scopeOf, tidyOverlaps, type OverlapScope } from "./tidyOverlaps";
 import { perf } from "./perf";
 import { descendants, FULL_ZOOM, isModule } from "./hierarchy";
 import { fmt, useRunViewSync } from "./runView";
+import { MiniNode } from "./minimap";
+import { miniClass } from "./minimapKind";
 import { applyNodeChanges } from "./rfchanges";
 import { requestInsertRef } from "./events";
 import { selectionFromFlow } from "./selection";
@@ -41,7 +44,9 @@ const OPEN_W = 640, OPEN_H = 420;
 export const DETAIL_ZOOM = 0.9;
 const MIN_ZOOM = 0.03, MAX_ZOOM = 4;
 
-const VAR_TOOLS: Partial<Record<Tool, VarKind>> = { stock: "stock", auxiliary: "auxiliary", parameter: "parameter", lookup: "lookup" };
+const VAR_TOOLS: Partial<Record<Tool, VarKind>> = {
+  stock: "stock", auxiliary: "auxiliary", parameter: "parameter", lookup: "lookup", initial: "initial", data: "data",
+};
 
 export function MapCanvas() {
   return (
@@ -134,6 +139,14 @@ function MapInner() {
   const cancelDraw = useRef<(() => void) | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [hint, setHint] = useState<string | null>(null);
+  // a message over the map that goes away by itself (results of Tidy overlaps)
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const say = useCallback((msg: string) => {
+    setHint(msg);
+    if (hintTimer.current) clearTimeout(hintTimer.current);
+    hintTimer.current = setTimeout(() => setHint((h) => (h === msg ? null : h)), 6000);
+  }, []);
+  useEffect(() => () => { if (hintTimer.current) clearTimeout(hintTimer.current); }, []);
   const closeMenu = useCallback(() => setMenu(null), []);
 
   const selSet = useMemo(() => new Set(selection), [selection]);
@@ -218,10 +231,18 @@ function MapInner() {
       for (const [k, q] of Object.entries(plan.clouds)) if (!cur.layout.clouds[k]) clouds[k] = q;
       const regions: Record<string, { x: number; y: number; w: number; h: number; title: string }> = {};
       for (const [k, r] of Object.entries(plan.regions)) if (!cur.layout.regions[k]) regions[k] = r;
-      await useProject.getState().send([{ op: "layout", set: { nodes: nodesSet, clouds, regions } }]);
+      await useProject.getState().send([{ op: "layout", auto: true, set: { nodes: nodesSet, clouds, regions } }]);
       dropPlaced([...Object.keys(nodesSet), ...Object.keys(clouds).map((k) => "cloud:" + k)]);
     })().catch((e) => { placing.current = false; useProject.getState().setError(String(e)); });
   }, [project, vars, placed]);
+
+  // ---- an import's diagram: remove its overlaps once, when every variable has a position ----------
+  const tidyAfterImport = useCanvas((s) => s.tidyAfterImport);
+  useEffect(() => {
+    if (!tidyAfterImport || !project || unplaced(project, placed).length) return;
+    useCanvas.getState().setTidyAfterImport(false);
+    void tidyOverlapsSaying({ all: true }, say, true);
+  }, [tidyAfterImport, project, placed, say]);
 
   // ---- module regions the layout lacks (a component got a group): create them, once ----------
   const modulesBusy = useRef(false);
@@ -236,7 +257,7 @@ function MapInner() {
         const cur = useProject.getState().project;
         if (!cur) return;
         const again = planModules(cur, useProject.getState().vars, useCanvas.getState().placed);
-        if (again) await useProject.getState().send([{ op: "layout", set: again }]);
+        if (again) await useProject.getState().send([{ op: "layout", auto: true, set: again }]);
       } finally { modulesBusy.current = false; }
     }, 80 + Math.random() * 400);
   }, [project, vars, placed]);
@@ -453,6 +474,10 @@ function MapInner() {
         s.select([nodeId]);
         if (s.project) tidyUp(s.project, s.vars, [nodeId], builder.current);
       } });
+      items.push({ label: "Tidy overlaps", hint: "Move overlapping variables apart, as little as possible", onSelect: () => {
+        useProject.getState().select([nodeId]);
+        void tidyOverlapsSaying({ region: n.data.key }, say);
+      } });
     } else {
       const v = useProject.getState().vars.get(nodeId);
       if (!v) return;
@@ -537,6 +562,12 @@ function MapInner() {
     const p = useProject.getState().project;
     if (p) tidyUp(p, useProject.getState().vars, useProject.getState().selection, builder.current);
   };
+  const tidyApart = () => {
+    const s = useProject.getState();
+    const scope = scopeOf(s.selection, s.vars);
+    if (!scope) { s.setError("Tidy overlaps: select a region (click its title) or some variables"); return; }
+    void tidyOverlapsSaying(scope, say);
+  };
 
   const selectMode = tool === "select";
   return (
@@ -581,14 +612,15 @@ function MapInner() {
       >
         {!DEBUG.has("nobg") && <Background gap={24} size={1} />}
         <Controls showInteractive={false} position="bottom-left" />
-        {!DEBUG.has("nominimap") && <MiniMap pannable zoomable position="bottom-right" nodeStrokeWidth={2}
-          nodeColor={(n) => (n.type === "region" ? "var(--island)" : n.type === "stock" ? "var(--stock)" : "var(--link)")} />}
+        {!DEBUG.has("nominimap") && <MiniMap pannable zoomable position="bottom-right" nodeComponent={MiniNode}
+          nodeClassName={miniClass} nodeBorderRadius={2} />}
         {drag && <DragPreview drag={drag} />}
       </ReactFlow>
       <div className="sf-map-actions">
         <button className={"sf-motion" + (motion ? "" : " off")} onClick={() => useCanvas.getState().setMotion(!motion)}
           title={motion ? "Flows are animated: click to stop" : "Animate the flows"} aria-pressed={motion}>≋</button>
         <button onClick={tidy} title="Lay out the selection, or the selected region, again">Tidy up</button>
+        <button onClick={tidyApart} title="Move the overlapping variables of the selection, or of the selected region, apart: as little as possible, keeping the layout">Tidy overlaps</button>
       </div>
       {runData && runData.time.length > 1 && !collapsed && <TimeBar time={runData.time} />}
       <Navigator builder={builder} version={built} />
@@ -645,13 +677,27 @@ function dropPlaced(ids: string[]) {
   if (changed) useCanvas.getState().setPlaced(cur);
 }
 
+/** Tidy overlaps in `scope`, then say what happened over the map. */
+async function tidyOverlapsSaying(scope: OverlapScope, say: (msg: string) => void, afterImport = false) {
+  const s = useProject.getState();
+  if (!s.project) return;
+  try {
+    const r = await tidyOverlaps(s.project, s.vars, scope);
+    const n = `${r.moved} ${r.moved === 1 ? "symbol" : "symbols"}`;
+    if (r.moved) say(afterImport ? `The imported diagram had overlaps: moved ${n} apart (Ctrl+Z puts them back)` : `Moved ${n} apart`);
+    else if (!afterImport) say("No overlaps here");
+  } catch (e) {
+    s.setError("Tidy overlaps: " + String(e));
+  }
+}
+
 function addVariableAt(p: Project, kind: VarKind, at: Point, b: SceneBuilder) {
   const sc = b.scene;
   const { component, region } = componentAt(p, sc?.regionBoxes.values() ?? [], at, sc?.regionOfVar ?? new Map());
   if (!component) { useProject.getState().setError("The model has no component to add to"); return; }
   const vars = useProject.getState().vars;
   const name = autoName(kind, component, vars);
-  const v = newVariable(kind, name, component);
+  const v = newVariable(kind, name, component, p.doc.inputs);
   const ops: Op[] = [{ op: "addVariable", variable: v, layout: { x: Math.round(at.x), y: Math.round(at.y), ...(region ? { region } : {}) } }];
   useCanvas.getState().setEditing(editKey(v.id));
   useProject.getState().send(ops).then(() => useProject.getState().select([v.id]));

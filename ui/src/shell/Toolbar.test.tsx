@@ -75,6 +75,11 @@ describe("Toolbar", () => {
     expect(screen.getByTitle("Stock (S)").getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByTitle("Region (component) (R)"));
     expect(useTool.getState().tool).toBe("region");
+    fireEvent.click(screen.getByTitle("Initial (computed once, at the start) (I)"));
+    expect(useTool.getState().tool).toBe("initial");
+    fireEvent.click(screen.getByTitle("Data (a series in time) (D)"));
+    expect(useTool.getState().tool).toBe("data");
+    expect(screen.getByTitle("Data (a series in time) (D)").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("toggles focus mode and the code view", async () => {

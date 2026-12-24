@@ -15,6 +15,12 @@ SD tools can be imported with their diagrams.
 using Pkg
 Pkg.develop(path = "path/to/PySD.jl")         # not registered yet
 Pkg.develop(path = "path/to/PySDStudio.jl")   # then build the UI once: cd ui && npm install && npm run build
+```
+
+Start Julia with threads (`julia -t auto`; on Julia 1.11 `julia -t auto,1`),
+so that runs and exports don't freeze the editor, then:
+
+```julia
 using PySDStudio
 studio()                                      # opens the editor in your browser
 ```

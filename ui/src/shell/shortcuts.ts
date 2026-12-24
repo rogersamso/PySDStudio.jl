@@ -48,7 +48,8 @@ export function inModal(t: EventTarget | null | undefined): boolean {
 }
 
 export const TOOL_KEYS: Record<string, Tool> = {
-  v: "select", s: "stock", f: "flow", a: "auxiliary", p: "parameter", k: "lookup", l: "link", r: "region",
+  v: "select", s: "stock", f: "flow", a: "auxiliary", p: "parameter", k: "lookup", i: "initial", d: "data",
+  l: "link", r: "region",
 };
 
 export type Action = "save" | "undo" | "redo" | "delete" | "search" | "focus" | { tool: Tool };

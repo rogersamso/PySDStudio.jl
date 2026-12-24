@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
-import { axisLabel, DASHES, fmt, type PlotData } from "./plotData";
+import { axisLabel, DASHES, fmt, snappedFmt, snapZero, valueRange, type PlotData } from "./plotData";
 
 const SLOTS = 8;
 
@@ -36,6 +36,8 @@ export function Plot({ data }: { data: PlotData }) {
       label, stroke: muted, labelFont: "12px system-ui", font: "11px system-ui",
       grid: { stroke: line, width: 1 }, ticks: { stroke: line, width: 1 },
     });
+    // a tick at 0 can come out as 5.6e-17: snap it next to the other ticks
+    const ticks = (vals: number[]) => { const [lo, hi] = valueRange(vals); return vals.map((v) => fmt(snapZero(v, lo, hi))); };
     const opts: uPlot.Options = {
       width: el.clientWidth || 600,
       height: 200,
@@ -46,19 +48,22 @@ export function Plot({ data }: { data: PlotData }) {
       legend: { live: true },
       axes: [
         { ...axis(data.timeUnit ? `time (${data.timeUnit})` : "time"), values: (_u, vals) => vals.map((v) => fmt(v)) },
-        { ...axis(axisLabel(data.series)), size: 64, values: (_u, vals) => vals.map((v) => fmt(v)) },
+        { ...axis(axisLabel(data.series)), size: 64, values: (_u, vals) => ticks(vals) },
       ],
       series: [
         { label: "time", value: (_u, v) => fmt(v) },
-        ...data.series.map((s): uPlot.Series => ({
+        ...data.series.map((s): uPlot.Series => {
+          const label = snappedFmt(s.values);
+          return {
           label: mixed ? `${s.label} (${s.unit || "dimensionless"})` : s.label,
           stroke: colors[s.color % SLOTS],
           width: 2,
           dash: DASHES[s.dash],
           spanGaps: false,
           points: { show: false },
-          value: (_u, v) => fmt(v),
-        })),
+          value: (_u, v) => label(v),
+          };
+        }),
       ],
     };
     const u = new uPlot(opts, [data.time, ...data.series.map((s) => s.values)] as uPlot.AlignedData, el);

@@ -22,7 +22,7 @@ describe("applyPatch", () => {
       units: { extra: { symbol: "extra", name: "Extra", definition: "" } }, code: {},
       time: { ...p.doc.time, stop: 99 }, numerics: "python",
       layout: { nodes: { population: { x: 1, y: 2 } }, regions: { nope: null } },
-      lenses: [], stories: [],
+      lenses: [], stories: [], dirty: true,
     }, 7);
     expect(np.version).toBe(7);
     expect(np.dirty).toBe(true);
@@ -37,6 +37,12 @@ describe("applyPatch", () => {
     expect(np.doc.numerics).toBe("python");
     expect(np.layout.nodes.population).toEqual({ x: 1, y: 2 });
     expect(p.doc.variables.find((v) => v.id === "population")!.unit).toBe("person");   // pure
+  });
+
+  it("an automatic layout patch (no dirty) keeps the project as clean or dirty as it was", () => {
+    const p = fixture("teacup");
+    expect(applyPatch({ ...p, dirty: false }, { layout: { nodes: { x: { x: 1, y: 1 } } } }, 2).dirty).toBe(false);
+    expect(applyPatch({ ...p, dirty: true }, { layout: { nodes: { x: { x: 1, y: 1 } } } }, 2).dirty).toBe(true);
   });
 
   it("a save patch clears dirty and may carry the new name and path", () => {

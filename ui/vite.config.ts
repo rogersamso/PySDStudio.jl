@@ -4,6 +4,9 @@ import react from "@vitejs/plugin-react";
 // Dev: the engine runs on 8765 (`julia --project -e 'using PySDStudio; studio(open=false)'`).
 export default defineConfig({
   plugins: [react()],
+  // WebCoLa's overlap removal (canvas/overlaps.ts, run in a worker) is CommonJS: pre-bundle it
+  optimizeDeps: { include: ["webcola/dist/src/rectangle", "webcola/dist/src/vpsc"] },
+  worker: { format: "es" },
   server: { proxy: { "/api": { target: `http://127.0.0.1:${process.env.ENGINE_PORT ?? 8765}`, changeOrigin: false } } },
   test: {
     environment: "jsdom",
