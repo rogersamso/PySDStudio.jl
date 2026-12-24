@@ -12,3 +12,4 @@ ui/coverage/
 mcp/coverage/
 ui/test-results/
 *.cov
+/coverage/
