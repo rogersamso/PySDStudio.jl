@@ -78,6 +78,12 @@ can't be plotted.
 **Table** (top right of the panel) shows the same series as numbers. Long
 runs show only some of the rows; export the run to get them all.
 
+Values that are only rounding noise of the computation, such as `2.2e-16`
+for a stock that has emptied, show as `0` in the legend, the table and on
+the map: a value counts as noise when it is under a millionth of a
+millionth (10⁻¹²) of the series' range (or of 1 when the series is flat).
+Exported files keep the numbers exactly as computed.
+
 ## Compare runs
 
 Tick the box in front of a run to draw it on top of the active run. You can
