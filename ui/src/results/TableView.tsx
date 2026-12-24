@@ -1,8 +1,9 @@
-import { fmt, tableRows, type PlotData } from "./plotData";
+import { fmt, snappedFmt, tableRows, type PlotData } from "./plotData";
 
 export function TableView({ data }: { data: PlotData }) {
   if (!data.series.length) return <div className="res-empty">Nothing to show yet.</div>;
   const rows = tableRows(data);
+  const cell = data.series.map((s) => snappedFmt(s.values));
   return (
     <div className="res-table-wrap" data-testid="results-table">
       <table className="res-table">
@@ -16,7 +17,7 @@ export function TableView({ data }: { data: PlotData }) {
           {rows.map((i) => (
             <tr key={i}>
               <td>{fmt(data.time[i])}</td>
-              {data.series.map((s) => <td key={s.key}>{fmt(s.values[i])}</td>)}
+              {data.series.map((s, k) => <td key={s.key}>{cell[k](s.values[i])}</td>)}
             </tr>
           ))}
         </tbody>
