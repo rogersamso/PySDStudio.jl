@@ -31,11 +31,13 @@ beforeEach(() => {
 });
 afterEach(() => { useProject.setState({ project: null }); });
 
-async function renderMap(name: string, selection: string[] = []) {
+/** Render the map and wait until it is drawn (`ready`: a node id; default: any edge). */
+async function renderMap(name: string, selection: string[] = [], ready?: string) {
   const p = seed(name, selection);
   calls = spySend();
   const r = render(<MapCanvas />);
-  await vi.waitFor(() => expect(r.container.querySelectorAll(".react-flow__edge").length).toBeGreaterThan(0), { timeout: 10_000 });
+  await vi.waitFor(() => expect(ready ? r.container.querySelector(`.react-flow__node[data-id="${ready}"]`)
+    : r.container.querySelector(".react-flow__edge")).toBeTruthy(), { timeout: 20_000 });
   return { ...r, p, node: (id: string) => r.container.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`) as HTMLElement };
 }
 
@@ -61,7 +63,7 @@ describe("MapCanvas drawing", () => {
   });
 
   it("marks errors and shows the data and initial kinds", async () => {
-    const { node } = await renderMap("features");
+    const { node } = await renderMap("features", [], "broken");     // laid out by ELK first: slow
     expect(node("broken").querySelector(".has-error")).toBeTruthy();
     expect(node("broken").querySelector(".sf-err-badge")).toBeTruthy();
     expect(node("demand_history").querySelector(".sf-data")).toBeTruthy();
