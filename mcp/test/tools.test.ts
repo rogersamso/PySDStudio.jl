@@ -2,14 +2,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ChildProcess } from "node:child_process";
 import { connectClient, startMock, stopMock } from "./helpers.js";
 
-const PORT = 8776;
-const URL = `http://127.0.0.1:${PORT}`;
+let URL = "";
 let mock: ChildProcess;
 let c: Awaited<ReturnType<typeof connectClient>>;
 const project = async () => (await fetch(`${URL}/api/project`)).json();
 
 beforeAll(async () => {
-  mock = await startMock(PORT);
+  ({ child: mock, url: URL } = await startMock());       // a free port: tests never collide
   c = await connectClient(URL);
 });
 afterAll(async () => {

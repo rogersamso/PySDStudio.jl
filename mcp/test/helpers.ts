@@ -9,15 +9,19 @@ import { createServer } from "../src/tools.js";
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const MOCK = path.resolve(here, "../../ui/mock/engine.mjs");
 
-/** Start the mock engine on `port`; resolves when it listens. Kill with stopMock (by PID). */
-export async function startMock(port: number): Promise<ChildProcess> {
+/** Start the mock engine on `port` (0: any free port); resolves with its URL once it listens.
+ *  Kill with stopMock (by PID). */
+export async function startMock(port = 0): Promise<{ child: ChildProcess; url: string }> {
   const child = spawn(process.execPath, [MOCK], { env: { ...process.env, PORT: String(port), MOCK_RUN_MS: "60" }, stdio: ["ignore", "pipe", "pipe"] });
-  await new Promise<void>((resolve, reject) => {
+  const url = await new Promise<string>((resolve, reject) => {
     const t = setTimeout(() => reject(new Error("mock engine did not start")), 5000);
-    child.stdout!.on("data", (d) => { if (String(d).includes("mock engine on")) { clearTimeout(t); resolve(); } });
+    child.stdout!.on("data", (d) => {
+      const m = /mock engine on (http:\/\/\S+)/.exec(String(d));
+      if (m) { clearTimeout(t); resolve(m[1]); }
+    });
     child.on("exit", (code) => reject(new Error(`mock engine exited ${code}`)));
   });
-  return child;
+  return { child, url };
 }
 
 export function stopMock(child: ChildProcess | undefined) {

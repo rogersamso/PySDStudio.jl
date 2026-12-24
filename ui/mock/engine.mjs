@@ -340,7 +340,7 @@ const FUNCTIONS = [
 
 project.doc.variables.forEach(recompute);
 
-http.createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   let body = "";
   for await (const c of req) body += c;
@@ -430,4 +430,6 @@ http.createServer(async (req, res) => {
   } catch (e) {
     send(res, 400, { error: e.message });
   }
-}).listen(Number(process.env.PORT ?? 8765), "127.0.0.1", () => console.log(`mock engine on http://127.0.0.1:${process.env.PORT ?? 8765}`));
+});
+// PORT=0: any free port (tests); the line printed names the port it got
+server.listen(Number(process.env.PORT ?? 8765), "127.0.0.1", () => console.log(`mock engine on http://127.0.0.1:${server.address().port}`));
