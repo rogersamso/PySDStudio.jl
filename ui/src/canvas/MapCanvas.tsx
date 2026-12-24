@@ -23,6 +23,7 @@ import { tidyUp } from "./tidy";
 import { perf } from "./perf";
 import { descendants, FULL_ZOOM, isModule } from "./hierarchy";
 import { fmt, useRunViewSync } from "./runView";
+import { miniClass, MiniNode } from "./minimap";
 import { applyNodeChanges } from "./rfchanges";
 import { requestInsertRef } from "./events";
 import { selectionFromFlow } from "./selection";
@@ -218,7 +219,7 @@ function MapInner() {
       for (const [k, q] of Object.entries(plan.clouds)) if (!cur.layout.clouds[k]) clouds[k] = q;
       const regions: Record<string, { x: number; y: number; w: number; h: number; title: string }> = {};
       for (const [k, r] of Object.entries(plan.regions)) if (!cur.layout.regions[k]) regions[k] = r;
-      await useProject.getState().send([{ op: "layout", set: { nodes: nodesSet, clouds, regions } }]);
+      await useProject.getState().send([{ op: "layout", auto: true, set: { nodes: nodesSet, clouds, regions } }]);
       dropPlaced([...Object.keys(nodesSet), ...Object.keys(clouds).map((k) => "cloud:" + k)]);
     })().catch((e) => { placing.current = false; useProject.getState().setError(String(e)); });
   }, [project, vars, placed]);
@@ -236,7 +237,7 @@ function MapInner() {
         const cur = useProject.getState().project;
         if (!cur) return;
         const again = planModules(cur, useProject.getState().vars, useCanvas.getState().placed);
-        if (again) await useProject.getState().send([{ op: "layout", set: again }]);
+        if (again) await useProject.getState().send([{ op: "layout", auto: true, set: again }]);
       } finally { modulesBusy.current = false; }
     }, 80 + Math.random() * 400);
   }, [project, vars, placed]);
@@ -581,8 +582,8 @@ function MapInner() {
       >
         {!DEBUG.has("nobg") && <Background gap={24} size={1} />}
         <Controls showInteractive={false} position="bottom-left" />
-        {!DEBUG.has("nominimap") && <MiniMap pannable zoomable position="bottom-right" nodeStrokeWidth={2}
-          nodeColor={(n) => (n.type === "region" ? "var(--island)" : n.type === "stock" ? "var(--stock)" : "var(--link)")} />}
+        {!DEBUG.has("nominimap") && <MiniMap pannable zoomable position="bottom-right" nodeComponent={MiniNode}
+          nodeClassName={miniClass} nodeBorderRadius={2} />}
         {drag && <DragPreview drag={drag} />}
       </ReactFlow>
       <div className="sf-map-actions">

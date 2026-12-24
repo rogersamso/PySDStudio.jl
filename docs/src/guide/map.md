@@ -191,7 +191,10 @@ The Inspector also has a "Find a variable…" box when nothing is selected.
 - The buttons at the bottom left zoom in, zoom out and **fit the view** to
   the whole model.
 - The small overview map at the bottom right can be dragged and scrolled
-  too.
+  too. It outlines the modules and fills the components, and shows the
+  variables in their kind's colour (stocks plum, flows peach, the pills in
+  their own colours), so even a model of thousands of variables reads at a
+  glance.
 - Double-click a module or component card to zoom to it (see
   [Modules and lenses](modules.md)).
 

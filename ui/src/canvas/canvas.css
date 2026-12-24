@@ -227,6 +227,20 @@
 .sf-map-actions .sf-motion { width: 30px; padding: 4px 0; text-align: center; }
 .sf-map-actions .sf-motion.off { opacity: .55; }
 .sf-map .react-flow__minimap-mask { fill: color-mix(in srgb, var(--canvas-bg) 55%, transparent); }
+/* minimap shapes (minimap.tsx): strokes keep their width on screen, so regions and variables stay
+   visible on maps tens of thousands of pixels wide; modules are outlined, components filled */
+.sf-map .sf-mini { stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.sf-map .sf-mini-module { fill: var(--mini-module); stroke: var(--mini-module-line); stroke-width: 2px; }
+.sf-map .sf-mini-region { fill: var(--mini-region); stroke: var(--mini-region-line); }
+.sf-map .sf-mini-stock { fill: var(--stock); stroke: var(--stock); stroke-width: 3px; }
+.sf-map .sf-mini-flow { fill: var(--flow); stroke: var(--flow); stroke-width: 3px; }
+.sf-map .sf-mini-cloud { fill: var(--cloud); stroke: none; }
+.sf-map .sf-mini-auxiliary { fill: var(--p-aux-bd); stroke: var(--p-aux-bd); stroke-width: 2.5px; }
+.sf-map .sf-mini-parameter { fill: var(--p-param-bd); stroke: var(--p-param-bd); stroke-width: 2.5px; }
+.sf-map .sf-mini-lookup { fill: var(--p-lookup-bd); stroke: var(--p-lookup-bd); stroke-width: 2.5px; }
+.sf-map .sf-mini-data { fill: var(--p-data-bd); stroke: var(--p-data-bd); stroke-width: 2.5px; }
+.sf-map .sf-mini-initial { fill: var(--p-init-bd); stroke: var(--p-init-bd); stroke-width: 2.5px; }
+.sf-map .sf-mini-sel { stroke: var(--accent); stroke-width: 3px; }
 .react-flow__controls-button { background: var(--panel); border-bottom-color: var(--line); color: var(--fg); fill: var(--fg); }
 .react-flow__controls-button:hover { background: var(--hover); }
 
