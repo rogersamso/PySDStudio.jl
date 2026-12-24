@@ -66,6 +66,21 @@ code, .mono { font-family: var(--mono); font-size: 0.95em; }
 .app-canvas { position: relative; min-width: 0; min-height: 0; }
 .app-side { border-left: 1px solid var(--line); background: var(--panel); overflow: hidden; position: relative; min-height: 0; }
 .app-results { border-top: 1px solid var(--line); background: var(--panel); }
+
+/* focus mode and a collapsed side panel (shell/layout.ts): the map takes the room */
+.app.side-hidden .app-main { grid-template-columns: 1fr 0; }
+.app.side-hidden .app-side { display: none; }
+.app.focus .app-results { display: none; }
+.app.fullscreen.focus .app-status { display: none; }
+.side-edge { position: absolute; z-index: 6; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1;
+  box-shadow: var(--shadow); }
+.side-edge:hover { color: var(--accent); }
+.side-edge.close { top: 50%; right: 0; width: 16px; height: 40px; margin-top: -20px; border-radius: 6px 0 0 6px; border-right: none; box-shadow: none; font-size: 14px; }
+.app.side-hidden .codeview { right: 0; }
+.side-edge.open { top: 50%; right: 0; height: 56px; margin-top: -28px; padding: 0 6px; border-radius: 6px 0 0 6px; border-right: none;
+  writing-mode: vertical-rl; font-size: 12px; }
+.side-edge.open span { font-size: 11px; letter-spacing: 0.04em; }
 .app-status { border-top: 1px solid var(--line); background: var(--panel-2); }
 .app-error { position: fixed; bottom: 34px; left: 50%; transform: translateX(-50%); background: var(--error); z-index: 100;
   color: white; padding: 8px 14px; border-radius: var(--radius); cursor: pointer; max-width: 70%; box-shadow: var(--shadow); }
@@ -121,6 +136,29 @@ input[type=checkbox] { accent-color: var(--accent); margin: 0; }
 .tb-btn.attn { color: var(--accent); }
 .tb-label { font-size: 12px; }
 .tb-run:empty { display: none; }
+.tb-label.tb-touch { display: none; }
+
+/* touch screens: no hover tooltips, fingers not cursors. Labels under the icons and
+   hit targets of at least 44 px; the desktop look is unchanged. */
+@media (pointer: coarse) {
+  .toolbar { height: auto; min-height: 52px; padding: 2px 6px; overflow-x: auto; scrollbar-width: none; }
+  .tb-brand span { display: none; }
+  .tb-project { max-width: 140px; }
+  .tb-group { padding: 0 3px; }
+  .tb-btn { flex-direction: column; justify-content: center; gap: 1px; min-width: 46px; height: 48px; padding: 2px 4px; }
+  .tb-btn .tb-label, .tb-label.tb-touch { display: block; font-size: 10.5px; line-height: 1.1; white-space: nowrap; }
+  .modal .icon-btn, .codeview-head .icon-btn { min-width: 40px; min-height: 40px; }
+  .modal .btn { min-height: 40px; padding-left: 14px; padding-right: 14px; }
+  .codeview-head .tab { min-height: 40px; }
+  .fd-item { padding: 10px 10px; min-height: 44px; }
+  .fd-path input { min-height: 40px; }
+  .fd-up { gap: 4px; padding: 0 10px; width: auto; }
+  .statusbar { height: 32px; }
+  .sb-autosave, .sb-diag { height: 28px; padding: 0 10px; }
+  .side-resize { width: 16px; left: 0; }
+  .side-edge.close { width: 28px; height: 56px; margin-top: -28px; }
+  .side-edge.open { height: 72px; margin-top: -36px; padding: 0 10px; }
+}
 
 /* ---- status bar ---- */
 .statusbar { display: flex; align-items: center; gap: 12px; padding: 0 10px; height: 24px; font-size: 11.5px; }
@@ -131,6 +169,9 @@ input[type=checkbox] { accent-color: var(--accent); margin: 0; }
 .sb-path { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-diag { display: inline-flex; align-items: center; gap: 3px; border: none; background: none; cursor: pointer; color: var(--muted); font-size: 11.5px; padding: 0 4px; height: 20px; border-radius: 4px; }
 .sb-diag:hover { background: var(--hover); }
+.sb-autosave { border: 1px solid var(--line-2); background: none; cursor: pointer; color: var(--muted); font-size: 11px; padding: 0 6px; height: 18px; border-radius: 9px; }
+.sb-autosave:hover { background: var(--hover); }
+.sb-autosave.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .sb-diag.has-err { color: var(--error); } .sb-diag.has-warn { color: var(--warn); }
 .sb-diag svg { margin-left: 4px; }
 
@@ -167,6 +208,7 @@ input[type=checkbox] { accent-color: var(--accent); margin: 0; }
 .side-panel { display: flex; flex-direction: column; height: 100%; }
 .side-resize { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 5; }
 .side-resize:hover { background: var(--accent-soft); }
+.side-resize { touch-action: none; }
 .side-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 0; padding: 4px 4px 0; border-bottom: 1px solid var(--line); background: var(--panel-2); flex: none; }
 .side-tab { border: none; background: none; padding: 5px 5px 6px; white-space: nowrap; font-size: 11.5px !important; cursor: pointer; font-size: 12px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; gap: 4px; align-items: center; }
 .side-tab:hover { color: var(--fg); }

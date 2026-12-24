@@ -73,11 +73,18 @@ export interface Subscription {
   close: () => void;
 }
 
+/** No message (events or the engine's 15 s pings) for this long: the stream is dead, reconnect. */
+export const STALE_MS = 45_000;
+/** Back on the page (tablet woken up) and no message for this long: reconnect at once. */
+export const VISIBLE_STALE_MS = 20_000;
+
 /**
  * Subscribe to the engine's event stream. `onOpen(reconnected)` runs every time the stream
  * (re)connects: after a reconnect, events may have been missed, so the caller re-fetches.
  * EventSource retries by itself after a network error; when it gives up (CLOSED, e.g. the
- * engine answered an error or a proxy dropped the stream) a new one is made, with back-off.
+ * engine answered an error) a new one is made, with back-off. A stream can also die without
+ * an error (a sleeping tablet, a proxy that lost the engine): a watchdog makes a new one when
+ * nothing, not even a ping, came for STALE_MS, or VISIBLE_STALE_MS when the page comes back.
  */
 export function subscribe(onEvent: (e: ServerEvent) => void, onOpen?: (reconnected: boolean) => void): Subscription {
   let es: EventSource | null = null;
@@ -85,31 +92,51 @@ export function subscribe(onEvent: (e: ServerEvent) => void, onOpen?: (reconnect
   let closed = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let delay = 1000;
+  let last = Date.now();
   const start = () => {
     if (closed) return;
-    es = new EventSource(`/api/events?token=${encodeURIComponent(token())}`);
-    es.onopen = () => {
+    clearTimeout(retry);
+    es?.close();
+    last = Date.now();
+    const me = new EventSource(`/api/events?token=${encodeURIComponent(token())}`);
+    es = me;
+    me.onopen = () => {
+      if (es !== me) return;
       delay = 1000;
+      last = Date.now();
       const again = opened;
       opened = true;
       onOpen?.(again);
     };
-    es.onerror = () => {
-      if (closed || !es || es.readyState !== EventSource.CLOSED) return;   // the browser retries
-      es.close();
+    me.onerror = () => {
+      if (closed || es !== me || me.readyState !== EventSource.CLOSED) return;   // the browser retries
+      me.close();
       retry = setTimeout(start, delay);
       delay = Math.min(delay * 2, 30000);
     };
-    for (const type of ["ops", "project", "diagnostics", "run"]) {
-      es.addEventListener(type, (m) => {
+    for (const type of ["ops", "project", "diagnostics", "run", "ping"]) {
+      me.addEventListener(type, (m) => {
+        if (es !== me) return;
+        last = Date.now();
         let data: ServerEvent;
         try { data = JSON.parse((m as MessageEvent).data); } catch { return; }
         onEvent(data);
       });
     }
   };
+  const watchdog = setInterval(() => { if (Date.now() - last > STALE_MS) start(); }, 5000);
+  const onVisible = () => {
+    if (document.visibilityState === "visible" && Date.now() - last > VISIBLE_STALE_MS) start();
+  };
+  document.addEventListener("visibilitychange", onVisible);
   start();
   return {
-    close: () => { closed = true; clearTimeout(retry); es?.close(); },
+    close: () => {
+      closed = true;
+      clearTimeout(retry);
+      clearInterval(watchdog);
+      document.removeEventListener("visibilitychange", onVisible);
+      es?.close();
+    },
   };
 }

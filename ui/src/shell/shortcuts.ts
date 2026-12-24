@@ -5,6 +5,7 @@
 //   Delete / Backspace    delete the selected variables (deleteVariable)
 //   V or Esc select · S stock · F flow · A auxiliary · P parameter · K lookup · L link · R region
 //   /                     window event "pysdstudio:search" (for whoever offers search)
+//   Ctrl/Cmd+Shift+F      focus mode: the map fills the window (shell/layout.ts)
 //
 // Delete/Backspace act only outside the side panel, toolbar and results.
 // Shortcuts other than Ctrl+S are ignored while typing (inputs, textareas, selects,
@@ -17,6 +18,7 @@
 // with addShortcut().
 import { useTool, type Tool } from "../canvas/tools";
 import { save, undo, redo, deleteSelection } from "./actions";
+import { useLayout } from "./layout";
 
 export interface KeyLike {
   key: string; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean; altKey?: boolean;
@@ -49,7 +51,7 @@ export const TOOL_KEYS: Record<string, Tool> = {
   v: "select", s: "stock", f: "flow", a: "auxiliary", p: "parameter", k: "lookup", l: "link", r: "region",
 };
 
-export type Action = "save" | "undo" | "redo" | "delete" | "search" | { tool: Tool };
+export type Action = "save" | "undo" | "redo" | "delete" | "search" | "focus" | { tool: Tool };
 
 /** What a key press means, or null. Pure: tested without a DOM. */
 export function actionFor(e: KeyLike): Action | null {
@@ -60,6 +62,7 @@ export function actionFor(e: KeyLike): Action | null {
   if (mod && !e.altKey) {
     if (key === "z") return e.shiftKey ? "redo" : "undo";
     if (key === "y") return "redo";
+    if (key === "f" && e.shiftKey) return "focus";
     return null;
   }
   if (e.altKey) return null;
@@ -89,6 +92,7 @@ export function run(a: Action) {
   else if (a === "redo") void redo();
   else if (a === "delete") void deleteSelection();
   else if (a === "search") window.dispatchEvent(new CustomEvent("pysdstudio:search"));
+  else if (a === "focus") useLayout.getState().toggleFocus();
   else useTool.getState().setTool(a.tool);
 }
 

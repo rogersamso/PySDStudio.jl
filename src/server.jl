@@ -69,6 +69,10 @@ end
 
 const KEEPALIVE_SECONDS = Ref(15.0)
 
+# Every KEEPALIVE_SECONDS a `ping` event `{version}` goes to the stream. Clients
+# watch for it: a stream that stays silent is dead even when the socket looks
+# open (a tablet waking up, a proxy that lost its upstream), so they reconnect;
+# a version ahead of theirs means they missed events, so they re-fetch.
 function _events(s::Session)
     resp = HTTP.sse_stream(200)
     stream = resp.body
@@ -78,7 +82,7 @@ function _events(s::Session)
         while isopen(stream)
             sleep(KEEPALIVE_SECONDS[])
             try
-                _sse_comment(stream, "keepalive")
+                _sse_ping(stream, lock(() -> s.project["version"], s.lock))
             catch
                 break
             end
@@ -91,6 +95,9 @@ end
 # an SSE comment line (`: text`), which EventSource ignores
 _sse_comment(stream::HTTP.SSEStream, text) =
     lock(() -> write(stream.buffer, ": $text\n\n"), stream.lock)
+
+_sse_ping(stream::HTTP.SSEStream, version) =
+    isopen(stream) ? write(stream, HTTP.SSEEvent("{\"type\":\"ping\",\"version\":$version}"; event = "ping")) : error("closed")
 
 # ---------------------------------------------------------------------------
 # the engine core's routes

@@ -524,11 +524,18 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
       return text(modelSummary(await engine.post<Project>("/api/project/import", { path, into })));
     }, { destructiveHint: true });
 
-  tool("save_model", "Save the model as DSL files (+ layout). First save of a new model needs `path` (a folder).",
-    { path: z.string().optional().describe("Folder to save to (absolute). Default: where it was opened/saved.") },
-    async ({ path }) => {
-      const r = await engine.post<{ path: string; files: string[] }>("/api/project/save", path ? { path } : {});
-      return text(`Saved to ${r.path}: ${r.files.join(", ") || "(no files reported)"}`);
+  tool("save_model", "Save the model as DSL files (+ layout). First save of a new model needs `path` (a folder). " +
+    "`name` saves it as a new model name (\"Save as\"): the model, its main file <name>.jl and layout are renamed.",
+    {
+      path: z.string().optional().describe("Folder to save to (absolute). Default: where it was opened/saved."),
+      name: z.string().optional().describe("New model name (a Julia identifier), to rename the model while saving."),
+    },
+    async ({ path, name }) => {
+      const body: { path?: string; name?: string } = {};
+      if (path) body.path = path;
+      if (name) body.name = name;
+      const r = await engine.post<{ path: string; name?: string; files: string[] }>("/api/project/save", body);
+      return text(`Saved${r.name ? ` ${r.name}` : ""} to ${r.path}: ${r.files.join(", ") || "(no files reported)"}`);
     });
 
   // ---------------------------------------------------------------- run

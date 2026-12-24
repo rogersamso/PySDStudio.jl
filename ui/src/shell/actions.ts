@@ -22,12 +22,14 @@ export async function save(path?: string, name?: string): Promise<boolean> {
   if (!path && !p.path) { useUi.getState().setDialog("saveAs"); return false; }
   // let blur commits reach the engine first
   await new Promise((r) => setTimeout(r, 150));
-  try {
-    const r = await api.save(path, name);
-    const cur = useProject.getState().project;
-    if (cur) useProject.setState({ project: { ...cur, path: r.path, name: r.name ?? cur.name, dirty: false } });
-    return true;
-  } catch (e) { fail(e); return false; }
+  try { await writeProject(path, name); return true; } catch (e) { fail(e); return false; }
+}
+
+/** Save without touching focus (autosave: the user may be typing). Throws on failure. */
+export async function writeProject(path?: string, name?: string): Promise<void> {
+  const r = await api.save(path, name);
+  const cur = useProject.getState().project;
+  if (cur) useProject.setState({ project: { ...cur, path: r.path, name: r.name ?? cur.name, dirty: false }, savedAt: Date.now() });
 }
 
 // open/import/new: false on failure (the file dialog then stays open)

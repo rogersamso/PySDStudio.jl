@@ -100,26 +100,30 @@ The first buttons of the toolbar work on files:
 | Open… | Opens a project folder, or its main `.jl` file. |
 | Import .mdl / XMILE… | Translates a model from another SD tool into a new project (see [Import and export](import-export.md)). |
 | Save | Saves the model (Ctrl+S). |
-| Save as… | Saves the model into a new project folder. |
+| Save as… | Saves the model into a new project folder, optionally under a new name. |
 
 When you start the editor without a `path`, you get an empty model called
 `model`, with time running from 0 to 100 years in steps of 1.
 
 The Open, Import and Save as dialogs are small file browsers: click a
-folder to select it, double-click to go into it, use the arrow button for
-the parent folder, or type a folder in the box at the top and press Enter.
-They only show folders under your home folder.
+folder to go into it, click a file to select it and double-click it (or
+use the main button) to open it. Use the arrow button for the parent
+folder, or type a folder in the box at the top and press Enter. To open a
+project folder, go into it and press "Open this folder". They only show
+folders under your home folder.
 
 If the open model has unsaved changes, New, Open and Import first ask
 whether to continue without saving.
 
 ## Where your model is saved
 
-A model is a **project folder**. Save as asks where to put it and for the
-name of the new project folder (it suggests the model's name), and writes
-the model's files into `<folder>/<name>/`. Keep the suggested name: the
-files inside are always named after the model (the name shown in the
-toolbar), whatever you type.
+A model is a **project folder**. Save as asks where to put it and for a
+name (it suggests the model's name), and writes the model's files into
+`<folder>/<name>/`. A new name **renames the model**: the main file
+`<name>.jl`, the `<name> = Model(…)` line, the drawing `<name>.studio.json`
+and the name shown in the toolbar all take it, and the dialog says so
+before you save. The name must be a Julia name that no variable,
+component, dimension or input of the model already uses.
 
 ![The Save as dialog](../assets/guide/save-as.png)
 
@@ -147,8 +151,34 @@ folder works well with git.
 
 Save (Ctrl+S) writes to the project's folder. A model that was never saved
 opens the Save as dialog instead. The model's name in the toolbar shows a
-dot when there are unsaved changes, and the browser warns you if you try to
-close the tab with unsaved changes.
+dot when there are unsaved changes, the status bar at the bottom says
+"unsaved changes" or when the model was last saved ("saved 10 s ago"), and
+the browser warns you if you try to close or reload the tab with unsaved
+changes.
+
+### Autosave
+
+The **autosave** switch in the status bar saves the model by itself 10
+seconds after your last change. It is off until you switch it on: saving
+rewrites the model's files, and you may prefer to decide when that happens
+(for example when the folder is in git, or you also edit the files by
+hand). The browser remembers the choice. Autosave only writes a model that
+already has a folder: save a new model once with Save as first (the switch
+then reads "on (save once first)"). If an autosave fails, a message says
+why and the editor tries again after your next change.
+
+## Tablets and touch screens
+
+The editor works on a tablet in the browser. On a touch screen the toolbar
+shows a short name under each button (there are no tooltips without a
+mouse) and the buttons are larger. On a screen narrower than about 1300
+pixels the side panel starts hidden; use **Focus map** and **Full screen**
+in the toolbar to give the map the whole screen (see
+[The map](map.md#Give-the-map-more-room)). In the file dialogs, one tap goes into
+a folder or opens a file. If the tablet loses the connection for a moment
+(for example when the screen turns off), the editor catches up with the
+model by itself when it reconnects, including models opened meanwhile by
+another tab or an AI assistant.
 
 ## Next steps
 
@@ -163,6 +193,3 @@ close the tab with unsaved changes.
 - One model is open at a time per editor.
 - The Open, Import and Save as dialogs can't browse outside your home
   folder.
-- Save as can't rename a model: with a name other than the model's, the
-  folder gets the new name but the files inside keep the old one (the
-  dialog's "Writes …" hint says otherwise).

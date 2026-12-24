@@ -26,6 +26,8 @@ const emit = (type, data) => {
   for (const c of clients) c.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
 };
 // the project was replaced: a light event, clients GET /api/project (design.md §5)
+// every $MOCK_PING_MS (default 15 s) a ping {version}, as the engine: clients spot dead streams
+setInterval(() => emit("ping", { type: "ping", version: project.version }), Number(process.env.MOCK_PING_MS ?? 15000)).unref();
 const emitProject = (by) =>
   emit("project", { type: "project", version: project.version, name: project.name, path: project.path ?? null, by });
 const varById = (id) => project.doc.variables.find((v) => v.id === id);

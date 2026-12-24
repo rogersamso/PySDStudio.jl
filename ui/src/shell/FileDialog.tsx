@@ -6,6 +6,7 @@ import { Icon } from "./icons";
 import { openProject, importModel, save, newProject } from "./actions";
 import type { DialogMode } from "./ui";
 import { isIdentifier } from "../panels/lib/util";
+import { clickAction, coarsePointer } from "./fileClicks";
 
 const IMPORT_EXT = /\.(mdl|xmile|stmx|itmx)$/i;
 const OPEN_EXT = /\.jl$/i;
@@ -21,23 +22,6 @@ function parent(dir: string) {
   const i = dir.replace(/\/$/, "").lastIndexOf("/");
   return i <= 0 ? "/" : dir.slice(0, i);
 }
-
-/** A touch screen (no precise pointer, no hover): one tap opens a file. */
-export function coarsePointer(): boolean {
-  return typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
-}
-
-/**
- * What a click on an entry does: a folder opens on one click (any pointer); a file is
- * selected, or opened at once on a touch screen. The second click of a double-click
- * (`detail > 1`) is ignored, so it can't land on the entry that replaced the folder.
- */
-export function clickAction(entry: { dir: boolean }, detail: number, coarse: boolean): "open" | "select" | null {
-  if (detail > 1) return null;
-  if (entry.dir) return "open";
-  return coarse ? "open" : "select";
-}
-
 
 export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>; onClose: () => void }) {
   const project = useProject((s) => s.project);
@@ -97,7 +81,8 @@ export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>;
         {mode !== "new" && (
           <>
             <div className="fd-path">
-              <button className="icon-btn" title="Parent folder" onClick={() => load(parent(dir))}><Icon.Up /></button>
+              <button className="icon-btn fd-up" title="Parent folder" aria-label="Parent folder" onClick={() => load(parent(dir))}>
+                <Icon.Up /><span className="tb-label tb-touch" aria-hidden="true">Up</span></button>
               <input value={dir} onChange={(e) => setDir(e.target.value)} onKeyDown={(e) => e.key === "Enter" && load(dir)}
                 aria-label="Folder" spellCheck={false} />
             </div>

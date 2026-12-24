@@ -12,6 +12,8 @@ export interface ProjectState {
   runs: RunRecord[];
   activeRun: string | null;
   error: string | null;
+  /** when the open project was last saved (ms), by any client; null = not since it was opened */
+  savedAt: number | null;
 
   load: (p: Project) => void;
   send: (ops: Op[]) => Promise<void>;
@@ -96,8 +98,9 @@ export const useProject = create<ProjectState>((set, get) => ({
   runs: [],
   activeRun: null,
   error: null,
+  savedAt: null,
 
-  load: (p) => set({ project: p, vars: index(p), selection: [] }),
+  load: (p) => set({ project: p, vars: index(p), selection: [], savedAt: null }),
 
   send: async (ops) => {
     let done!: () => void;
@@ -131,6 +134,7 @@ export const useProject = create<ProjectState>((set, get) => ({
 // while one is in flight runs once more after it, and only the newest answer is kept.
 
 let reloading: Promise<void> | null = null;
+const PING_GRACE_MS = 2000;
 let reloadAgain = false;
 
 /** Fetch the open project from the engine and show it. Coalesces concurrent calls. */
@@ -183,7 +187,20 @@ export function onEvent(e: ServerEvent) {
         return;
       }
       const np = applyPatch(p, e.patch, e.version);
-      useProject.setState({ project: np, vars: index(np) });
+      useProject.setState(e.patch.dirty === false
+        ? { project: np, vars: index(np), savedAt: Date.now() }          // a save (ours or another client's)
+        : { project: np, vars: index(np) });
+      break;
+    }
+    case "ping": {
+      // the engine is ahead: an event was lost. The ops event of a fresh edit can trail the
+      // ping by a moment, so look again shortly before fetching everything.
+      const p = s.project;
+      if (!p || e.version <= p.version) return;
+      setTimeout(() => {
+        const q = useProject.getState().project;
+        if (q && e.version > q.version) void reload();
+      }, PING_GRACE_MS);
       break;
     }
     case "diagnostics": {

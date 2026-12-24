@@ -6,12 +6,13 @@ On a Mac, use Cmd (⌘) wherever this page says Ctrl.
 
 | Keys | Action | Notes |
 |---|---|---|
-| Ctrl+S | Save | Also works while you type (the field is saved first). A model never saved opens Save as. |
+| Ctrl+S | Save | Also works while you type (the field is saved first) and in the dialogs. A model never saved opens Save as. |
 | Ctrl+Z | Undo | Not while typing in a field or an equation: there it undoes the typing. |
 | Ctrl+Shift+Z or Ctrl+Y | Redo | As for undo. |
-| Ctrl+Enter | Run the model | Not inside an equation or code box. |
+| Ctrl+Enter | Run the model | Inside an equation or a code block: saves it, then runs. |
 | Delete or Backspace | Delete the selection | Variables (with their pipes, clouds and links) and empty regions. Not while the keyboard is in the side panel, the toolbar or the results panel. |
 | / | Find a variable | Opens the search box on the map. |
+| Ctrl+Shift+F | Focus map | Hides the side and results panels so the map fills the window; again to bring them back. |
 
 ## Drawing tools
 
@@ -45,6 +46,7 @@ Alt).
 | Keys | Action |
 |---|---|
 | Enter | Save the equation (or accept the highlighted suggestion when the list is open) |
+| Ctrl+Enter | Save the equation and run the model |
 | Shift+Enter | New line |
 | Esc | Close the suggestion list; otherwise put back the equation as it was |
 | Tab | Accept the suggestion; turn `\Delta`-style names into characters (`Δ`); jump to the next placeholder of an inserted template |
@@ -52,7 +54,11 @@ Alt).
 | Ctrl+Z, Ctrl+Shift+Z | Undo and redo the typing |
 
 In the code blocks of the Code tab, Enter starts a new line and
-**Ctrl+Enter** saves the block.
+**Ctrl+Enter** saves the block and runs the model.
+
+The shortcuts of the "Everywhere" and "Drawing tools" tables work in the
+lens window too. While the Open, Import, Save as or New dialog is open,
+only Ctrl+S and the dialog's own keys work.
 
 ## Fields of the side panel
 
@@ -77,8 +83,9 @@ In the code blocks of the Code tab, Enter starts a new line and
 
 | Keys or gesture | Action |
 |---|---|
-| Click | Select a folder or file |
-| Double-click | Go into a folder, or open/import a file |
+| Click | Go into a folder; select a file |
+| Double-click a file | Open or import it |
+| Tap (touch screen) | Go into a folder, or open/import a file |
 | ↑ / ↓ | Select the previous or next item (in the list) |
 | Enter | Go into the selected folder or open the selected file; in the folder box, show that folder |
 | Backspace | Go to the parent folder (in the list) |
@@ -118,13 +125,10 @@ In the code blocks of the Code tab, Enter starts a new line and
 | Plot | Double-click | Zoom out again |
 | Results panel | Drag its top edge | Make it taller or shorter |
 | Side panel | Drag its left edge | Make it wider or narrower |
+| Map's right edge | Click the › or "‹ Panel" tab | Hide or show the side panel |
 | Runs list | Click a finished run | Make it the active run |
 | Insert menu | Enter / Esc | Insert the first match / close the menu |
 
 ## Current limitations
 
-- While the keyboard focus is inside the lens window (for example after
-  clicking a variable there), the shortcuts of the "Everywhere" and
-  "Drawing tools" tables do nothing, except Ctrl+Enter. Click the map
-  first.
 - The keys can't be changed.

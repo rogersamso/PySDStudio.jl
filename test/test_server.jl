@@ -24,6 +24,8 @@
 
         # events
         events = Channel{Any}(100)
+        pings = Channel{Any}(100)
+        P.KEEPALIVE_SECONDS[] = 0.5
         sse = @async try
             HTTP.open("GET", url * "/api/events?token=secret") do io
                 buf = ""
@@ -32,7 +34,9 @@
                     while (k = findfirst("\n\n", buf)) !== nothing
                         chunk, buf = buf[1:first(k)-1], buf[last(k)+1:end]
                         m = match(r"event: (\w+)\ndata: (.*)"s, chunk)
-                        m === nothing || put!(events, (m.captures[1], JSON3.read(m.captures[2])))
+                        m === nothing && continue
+                        m.captures[1] == "ping" ? put!(pings, JSON3.read(m.captures[2])) :
+                            put!(events, (m.captures[1], JSON3.read(m.captures[2])))
                     end
                 end
             end
@@ -40,6 +44,10 @@
         end
         timedwait(() -> length(s.clients) > 0, 10)
         @test length(s.clients) == 1
+        # the stream pings with the project's version (clients detect dead streams and gaps)
+        timedwait(() -> isready(pings), 10)
+        @test take!(pings).version == s.project["version"]
+        P.KEEPALIVE_SECONDS[] = 15.0
 
         r = post("/api/ops", Dict("ops" => [Dict("op" => "updateVariable", "id" => "room_temperature",
                                                    "set" => Dict("value" => "75"))]))

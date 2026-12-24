@@ -292,8 +292,9 @@ type Op =
 In `updateVariable.set` and `updateComponent.set`, a field set to `null`
 removes that optional field (limits, title, description, nonnegative, input,
 output, inputDefault, parts, rate, …): JSON can't carry `undefined`.
-After `POST /api/project/save` the engine emits a `project` event (or an `ops`
-event whose patch has `dirty: false`) so every client sees the saved state.
+After `POST /api/project/save` the engine bumps `version` and emits an `ops`
+event with no ops whose patch is `{dirty: false, path, name}`, so every client
+sees the saved state, the folder and (Save as a new name) the new model name.
 
 Layout operations are not pushed on undo separately from the edit that made
 them when sent in the same batch. Pure moves (`layout` alone) are undoable.
@@ -314,11 +315,11 @@ and download links can't send headers). JSON in and out. Errors: `{error: string
 | POST `/api/project/new` | `{name}` | `Project` |
 | POST `/api/project/open` | `{path}` (folder or main .jl) | `Project` |
 | POST `/api/project/import` | `{path, into?}` (.mdl/.xmile/.stmx; folder to write) | `Project` |
-| POST `/api/project/save` | `{path?}` | `{path, files: string[]}` |
+| POST `/api/project/save` | `{path?, name?}` (`name`: Save as a new model name) | `{path, name, files: string[]}` |
 | GET `/api/project/code` | | `{files: {[relpath]: string}}` (what save would write) |
 | POST `/api/ops` | `{ops, baseVersion?}` | `{version, applied: Op[], patch}` |
 | POST `/api/undo`, `/api/redo` | | `{version}` |
-| GET `/api/events` | | SSE: `ops`, `project` (whole project replaced), `diagnostics`, `run` |
+| GET `/api/events` | | SSE: `ops`, `project` (project replaced: `{version, name, path, by}`), `diagnostics`, `run` |
 | POST `/api/check` | `{units?: boolean}` | `{ok, diagnostics: {[id]: Diagnostic[]}, global: Diagnostic[]}` (builds the Model) |
 | POST `/api/expr/deps` | `{expr, component?}` | `{deps: string[], unknown: string[], error?}` |
 | GET `/api/functions` | | `[{name, signature, doc, aka?, category}]` (`aka`: the name in other SD tools, e.g. "IF THEN ELSE") for autocompletion |
@@ -332,6 +333,27 @@ and download links can't send headers). JSON in and out. Errors: `{error: string
 
 Builds are cached by a hash of the generated code; a run rebuilds only when
 the model changed.
+
+**Following the project.** `new`, `open` and `import` replace the project and
+emit a light `project` event `{version, name, path, by}`, never the project
+itself (a large model is megabytes of JSON, too much for one SSE message on a
+tablet or behind a proxy). `version` never goes backwards while the server
+runs: a replaced project's version continues from the previous one. So a client:
+
+- on a `project` event whose `version` is newer than the project it holds,
+  fetches it with `GET /api/project` (its own open/new/import already has it
+  from the answer, at that same version);
+- on an `ops` event that skips a version, fetches the project too;
+- after its event stream reconnects (EventSource retries by itself; a client
+  makes a new one when the browser gives up), fetches the project and the runs,
+  since events may have been lost meanwhile.
+
+**Saving under a new name.** `save` with `name` renames the model: the project
+`name`, the main file `<name>.jl`, the `<name> = Model(…)` object and the
+layout `<name>.studio.json`. The name must be a Julia identifier not used by a
+component, variable, dimension or input of the model (400 otherwise). Saving
+under a new name into the project's own folder removes the old main file and
+layout there, so the folder keeps one model.
 
 ## 6. UI
 
@@ -368,7 +390,19 @@ the model changed.
   elements, compare runs, sliders from `limits` for parameters, CSV/XLSX
   export. Hover a node → sparkline of the last run.
 - Keyboard: S stock, F flow, A auxiliary, P parameter, L link, Del, Ctrl+Z/Y,
-  Ctrl+S, / search.
+  Ctrl+S, / search, Ctrl+Enter run (in the equation editor: commit, then run).
+  Ctrl+S works everywhere, also while typing; the other keys are left to text
+  fields while typing. A modal dialog (`aria-modal="true"`: the file dialogs)
+  blocks all but Ctrl+S; a non-modal window (the lens window) gets every key.
+- Unsaved changes: the browser warns before leaving the page; autosave is
+  opt-in (off by default, remembered by the browser), saves 10 s after the last
+  change, and never writes a project that has no folder yet.
+- Map focus mode (Ctrl+Shift+F) hides the side and results panels; the side
+  panel collapses on its own and resizes from its left edge; a Full screen
+  button uses the Fullscreen API. Hidden panels don't reopen on selection.
+- Touch screens (`pointer: coarse`): toolbar buttons show a short label under
+  the icon and are at least 44 px; in the file dialog one tap opens a folder or
+  a file.
 
 ## 7. MCP server (`mcp/`)
 

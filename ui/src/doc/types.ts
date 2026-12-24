@@ -214,4 +214,6 @@ export type ServerEvent =
   /** the open project was replaced (open/import/new): fetch it with GET /api/project */
   | { type: "project"; version: number; name: string; path: string | null; by: string }
   | { type: "diagnostics"; diagnostics: Record<string, Diagnostic[]>; global: Diagnostic[] }
-  | { type: "run"; run: RunRecord };
+  | { type: "run"; run: RunRecord }
+  /** every 15 s: the stream is alive; `version` = the project's, to spot missed events */
+  | { type: "ping"; version: number };

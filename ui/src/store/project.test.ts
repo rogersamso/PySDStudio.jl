@@ -100,6 +100,33 @@ describe("project events", () => {
   });
 });
 
+describe("pings", () => {
+  it("a ping at our version does nothing; one ahead re-fetches after a grace period", async () => {
+    vi.useFakeTimers();
+    try {
+      onEvent({ type: "ping", version: 5 });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(h.calls).toBe(0);
+      h.served = project("old", 8, ["a", "b"]);
+      onEvent({ type: "ping", version: 8 });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(h.calls).toBe(0);                              // the ops event may still be coming
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(h.calls).toBe(1);
+      expect(useProject.getState().project?.version).toBe(8);
+    } finally { vi.useRealTimers(); }
+  });
+  it("a ping ahead is forgotten when the ops event arrives in time", async () => {
+    vi.useFakeTimers();
+    try {
+      onEvent({ type: "ping", version: 6 });
+      onEvent({ type: "ops", ops: [], version: 6, by: "mcp", patch: {} });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(h.calls).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+});
+
 describe("event stream reconnect", () => {
   it("re-fetches the project and runs after a reconnect, not on the first open", async () => {
     h.served = project("old", 5);

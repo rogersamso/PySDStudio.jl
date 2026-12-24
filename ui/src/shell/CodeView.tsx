@@ -68,7 +68,7 @@ export function CodeView({ onClose }: { onClose: () => void }) {
         </div>
         <div className="tb-spacer" />
         {loading && <span className="muted small">updating…</span>}
-        <button className="icon-btn" title="Copy this file" onClick={() => current && navigator.clipboard?.writeText(files[current] ?? "")}>⧉</button>
+        <button className="icon-btn" title="Copy this file" aria-label="Copy this file" onClick={() => current && navigator.clipboard?.writeText(files[current] ?? "")}>⧉</button>
         <button className="icon-btn" title="Close" onClick={onClose}><Icon.X /></button>
       </div>
       {err && <div className="fd-err">{err}</div>}
