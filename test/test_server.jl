@@ -89,6 +89,17 @@
 
         r = post("/api/project/open", Dict("path" => joinpath(DSL, "regions")))
         @test r.status == 200 && body(r).name == "m"
+        # opened without a layout file: the client's automatic placement leaves it clean, also after undo
+        @test !body(r).dirty && isempty(body(r).layout.nodes)
+        id = first(body(r).doc.variables).id
+        r = post("/api/ops", Dict("ops" => [Dict("op" => "layout", "auto" => true,
+                                                  "set" => Dict("nodes" => Dict(id => Dict("x" => 1, "y" => 2))))]))
+        @test r.status == 200 && !haskey(body(r).patch, :dirty)
+        @test !body(get("/api/project")).dirty
+        vu = body(get("/api/project")).version
+        @test body(post("/api/undo", Dict())).version == vu            # nothing to undo
+        p = body(get("/api/project"))
+        @test !p.dirty && p.layout.nodes[Symbol(id)].x == 1
         @test post("/api/project/open", Dict("path" => "/nonexistent")).status == 404
         r = post("/api/project/new", Dict("name" => "fresh"))
         @test body(r).name == "fresh" && length(body(r).doc.components) == 1

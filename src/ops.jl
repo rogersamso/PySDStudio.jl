@@ -109,6 +109,11 @@ Apply a batch of operations atomically: validate and apply each on a
 snapshot, recompute deps, bump the version, mark the project dirty, push undo
 and emit an `ops` event. Returns `{version, applied, patch}`. Throws
 [`ApiError`](@ref) (and changes nothing) when an operation is invalid.
+
+A batch made only of automatic layout operations (`{op: "layout", auto: true}`:
+positions a client computed for nodes that had none) is not an edit: it keeps
+`dirty` as it was and touches neither undo nor redo (undoing an edit that
+predates it may drop those positions; the client then places the nodes again).
 """
 function apply_ops!(s::Session, ops::AbstractVector; by::AbstractString = "?")
     ops = Any[plain(op) for op in ops]
@@ -130,12 +135,16 @@ function apply_ops!(s::Session, ops::AbstractVector; by::AbstractString = "?")
         _refresh!(work["doc"], st)
         patch = diff_patch(before, work)
         work["version"] = before["version"] + 1
-        work["dirty"] = true
-        patch["dirty"] = true
         s.project = work
-        push!(s.undo, before)
-        length(s.undo) > 500 && popfirst!(s.undo)
-        empty!(s.redo)
+        if is_automatic(ops)
+            work["dirty"] = get(before, "dirty", false)
+        else
+            work["dirty"] = true
+            patch["dirty"] = true
+            push!(s.undo, before)
+            length(s.undo) > 500 && popfirst!(s.undo)
+            empty!(s.redo)
+        end
         Dict{String,Any}("version" => work["version"], "applied" => ops, "patch" => patch)
     end
     emit!(s, "ops", Dict("ops" => ops, "version" => result["version"], "by" => by, "patch" => result["patch"]))
@@ -160,6 +169,16 @@ function apply_ops(project::AbstractDict, ops::AbstractVector)
     work["dirty"] = true
     return work, patch
 end
+
+"""
+    is_automatic(ops) -> Bool
+
+True when a non-empty batch holds only automatic layout operations
+(`{op: "layout", auto: true}`), which don't count as edits (see [`apply_ops!`](@ref)).
+"""
+is_automatic(ops::AbstractVector) =
+    !isempty(ops) && all(op -> op isa AbstractDict && get(op, "op", nothing) == "layout" &&
+                               get(op, "auto", false) === true, ops)
 
 # what a batch touched: the variables whose deps to recompute (all, after a structural change)
 mutable struct _BatchState

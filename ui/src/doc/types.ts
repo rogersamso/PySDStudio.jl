@@ -158,6 +158,8 @@ export type Op =
   | { op: "deleteCode"; id: string }
   | {
       op: "layout";
+      /** positions computed for nodes that had none: not an edit (keeps `dirty`, no undo) */
+      auto?: boolean;
       set: {
         nodes?: Record<string, NodeLayout | null>;
         flows?: Record<string, FlowLayout | null>;

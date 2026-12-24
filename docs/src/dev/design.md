@@ -284,7 +284,7 @@ type Op =
   | { op: "setTime"; time: Partial<TimeSettings> }
   | { op: "setNumerics"; numerics: "julia" | "python" }
   | { op: "setCode"; block: CodeBlock } | { op: "deleteCode"; id: string }
-  | { op: "layout"; set: Partial<Layout> }                             // merge: nodes/flows/clouds/regions/links by key; null deletes a key
+  | { op: "layout"; set: Partial<Layout>; auto?: boolean }             // merge: nodes/flows/clouds/regions/links by key; null deletes a key
   | { op: "setLenses"; lenses: Lens[] } | { op: "setStories"; stories: Story[] }
   | { op: "groupByTitlePrefix"; seps?: string[] };                    // §3.4: group = title prefix (default seps "-", ":", ".")
 ```
@@ -304,6 +304,16 @@ them when sent in the same batch. Pure moves (`layout` alone) are undoable.
 Server on `127.0.0.1:<port>` (default 8765, `studio(; port)`). Every `/api`
 request needs header `Authorization: Bearer <token>` (random token per start,
 printed, put in the URL the launcher opens as `#token=…`, written to
+**Automatic layout is not an edit.** When a client places nodes that have no
+position (a model opened without a layout file, variables an MCP tool added),
+it sends `{op: "layout", auto: true, set}`. A batch made only of such
+operations bumps the version and emits its patch (without `dirty`), but keeps
+the project's `dirty` flag as it was and touches neither undo nor redo. So
+opening a model leaves it clean, undo never "un-places" nodes, and a redo
+survives a placement. Undoing an edit older than a placement may drop those
+positions; the client then places the nodes again. Clients merge a patch
+without `dirty` keeping their current flag.
+
 `~/.pysdstudio/server.json` `{url, token, pid}` so the MCP server finds it).
 `/api/events` and `/api/runs/:id/export` also accept `?token=` (EventSource
 and download links can't send headers). JSON in and out. Errors: `{error: string, details?: any}` with 4xx/5xx.

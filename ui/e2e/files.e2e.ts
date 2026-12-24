@@ -29,6 +29,27 @@ describe("file dialogs", () => {
     expect(await page.locator(".react-flow__node").count()).toBeGreaterThan(0);
   });
 
+  it("Open: a model without positions is placed and stays clean (also after undo)", async () => {
+    await page.getByTitle(/^Open…/).click();
+    const dialog = page.getByRole("dialog", { name: "Open a model" });
+    await goTo(page, `${env().home}/models/unplaced`);
+    await dialog.getByRole("option", { name: "unplaced.jl" }).dblclick();
+    await dialog.waitFor({ state: "detached" });
+    // the map places every variable and the engine keeps the positions…
+    await expect.poll(async () => Object.keys((await engineProject()).layout.nodes).length, { timeout: 20_000 }).toBeGreaterThan(3);
+    await page.locator('.react-flow__node[data-id="teacup_temperature"]').waitFor();
+    // …without counting as an edit
+    expect((await engineProject()).dirty).toBe(false);
+    await expect.poll(() => page.getByTestId("save-state").innerText()).toBe("saved");
+    await page.locator(".sf-map .react-flow__pane").click({ position: { x: 20, y: 20 } });
+    await page.keyboard.press("ControlOrMeta+z");                   // nothing to undo
+    await page.waitForTimeout(300);
+    const after = await engineProject();
+    expect(after.dirty).toBe(false);
+    expect(Object.keys(after.layout.nodes).length).toBeGreaterThan(3);
+    expect(await page.getByTestId("save-state").innerText()).toBe("saved");
+  });
+
   it("Save as: a new folder and model name; the status bar shows where", async () => {
     await page.getByTitle("Save as…").click();
     const dialog = page.getByRole("dialog", { name: "Save as" });

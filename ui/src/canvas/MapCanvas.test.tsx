@@ -412,7 +412,8 @@ describe("MapCanvas auto-placement", () => {
     calls = spySend();
     render(<MapCanvas />);
     await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0), { timeout: 10_000 });
-    const set = (calls[0][0] as Extract<Op, { op: "layout" }>).set;
-    expect(Object.keys(set.nodes!)).toEqual(["new_aux"]);
+    const op = calls[0][0] as Extract<Op, { op: "layout" }>;
+    expect(op.auto).toBe(true);                       // computed positions: not an edit
+    expect(Object.keys(op.set.nodes!)).toEqual(["new_aux"]);
   });
 });

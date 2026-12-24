@@ -369,8 +369,10 @@ const server = http.createServer(async (req, res) => {
     if (p === "/api/ops") {
       const before = clone(project), patch = {};
       try { for (const op of json.ops) apply(op, patch); } catch (e) { project = before; throw e; }
-      undo.push(before); redo.length = 0;
-      project.version += 1; project.dirty = true; patch.dirty = true;
+      // automatic layout (positions for unplaced nodes) is not an edit: no dirty, no undo
+      const auto = json.ops.length > 0 && json.ops.every((op) => op.op === "layout" && op.auto === true);
+      if (!auto) { undo.push(before); redo.length = 0; project.dirty = true; patch.dirty = true; }
+      project.version += 1;
       emit("ops", { type: "ops", ops: json.ops, version: project.version, by, patch });
       return send(res, 200, { version: project.version, applied: json.ops, patch });
     }
