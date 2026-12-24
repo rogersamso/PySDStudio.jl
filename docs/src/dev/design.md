@@ -440,11 +440,35 @@ they are live and undoable:
   then xarray subscript code. Unconverted expressions become placeholders with
   an error diagnostic. Coverage measured on the corpus (official PySD → .py →
   DSL → same results), reported in docs/src/dev/corpus.md.
+- **R1, layout:** overlap removal for imported sketches (minimum movement,
+  the author's layout kept); a two-step automatic layout for models without a
+  sketch (layered stock-and-flow chains, then constrained stress placement of
+  auxiliaries around them); incremental placement of new variables next to
+  their neighbours (nothing else moves).
 - **R2:** sensitivity (one at a time, ForwardDiff derivatives, many runs,
   Morris/Sobol via GlobalSensitivity.jl), NaN-derivative finder, Monte Carlo
   (Measurements), XMILE export.
-- **R3:** feedback loops (detection, polarity, loop dominance/LTM), graph
-  analysis (centrality, cycles), calibration to data, Tauri desktop shell.
+- **R2, spatial models:** a map lens for models with region or cell
+  dimensions (PySD.jl's spatial support): a subscripted variable drawn as
+  coloured regions or a raster at the time cursor, a tap on a place plots its
+  series; the diagram itself is unchanged (`forest[cell]` stays one tank).
+- **R2, agents (Agents.jl):** an agent population as a block on the map with
+  ports, like a module's: inputs it reads from the system dynamics part,
+  aggregates it gives back; links drawn as usual. Inside: the agent type's
+  properties as a table and its step rules as Julia code (the code editor,
+  MCP tools for both). Coupled runs through PySD.jl's stepping interface
+  (`init`/`step!`, CommonSolve); agents drawn in their space (grid, map,
+  network) in a space lens that follows the time cursor, the map lens when
+  they live on the model's cells; aggregates and several seeds in the results
+  panel. The agent model stays a plain Agents.jl file.
+- **R2, layout:** the module overview laid out by dependencies (layered, or
+  rectangle packing), bundled links between modules at intermediate zoom.
+- **R3:** feedback loops (detection, polarity, loop dominance/LTM) with a loop
+  lens (a chosen loop drawn as a circle with its polarity), graph analysis
+  (centrality, cycles), calibration to data, Tauri desktop shell.
+- **R3, state charts for agents:** agent behaviour drawn as states and
+  transitions (rates, conditions, timeouts on the arrows), generating the
+  Agents.jl step rules; the code stays editable.
 
 ## 9. Conventions
 
