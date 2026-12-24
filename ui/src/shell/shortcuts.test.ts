@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionFor, isTypingTarget } from "./shortcuts";
+import { actionFor, inModal, isTypingTarget } from "./shortcuts";
 
 function el(html: string, sel?: string): HTMLElement {
   const d = document.createElement("div");
@@ -15,7 +15,9 @@ describe("shortcuts guard", () => {
     expect(isTypingTarget(el("<textarea></textarea>"))).toBe(true);
     expect(isTypingTarget(el("<select></select>"))).toBe(true);
     expect(isTypingTarget(el('<div contenteditable="true"></div>'))).toBe(true);
-    expect(isTypingTarget(el('<div class="cm-editor"><div class="cm-content"><span>x</span></div></div>', "span"))).toBe(true);
+    expect(isTypingTarget(el('<div class="cm-editor"><div class="cm-content" contenteditable="true"><span>x</span></div></div>', "span"))).toBe(true);
+    // a read-only CodeMirror (the code view) is not a text field
+    expect(isTypingTarget(el('<div class="cm-editor" tabindex="0"><div class="cm-content" contenteditable="false"><span>x</span></div></div>', "span"))).toBe(false);
     expect(isTypingTarget(el("<button>b</button>"))).toBe(false);
     expect(isTypingTarget(null)).toBe(false);
   });
@@ -41,5 +43,24 @@ describe("shortcuts guard", () => {
   it("Delete does nothing in the panels", () => {
     const btn = el('<aside class="app-side"><button>x</button></aside>', "button");
     expect(actionFor({ key: "Delete", target: btn })).toBeNull();
+  });
+  it("a modal dialog blocks all but Ctrl+S; a non-modal window gets everything", () => {
+    const modalBtn = el('<div role="dialog" aria-modal="true"><button>x</button></div>', "button");
+    expect(inModal(modalBtn)).toBe(true);
+    expect(actionFor({ key: "s", ctrlKey: true, target: modalBtn })).toBe("save");
+    expect(actionFor({ key: "z", ctrlKey: true, target: modalBtn })).toBeNull();
+    expect(actionFor({ key: "Delete", target: modalBtn })).toBeNull();
+    expect(actionFor({ key: "s", target: modalBtn })).toBeNull();
+    const modalInput = el('<div role="dialog" aria-modal="true"><input></div>', "input");
+    expect(actionFor({ key: "s", ctrlKey: true, target: modalInput })).toBe("save");
+
+    const lens = el('<section class="app-canvas"><div class="sf-lens-window" role="dialog" aria-label="Lens"><div class="node" tabindex="0">n</div></div></section>', ".node");
+    expect(inModal(lens)).toBe(false);
+    expect(actionFor({ key: "s", target: lens })).toEqual({ tool: "stock" });
+    expect(actionFor({ key: "Delete", target: lens })).toBe("delete");
+    expect(actionFor({ key: "z", ctrlKey: true, target: lens })).toBe("undo");
+    expect(actionFor({ key: "y", ctrlKey: true, target: lens })).toBe("redo");
+    expect(actionFor({ key: "s", metaKey: true, target: lens })).toBe("save");
+    expect(actionFor({ key: "/", target: lens })).toBe("search");
   });
 });

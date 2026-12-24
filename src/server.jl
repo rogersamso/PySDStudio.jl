@@ -69,6 +69,10 @@ end
 
 const KEEPALIVE_SECONDS = Ref(15.0)
 
+# Every KEEPALIVE_SECONDS a `ping` event `{version}` goes to the stream. Clients
+# watch for it: a stream that stays silent is dead even when the socket looks
+# open (a tablet waking up, a proxy that lost its upstream), so they reconnect;
+# a version ahead of theirs means they missed events, so they re-fetch.
 function _events(s::Session)
     resp = HTTP.sse_stream(200)
     stream = resp.body
@@ -78,7 +82,7 @@ function _events(s::Session)
         while isopen(stream)
             sleep(KEEPALIVE_SECONDS[])
             try
-                _sse_comment(stream, "keepalive")
+                _sse_ping(stream, lock(() -> s.project["version"], s.lock))
             catch
                 break
             end
@@ -91,6 +95,9 @@ end
 # an SSE comment line (`: text`), which EventSource ignores
 _sse_comment(stream::HTTP.SSEStream, text) =
     lock(() -> write(stream.buffer, ": $text\n\n"), stream.lock)
+
+_sse_ping(stream::HTTP.SSEStream, version) =
+    isopen(stream) ? write(stream, HTTP.SSEEvent("{\"type\":\"ping\",\"version\":$version}"; event = "ping")) : error("closed")
 
 # ---------------------------------------------------------------------------
 # the engine core's routes
@@ -129,7 +136,7 @@ end
 
 route!("POST", "/api/project/save") do req, params, s
     b = json_body(req)
-    save_project!(s, get(b, "path", nothing); by = client_id(req))
+    save_project!(s, get(b, "path", nothing); name = get(b, "name", nothing), by = client_id(req))
 end
 
 route!("GET", "/api/project/code") do req, params, s
@@ -197,28 +204,60 @@ route!("GET", "/api/fs/list") do req, params, s
 end
 
 """
-    save_project!(s::Session, path = nothing; by = "?") -> Dict
+    save_project!(s::Session, path = nothing; name = nothing, by = "?") -> Dict
 
 Write the open project into `path` (default: its own folder), mark it clean
-and emit an `ops` event with patch `{dirty: false}`. Returns `{path, files}`.
+and emit an `ops` event with patch `{dirty: false, path, name}`. Returns
+`{path, name, files}`.
+
+`name` renames the model while saving ("Save as" a new name): the project
+name, so the main file `<name>.jl`, the model object `<name> = Model(…)` and
+the layout `<name>.studio.json` all take it. It must be a Julia identifier
+that no component, variable, dimension or input of the model uses. Saving
+under a new name into the project's own folder removes the old main file and
+layout there, so the folder holds one model.
 """
-function save_project!(s::Session, path = nothing; by::AbstractString = "?")
+function save_project!(s::Session, path = nothing; name = nothing, by::AbstractString = "?")
     res = lock(s.lock) do
         p = s.project
         dir = path === nothing ? p["path"] : expanduser(String(path))
         dir === nothing && throw(ApiError(400, "the project has no folder yet: give a path"))
         dir = abspath(dir)
-        files = write_project(p, dir)
         q = copy(p)
+        old = p["name"]
+        if name !== nothing && name != old
+            q["name"] = _check_model_name(p["doc"], name)
+        end
+        files = write_project(q, dir)
+        if q["name"] != old && p["path"] !== nothing && abspath(p["path"]) == dir
+            for f in ("$old.jl", "$old.studio.json")
+                rm(joinpath(dir, f); force = true)
+            end
+        end
         q["path"] = dir
         q["dirty"] = false
         q["version"] = p["version"] + 1
         s.project = q
-        (dir, files, q["version"])
+        (dir, q["name"], files, q["version"])
     end
-    dir, files, version = res
-    emit!(s, "ops", Dict("ops" => Any[], "version" => version, "by" => by, "patch" => Dict("dirty" => false)))
-    return Dict("path" => dir, "files" => files)
+    dir, newname, files, version = res
+    emit!(s, "ops", Dict("ops" => Any[], "version" => version, "by" => by,
+                         "patch" => Dict("dirty" => false, "path" => dir, "name" => newname)))
+    return Dict("path" => dir, "name" => newname, "files" => files)
+end
+
+# a new model name: a Julia identifier that names nothing else in the model
+function _check_model_name(doc, name)
+    (name isa AbstractString && Base.isidentifier(name)) ||
+        throw(ApiError(400, "the model name must be a valid Julia name"))
+    taken = Set{String}()
+    foreach(c -> push!(taken, c["id"]), doc["components"])
+    foreach(v -> push!(taken, v["name"]), doc["variables"])
+    foreach(d -> push!(taken, d["name"], d["name"] * "_elements"), doc["dimensions"])
+    foreach(i -> push!(taken, i["name"]), doc["inputs"])
+    isempty(doc["inputs"]) || push!(taken, "inputs")
+    name in taken && throw(ApiError(400, "`$name` already names something in the model: choose another model name"))
+    return String(name)
 end
 
 # ---------------------------------------------------------------------------

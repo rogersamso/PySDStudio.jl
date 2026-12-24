@@ -19,7 +19,7 @@ The tools it gets:
 |---|---|
 | read | `get_model`, `get_variable`, `list_dimensions`, `list_functions`, `get_code`, `check_model`, `list_runs`, `get_results` |
 | edit | `add_stock`, `add_flow`, `add_variable`, `update_variable`, `rename_variable`, `delete_variable`, `connect_flow`, `add_component`, `set_dimension`, `set_time`, `set_input`, `apply_ops`, `undo`, `redo` |
-| project | `new_model`, `open_model`, `import_model`, `save_model` |
+| project | `new_model`, `open_model`, `import_model`, `save_model` (with `name`, it saves the model under a new name) |
 | run | `run_model` (with parameter values for that run only, if you like) |
 
 ## Set it up

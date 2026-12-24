@@ -42,6 +42,7 @@ Equations are Julia expressions, written as PySD.jl's DSL writes them:
 value of `x`, `sum_over(x, region)`. Click in the equation box and type.
 
 - **Enter** saves the equation; **Shift+Enter** starts a new line.
+- **Ctrl+Enter** (Cmd+Enter on a Mac) saves the equation and runs the model.
 - **Esc** puts back the equation as it was.
 - Clicking somewhere else also saves.
 
@@ -212,7 +213,8 @@ kind. They are saved in `units.jl`.
 The **Code** tab of the side panel holds Julia code kept exactly as you
 write it: helper functions, types or constants that equations call. Each
 block has a file name; add one with "Add code block". In a block, Enter
-starts a new line and **Ctrl+Enter** (or leaving the editor) saves it.
+starts a new line and **Ctrl+Enter** saves it and runs the model (leaving
+the editor saves it too).
 
 ## Problems
 
@@ -236,8 +238,6 @@ Save would write, one tab per file, updated as you edit. It is read-only;
 
 ## Current limitations
 
-- Ctrl+Enter inside an equation adds a blank line instead of running the
-  model: click outside the equation first.
 - Generated code can't be edited in the Code view; write Julia helper code
   in the Code tab of the side panel.
 - The Grid editor works for parameters over one or two dimensions only.

@@ -105,17 +105,28 @@ end
 """
     set_project!(s::Session, project::Dict{String,Any}; by = "engine")
 
-Replace the open project, clear undo and redo, and emit a `project` event.
+Replace the open project, clear undo and redo, and emit a light `project`
+event `{version, name, path, by}`: clients fetch the project with
+`GET /api/project` (a large model is megabytes of JSON, too much for one SSE
+message on a slow client). `project["version"]` continues from the replaced
+project's (it never goes backwards while the server runs), so a client can
+tell a project it already holds from a new one by the version alone.
 """
 function set_project!(s::Session, project::Dict{String,Any}; by::AbstractString = "engine")
     lock(s.lock) do
+        project["version"] = max(Int(get(project, "version", 0)), Int(s.project["version"]) + 1)
         s.project = project
         empty!(s.undo)
         empty!(s.redo)
     end
-    emit!(s, "project", Dict("project" => project, "by" => by))
+    emit!(s, "project", project_event(project, by))
     return project
 end
+
+"The light payload of a `project` event (docs/src/dev/design.md §5)."
+project_event(project::AbstractDict, by::AbstractString) =
+    Dict{String,Any}("version" => project["version"], "name" => project["name"],
+                     "path" => project["path"], "by" => String(by))
 
 """
     empty_project(name) -> Dict{String,Any}

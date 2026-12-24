@@ -153,7 +153,11 @@ describe("pysdstudio MCP tools", () => {
     r = await c.call("get_code");
     expect(r.text).toMatch(/predator_prey\.jl/);
     r = await c.call("save_model", { path: "/tmp/pp" });
-    expect(r.text).toMatch(/Saved to \/tmp\/pp/);
+    expect(r.text).toMatch(/Saved predator_prey to \/tmp\/pp/);
+    r = await c.call("save_model", { path: "/tmp/pp2", name: "pp2" });
+    expect(r.text).toMatch(/Saved pp2 to \/tmp\/pp2/);
+    expect((await project()).name).toBe("pp2");
+    expect((await project()).dirty).toBe(false);
     r = await c.call("list_runs");
     expect(r.text).toMatch(/baseline/);
     r = await c.call("list_functions", { search: "smooth" });

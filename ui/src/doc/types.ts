@@ -204,10 +204,16 @@ export interface Patch {
   lenses?: Lens[];
   stories?: Story[];
   dirty?: boolean;
+  /** after a save: the folder and (Save as a new name) the model name */
+  path?: string;
+  name?: string;
 }
 
 export type ServerEvent =
   | { type: "ops"; ops: Op[]; version: number; by: string; patch: Patch }
-  | { type: "project"; project: Project }
+  /** the open project was replaced (open/import/new): fetch it with GET /api/project */
+  | { type: "project"; version: number; name: string; path: string | null; by: string }
   | { type: "diagnostics"; diagnostics: Record<string, Diagnostic[]>; global: Diagnostic[] }
-  | { type: "run"; run: RunRecord };
+  | { type: "run"; run: RunRecord }
+  /** every 15 s: the stream is alive; `version` = the project's, to spot missed events */
+  | { type: "ping"; version: number };

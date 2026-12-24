@@ -43,6 +43,9 @@ export const Icon = {
   Info: (p: P) => <Svg {...p}><circle cx="8" cy="8" r="6" /><path d="M8 7.5v4M8 5h0" /></Svg>,
   Play: (p: P) => <Svg {...p}><path d="M4.5 3v10l8-5z" /></Svg>,
   Grid: (p: P) => <Svg {...p}><rect x="2" y="2" width="12" height="12" rx="1" /><path d="M2 6h12M2 10h12M6 2v12M10 2v12" /></Svg>,
+  Focus: (p: P) => <Svg {...p}><path d="M2 5.5V2h3.5M14 5.5V2h-3.5M2 10.5V14h3.5M14 10.5V14h-3.5" /><rect x="5" y="5" width="6" height="6" rx="1" /></Svg>,
+  Fullscreen: (p: P) => <Svg {...p}><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" /></Svg>,
+  FullscreenExit: (p: P) => <Svg {...p}><path d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4" /></Svg>,
   Sheet: (p: P) => <Svg {...p}><rect x="2" y="2" width="12" height="12" rx="1" /><path d="M2 6h12M6 6v8" /></Svg>,
 };
 

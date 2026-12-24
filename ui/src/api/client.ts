@@ -40,7 +40,9 @@ export const api = {
   newProject: (name: string) => call<Project>("POST", "/api/project/new", { name }),
   open: (path: string) => call<Project>("POST", "/api/project/open", { path }),
   import: (path: string, into?: string) => call<Project>("POST", "/api/project/import", { path, into }),
-  save: (path?: string) => call<{ path: string; files: string[] }>("POST", "/api/project/save", { path }),
+  /** `name`: Save as a new model name (renames the model, its main file and layout) */
+  save: (path?: string, name?: string) =>
+    call<{ path: string; name: string; files: string[] }>("POST", "/api/project/save", { path, name }),
   code: () => call<{ files: Record<string, string> }>("GET", "/api/project/code"),
   ops: (ops: Op[], baseVersion?: number) =>
     call<{ version: number; applied: Op[]; patch: Patch }>("POST", "/api/ops", { ops, baseVersion }),
@@ -66,11 +68,75 @@ export const api = {
       "GET", `/api/fs/list?path=${encodeURIComponent(path ?? "")}`),
 };
 
-/** Subscribe to the engine's event stream. Returns an unsubscribe function. */
-export function subscribe(onEvent: (e: ServerEvent) => void): () => void {
-  const es = new EventSource(`/api/events?token=${encodeURIComponent(token())}`);
-  for (const type of ["ops", "project", "diagnostics", "run"]) {
-    es.addEventListener(type, (m) => onEvent(JSON.parse((m as MessageEvent).data)));
-  }
-  return () => es.close();
+export interface Subscription {
+  /** stop listening */
+  close: () => void;
+}
+
+/** No message (events or the engine's 15 s pings) for this long: the stream is dead, reconnect. */
+export const STALE_MS = 45_000;
+/** Back on the page (tablet woken up) and no message for this long: reconnect at once. */
+export const VISIBLE_STALE_MS = 20_000;
+
+/**
+ * Subscribe to the engine's event stream. `onOpen(reconnected)` runs every time the stream
+ * (re)connects: after a reconnect, events may have been missed, so the caller re-fetches.
+ * EventSource retries by itself after a network error; when it gives up (CLOSED, e.g. the
+ * engine answered an error) a new one is made, with back-off. A stream can also die without
+ * an error (a sleeping tablet, a proxy that lost the engine): a watchdog makes a new one when
+ * nothing, not even a ping, came for STALE_MS, or VISIBLE_STALE_MS when the page comes back.
+ */
+export function subscribe(onEvent: (e: ServerEvent) => void, onOpen?: (reconnected: boolean) => void): Subscription {
+  let es: EventSource | null = null;
+  let opened = false;
+  let closed = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let delay = 1000;
+  let last = Date.now();
+  const start = () => {
+    if (closed) return;
+    clearTimeout(retry);
+    es?.close();
+    last = Date.now();
+    const me = new EventSource(`/api/events?token=${encodeURIComponent(token())}`);
+    es = me;
+    me.onopen = () => {
+      if (es !== me) return;
+      delay = 1000;
+      last = Date.now();
+      const again = opened;
+      opened = true;
+      onOpen?.(again);
+    };
+    me.onerror = () => {
+      if (closed || es !== me || me.readyState !== EventSource.CLOSED) return;   // the browser retries
+      me.close();
+      retry = setTimeout(start, delay);
+      delay = Math.min(delay * 2, 30000);
+    };
+    for (const type of ["ops", "project", "diagnostics", "run", "ping"]) {
+      me.addEventListener(type, (m) => {
+        if (es !== me) return;
+        last = Date.now();
+        let data: ServerEvent;
+        try { data = JSON.parse((m as MessageEvent).data); } catch { return; }
+        onEvent(data);
+      });
+    }
+  };
+  const watchdog = setInterval(() => { if (Date.now() - last > STALE_MS) start(); }, 5000);
+  const onVisible = () => {
+    if (document.visibilityState === "visible" && Date.now() - last > VISIBLE_STALE_MS) start();
+  };
+  document.addEventListener("visibilitychange", onVisible);
+  start();
+  return {
+    close: () => {
+      closed = true;
+      clearTimeout(retry);
+      clearInterval(watchdog);
+      document.removeEventListener("visibilitychange", onVisible);
+      es?.close();
+    },
+  };
 }

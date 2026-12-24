@@ -5,6 +5,8 @@ import { useTool, type Tool } from "../canvas/tools";
 import { Icon } from "./icons";
 import { useUi } from "./ui";
 import { installShortcuts } from "./shortcuts";
+import { installAutosave, installUnsavedGuard } from "./autosave";
+import { fullscreenSupported, toggleFullscreen, useLayout } from "./layout";
 import { save, undo, redo, confirmDiscard } from "./actions";
 import { FileDialog } from "./FileDialog";
 import { CodeView } from "./CodeView";
@@ -13,22 +15,31 @@ import { RunButton } from "../results/RunButton";
 const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 const MOD = isMac ? "⌘" : "Ctrl+";
 
-const TOOLS: { tool: Tool; label: string; key: string; icon: (p: { size?: number }) => React.ReactElement }[] = [
-  { tool: "select", label: "Select", key: "V", icon: Icon.Select },
-  { tool: "stock", label: "Stock", key: "S", icon: Icon.Stock },
-  { tool: "flow", label: "Flow", key: "F", icon: Icon.Flow },
-  { tool: "auxiliary", label: "Auxiliary", key: "A", icon: Icon.Auxiliary },
-  { tool: "parameter", label: "Parameter", key: "P", icon: Icon.Parameter },
-  { tool: "lookup", label: "Lookup", key: "K", icon: Icon.Lookup },
-  { tool: "link", label: "Link", key: "L", icon: Icon.Link },
-  { tool: "region", label: "Region (component)", key: "R", icon: Icon.Region },
+// `short`: the visible label on touch screens (no hover tooltips there), see index.css
+const TOOLS: { tool: Tool; label: string; short: string; key: string; icon: (p: { size?: number }) => React.ReactElement }[] = [
+  { tool: "select", label: "Select", short: "Select", key: "V", icon: Icon.Select },
+  { tool: "stock", label: "Stock", short: "Stock", key: "S", icon: Icon.Stock },
+  { tool: "flow", label: "Flow", short: "Flow", key: "F", icon: Icon.Flow },
+  { tool: "auxiliary", label: "Auxiliary", short: "Aux", key: "A", icon: Icon.Auxiliary },
+  { tool: "parameter", label: "Parameter", short: "Param", key: "P", icon: Icon.Parameter },
+  { tool: "lookup", label: "Lookup", short: "Lookup", key: "K", icon: Icon.Lookup },
+  { tool: "link", label: "Link", short: "Link", key: "L", icon: Icon.Link },
+  { tool: "region", label: "Region (component)", short: "Region", key: "R", icon: Icon.Region },
 ];
 
-function Btn(props: { title: string; onClick: () => void; children?: React.ReactNode; active?: boolean; disabled?: boolean; label?: string; className?: string }) {
+/**
+ * A toolbar button. `label` is always shown next to the icon; `short` only on a coarse
+ * pointer (touch), under the icon, where the hover tooltip (`title`) can't be seen.
+ */
+function Btn(props: {
+  title: string; onClick: () => void; children?: React.ReactNode; active?: boolean; disabled?: boolean;
+  label?: string; short?: string; className?: string;
+}) {
+  const text = props.label ?? props.short;
   return (
     <button type="button" className={"tb-btn" + (props.active ? " active" : "") + (props.className ? " " + props.className : "")}
       title={props.title} aria-label={props.title} aria-pressed={props.active} onClick={props.onClick} disabled={props.disabled}>
-      {props.children}{props.label && <span className="tb-label">{props.label}</span>}
+      {props.children}{text && <span className={props.label ? "tb-label" : "tb-label tb-touch"} aria-hidden="true">{text}</span>}
     </button>
   );
 }
@@ -41,14 +52,16 @@ export function Toolbar() {
   const toggleCode = useUi((s) => s.toggleCode);
   const setDialog = useUi((s) => s.setDialog);
   const dialog = useUi((s) => s.dialog);
+  const focus = useLayout((s) => s.focus);
+  const toggleFocus = useLayout((s) => s.toggleFocus);
+  const fullscreen = useLayout((s) => s.fullscreen);
+  const canFullscreen = fullscreenSupported();
 
   useEffect(() => installShortcuts(), []);
+  useEffect(() => installUnsavedGuard(), []);
+  useEffect(() => installAutosave(), []);
   useEffect(() => {
-    const dirty = project?.dirty;
-    document.title = project ? `${dirty ? "● " : ""}${project.name} — PySDStudio` : "PySDStudio";
-    const warn = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    document.title = project ? `${project.dirty ? "● " : ""}${project.name} — PySDStudio` : "PySDStudio";
   }, [project?.name, project?.dirty, project]);
 
   return (
@@ -61,25 +74,31 @@ export function Toolbar() {
         {project ? <>{project.name}{project.dirty && <span className="dirty-dot" title="Unsaved changes">●</span>}</> : "—"}
       </div>
       <div className="tb-group">
-        <Btn title="New model" onClick={() => confirmDiscard() && setDialog("new")}><Icon.New /></Btn>
-        <Btn title="Open… (a project folder or its main .jl)" onClick={() => confirmDiscard() && setDialog("open")}><Icon.Open /></Btn>
-        <Btn title="Import .mdl / XMILE…" onClick={() => confirmDiscard() && setDialog("import")}><Icon.Import /></Btn>
-        <Btn title={`Save (${MOD}S)`} onClick={() => void save()} disabled={!project} className={project?.dirty ? "attn" : ""}><Icon.Save /></Btn>
+        <Btn title="New model" short="New" onClick={() => confirmDiscard() && setDialog("new")}><Icon.New /></Btn>
+        <Btn title="Open… (a project folder or its main .jl)" short="Open" onClick={() => confirmDiscard() && setDialog("open")}><Icon.Open /></Btn>
+        <Btn title="Import .mdl / XMILE…" short="Import" onClick={() => confirmDiscard() && setDialog("import")}><Icon.Import /></Btn>
+        <Btn title={`Save (${MOD}S)`} short="Save" onClick={() => void save()} disabled={!project} className={project?.dirty ? "attn" : ""}><Icon.Save /></Btn>
         <Btn title="Save as…" onClick={() => setDialog("saveAs")} disabled={!project} label="Save as" />
       </div>
       <div className="tb-group">
-        <Btn title={`Undo (${MOD}Z)`} onClick={() => void undo()} disabled={!project}><Icon.Undo /></Btn>
-        <Btn title={`Redo (${MOD}Shift+Z / ${MOD}Y)`} onClick={() => void redo()} disabled={!project}><Icon.Redo /></Btn>
+        <Btn title={`Undo (${MOD}Z)`} short="Undo" onClick={() => void undo()} disabled={!project}><Icon.Undo /></Btn>
+        <Btn title={`Redo (${MOD}Shift+Z / ${MOD}Y)`} short="Redo" onClick={() => void redo()} disabled={!project}><Icon.Redo /></Btn>
       </div>
       <div className="tb-group tb-tools" role="radiogroup" aria-label="Canvas tools">
         {TOOLS.map((t) => (
-          <Btn key={t.tool} title={`${t.label} (${t.key})`} active={tool === t.tool} onClick={() => setTool(t.tool)}>
+          <Btn key={t.tool} title={`${t.label} (${t.key})`} short={t.short} active={tool === t.tool} onClick={() => setTool(t.tool)}>
             <t.icon />
           </Btn>
         ))}
       </div>
       <div className="tb-spacer" />
       <div className="tb-group">
+        <Btn title={`Focus map: hide the side and results panels (${MOD}Shift+F)`} active={focus} onClick={toggleFocus} short="Focus"><Icon.Focus /></Btn>
+        {canFullscreen && (
+          <Btn title={fullscreen ? "Leave full screen (Esc)" : "Full screen"} active={fullscreen} onClick={() => void toggleFullscreen()} short={fullscreen ? "Exit" : "Full"}>
+            {fullscreen ? <Icon.FullscreenExit /> : <Icon.Fullscreen />}
+          </Btn>
+        )}
         <Btn title="Show the generated DSL code" active={codeOpen} onClick={toggleCode} label="Code"><Icon.Code /></Btn>
       </div>
       <div className="tb-group tb-run">{RunButton && <RunButton />}</div>

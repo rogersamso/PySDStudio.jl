@@ -1,11 +1,12 @@
 // Status bar: engine connection, document version, unsaved state, diagnostics count.
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { useProject } from "../store/project";
 import { useUi } from "./ui";
 import { Icon } from "./icons";
 import { useTool } from "../canvas/tools";
 import { countDiagnostics } from "../panels/lib/util";
+import { AUTOSAVE_SECONDS, formatAgo, setAutosave } from "./autosave";
 
 
 export function StatusBar() {
@@ -16,6 +17,14 @@ export function StatusBar() {
   const check = useUi((s) => s.check);
   const setSideTab = useUi((s) => s.setSideTab);
   const tool = useTool((s) => s.tool);
+  const savedAt = useProject((s) => s.savedAt);
+  const autosave = useUi((s) => s.autosave);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {                    // keep "saved 10 s ago" current
+    if (savedAt == null) return;
+    const h = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(h);
+  }, [savedAt]);
 
   useEffect(() => {
     let stop = false;
@@ -33,7 +42,18 @@ export function StatusBar() {
         <span className="sb-dot" />{connected ? "engine" : connected === false ? "engine offline" : "connecting…"}
       </span>
       {project && <span title="Document version (every edit adds one)">v{project.version}</span>}
-      {project && <span className={project.dirty ? "sb-dirty" : "muted"}>{project.dirty ? "unsaved changes" : project.path ? "saved" : "not saved"}</span>}
+      {project && <span className={project.dirty ? "sb-dirty" : "muted"} data-testid="save-state">
+        {project.dirty ? "unsaved changes" : !project.path ? "not saved" : savedAt != null ? `saved ${formatAgo(savedAt, now)}` : "saved"}
+      </span>}
+      {project && (
+        <button className={"sb-autosave" + (autosave ? " on" : "")} aria-pressed={autosave} onClick={() => setAutosave(!autosave)}
+          title={autosave
+            ? (project.path ? `Autosave on: saves ${AUTOSAVE_SECONDS} s after the last change. Click to turn off.`
+              : "Autosave on, but this model has no folder yet: save it once (Save as).")
+            : `Autosave off. Click to save automatically ${AUTOSAVE_SECONDS} s after the last change (models that have a folder).`}>
+          autosave {autosave ? (project.path ? "on" : "on (save once first)") : "off"}
+        </button>
+      )}
       {project?.path && <span className="muted sb-path" title={project.path}>{project.path}</span>}
       <div className="tb-spacer" />
       {selection.length > 1 && <span className="muted">{selection.length} selected</span>}

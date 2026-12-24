@@ -197,6 +197,27 @@ The Inspector also has a "Find a variable…" box when nothing is selected.
 
 When you zoom in far enough, parameters show their value after the name.
 
+## Give the map more room
+
+- **Focus map** (toolbar, or Ctrl+Shift+F) hides the side panel and the
+  results panel so the map fills the window. Press it again to get both
+  panels back as they were. The editor remembers the choice.
+- **Full screen** (toolbar) hides the browser's own bars too, which helps
+  most on a tablet; Esc or the same button leaves it. Full screen together
+  with focus leaves only the toolbar and the map. The button is missing
+  where the browser has no full screen mode.
+- The **side panel** can be hidden on its own with the › tab on the map's
+  right edge and brought back with the "‹ Panel" tab. Drag its left edge
+  to make it wider or narrower; the editor remembers the width.
+
+While the side panel is hidden, selecting a variable doesn't open it (so
+the map keeps its room); open the panel with the "‹ Panel" tab to edit the
+selection in the Inspector, which also leaves focus mode. Renaming on the
+map (double-click, F2 or Enter) still works without it.
+
+On a touch screen narrower than about 1300 pixels the side panel starts
+hidden.
+
 ## What the symbols mean
 
 | Symbol | Meaning |
