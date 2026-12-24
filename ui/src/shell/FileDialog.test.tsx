@@ -29,6 +29,21 @@ beforeEach(() => {
 const names = () => screen.queryAllByRole("option").map((o) => o.textContent);
 
 describe("FileDialog open", () => {
+
+  it("a slow first listing doesn't overwrite a folder typed meanwhile", async () => {
+    let release!: () => void;
+    const slow = new Promise<void>((r) => { release = r; });
+    vi.mocked(api.listDir).mockImplementationOnce(async () => { await slow; return { path: "/home/u", entries: tree["/home/u"] }; });
+    render(<FileDialog mode="open" onClose={() => {}} />);
+    const folder = screen.getByLabelText("Folder") as HTMLInputElement;
+    fireEvent.change(folder, { target: { value: "/home/u/models" } });
+    fireEvent.keyDown(folder, { key: "Enter" });
+    await vi.waitFor(() => expect(names()).toEqual(["sir"]));
+    release();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(names()).toEqual(["sir"]);
+    expect(folder.value).toBe("/home/u/models");
+  });
   it("lists folders first and only .jl files, hides dot files", async () => {
     render(<FileDialog mode="open" onClose={() => {}} />);
     await vi.waitFor(() => expect(names()).toEqual(["models", "main.jl"]));

@@ -33,13 +33,17 @@ export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>;
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
+  // only the newest listing counts: the first folder's answer must not overwrite one typed meanwhile
+  const latest = useRef(0);
   const load = (p?: string) => {
     setErr(null);
+    const n = ++latest.current;
     api.listDir(p).then((r) => {
+      if (n !== latest.current) return;
       setDir(r.path);
       setEntries([...r.entries].filter((e) => !e.name.startsWith(".")).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name)));
       setSel(null);
-    }, (e) => setErr((e as Error).message));
+    }, (e) => { if (n === latest.current) setErr((e as Error).message); });
   };
   useEffect(() => {
     if (mode === "new") return;
