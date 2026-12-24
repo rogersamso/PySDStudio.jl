@@ -8,3 +8,6 @@ mcp/dist/
 .DS_Store
 docs/build/
 .ci-deps/
+ui/coverage/
+mcp/coverage/
+ui/test-results/
