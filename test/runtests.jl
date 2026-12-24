@@ -12,6 +12,7 @@ const DSL = joinpath(FIXTURES, "dsl")
     include("test_server.jl")
     include("test_check.jl")
     include("test_modules.jl")
+    include("test_errors.jl")
     for f in sort(readdir(@__DIR__))
         # tests of the other parts: test_import*.jl, test_runs*.jl, test_sketch*.jl
         (startswith(f, "test_import") || startswith(f, "test_runs") || startswith(f, "test_sketch")) &&
