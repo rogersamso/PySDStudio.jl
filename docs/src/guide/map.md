@@ -27,7 +27,8 @@ bar says so ("tool: flow (Esc to select)").
 
 After one use, a tool goes back to Select by itself. Hold **Shift** while
 you click (or when you release the mouse, for flows, links and regions) to
-keep the tool and add several things in a row.
+keep the tool and add several things in a row. On a touch screen, tap the
+tool again for the next one.
 
 There are no tools for *initial* and *data* variables: add an auxiliary or
 a parameter and change its kind in the inspector.
@@ -35,7 +36,7 @@ a parameter and change its kind in the inspector.
 ## Add a stock or a variable
 
 1. Choose Stock, Auxiliary, Parameter or Lookup.
-2. Click on an empty spot of the map.
+2. Click (or tap) an empty spot of the map.
 3. A name box opens on the new variable. Type the name and press Enter.
 
 New variables get a name like `stock_1` or `auxiliary_1` until you rename
@@ -106,9 +107,13 @@ components and modules.
 - Ctrl+click (Cmd+click on a Mac) adds to the selection.
 - Shift+drag on the map draws a selection box.
 - Click a region's title to select the region.
+- Right-click a variable (or long-press it on a touch screen) for its
+  menu: Rename, Add to selection or Remove from selection, Delete, and for
+  a flow's valve "Slide along its pipe".
 
 With several variables selected, the Inspector offers "Move to…" another
-component and "Delete all".
+component and "Delete all". "Delete all" removes the same things as the
+Delete key: the variables with their pipes, clouds and links.
 
 ## Move things around
 
@@ -118,7 +123,9 @@ a cloud or a region's title.
 - Pipes and arrows follow what you move.
 - When you drag a flow's valve, its pipe is drawn again through the new
   spot.
-- **Alt+drag** a valve to slide it along the pipe it already has.
+- **Alt+drag** a valve to slide it along the pipe it already has. Without
+  a keyboard: choose "Slide along its pipe" in the valve's menu, then drag
+  the valve.
 - When you select a flow together with both its ends and move them all, the
   pipe keeps its shape.
 - Dragging a region by its title moves everything inside it.
@@ -131,16 +138,18 @@ a cloud or a region's title.
 
 ## Rename a variable
 
-Double-click it on the map, or select it and press F2 or Enter. Type the
-new name and press Enter (Esc cancels). You can also edit the name at the
-top of the Inspector.
+Double-click it on the map, or select it and press F2 or Enter, or choose
+Rename in its menu (right-click, or long-press on a touch screen). Type the
+new name and press Enter (Esc cancels; tapping elsewhere keeps the new
+name). You can also edit the name at the top of the Inspector.
 
 Renaming changes every equation that uses the variable.
 
 ## Delete
 
-Select one or more things and press Delete (or Backspace), or use the bin
-button in the Inspector. A deleted flow takes its pipe and clouds with it.
+Select one or more things and press Delete (or Backspace), use the bin
+button in the Inspector, or choose Delete in a variable's menu. A deleted
+flow takes its pipe and clouds with it.
 Flows of a deleted stock stay, with clouds at the free ends.
 
 Equations that used a deleted variable keep its name and show an
@@ -176,7 +185,7 @@ The Inspector also has a "Find a variable…" box when nothing is selected.
 ## Move around the map
 
 - Drag an empty part of the map (with the Select tool) to pan.
-- Use the mouse wheel to zoom.
+- Use the mouse wheel to zoom, or pinch with two fingers.
 - The buttons at the bottom left zoom in, zoom out and **fit the view** to
   the whole model.
 - The small overview map at the bottom right can be dragged and scrolled
@@ -201,7 +210,7 @@ When you zoom in far enough, parameters show their value after the name.
 | Thin curved arrow | information link (one variable used in another's equation) |
 | Stacked shadow and a tag such as `cup` | an array over that dimension |
 | Badge such as `smooth` or `delay` | the equation uses an operator with memory |
-| Red ring and "!" | the variable has an error (hover to read it) |
+| Red ring and "!" | the variable has an error (hover to read it, or select it: the Inspector lists it) |
 | Dashed outline | the variable has a warning |
 
 ## The map after a run
@@ -224,6 +233,27 @@ in the results panel):
 The **time cursor** at the bottom of the map chooses the moment shown; it
 starts at the final time. For an array, the tank and ribbon show the sum of
 its elements.
+
+## On a touch screen
+
+The map works with fingers alone (a tablet with no keyboard and no mouse):
+
+| Gesture | Action |
+|---|---|
+| Tap | Select a stock, flow, variable, pipe, link or region title; tap empty space to clear the selection |
+| Drag (Select tool) | Move what is under the finger; on empty space, pan the map |
+| Two fingers | Pinch to zoom, move them together to pan, with any tool |
+| Long-press a variable | Its menu: Rename, Add to selection / Remove from selection, Delete; for a valve, Slide along its pipe |
+| Long-press a region's title or card | Select region, Zoom to it, Tidy up |
+| Long-press empty space, then drag | Draw a selection box (the box starts once the hint "Drag to draw a selection box" shows) |
+| Tap (Stock, Auxiliary, Parameter, Lookup tool) | Add one there |
+| Drag (Flow, Link or Region tool) | Draw, as with the mouse |
+| Tap a link, then drag its handle | Bend the link |
+
+Pills, valves, clouds, pipes, links, ports and the bend handle have larger
+touch targets when the screen is a touch screen, and the overview map is
+smaller to leave room. Long-press works only with the Select tool, so it
+never gets in the way of drawing.
 
 ## Current limitations
 

@@ -21,6 +21,9 @@ import { editKey, useCanvas } from "../canvas/state";
 import { useTool } from "../canvas/tools";
 import { requestInsertRef } from "../canvas/events";
 import { selectionFromFlow } from "../canvas/selection";
+import { swallowClickAfterLift, useTouchGestures } from "../canvas/useTouch";
+import { toggleInSelection, type Pt } from "../canvas/touch";
+import { NodeMenu, type MenuItem, type MenuState } from "../canvas/NodeMenu";
 import { buildGraph, lensMembers, loopPolarity, loopsThrough, type Graph } from "./graph";
 import { describeQuery, useLens } from "./useLens";
 import { Presenter, StoriesSection } from "./Stories";
@@ -181,7 +184,8 @@ function SavedLens({ lens, lenses, active }: { lens: Lens; lenses: Lens[]; activ
           onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }} />
       ) : (
         <span className="sf-lens-name" onClick={() => useLens.getState().show(lens.query, lens.id)} onDoubleClick={() => { setName(lens.name); setEditing(true); }}
-          title={`${describeQuery(lens.query)} — double-click to rename`}>{lens.name}</span>
+          onContextMenu={(e) => { e.preventDefault(); setName(lens.name); setEditing(true); }}
+          title={`${describeQuery(lens.query)} — double-click (or long-press) to rename`}>{lens.name}</span>
       )}
       <button className="sf-icon-btn" title="Delete lens" onClick={() => {
         useProject.getState().send([{ op: "setLenses", lenses: lenses.filter((l) => l.id !== lens.id) }]);
@@ -319,7 +323,7 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
   // link tool inside a lens: drag from A to B → edit B's equation with A inserted
   const tool = useTool((s) => s.tool);
   const onPointerDown = (e: React.PointerEvent) => {
-    if (useTool.getState().tool !== "link" || e.button !== 0) return;
+    if (useTool.getState().tool !== "link" || e.button !== 0 || !e.isPrimary) return;
     const nodeAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest(".sf-lens-flow .react-flow__node")?.getAttribute("data-id") ?? null;
     const from = nodeAt(e.clientX, e.clientY);
     if (!from || !vars.has(from)) return;
@@ -333,8 +337,40 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
     window.addEventListener("pointerup", up);
   };
 
+  // touch: pinch in every tool, long-press a node for its menu (right-click with a mouse)
+  const root = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const openMenu = (id: string, client: Pt) => {
+    const v = useProject.getState().vars.get(id), el = root.current;
+    if (!v || !el) return;
+    const r = el.getBoundingClientRect();
+    const snapshot = useProject.getState().selection;
+    const inSel = snapshot.includes(id);
+    const items: MenuItem[] = [
+      { label: "Rename", onSelect: () => { useProject.getState().select([id]); useCanvas.getState().setEditing(editKey(id, "lens")); } },
+      { label: "Show on map", onSelect: () => { useProject.getState().select([id]); useCanvas.getState().requestFly(id); } },
+    ];
+    if (inSel && snapshot.length > 1) items.push({ label: "Remove from selection", onSelect: () => useProject.getState().select(toggleInSelection(snapshot, id)) });
+    else if (!inSel) items.push({ label: snapshot.length ? "Add to selection" : "Select", onSelect: () => useProject.getState().select(toggleInSelection(snapshot, id)) });
+    setMenu({ at: { x: client.x - r.left + 8, y: client.y - r.top + 8 }, title: v.name.replace(/_/g, " "), items });
+  };
+  const touch = useTouchGestures({
+    root,
+    getViewport: () => rf.getViewport(),
+    setViewport: (vp) => { void rf.setViewport(vp); },
+    minZoom: 0.05, maxZoom: 3,
+    nativePan: () => useTool.getState().tool === "select",
+    longPress: () => useTool.getState().tool === "select",
+    onLongPress: (hit) => {
+      if (!hit.nodeId) return;
+      swallowClickAfterLift(hit.pointerId);
+      openMenu(hit.nodeId, hit.client);
+    },
+  });
+
   return (
-    <div className={`sf-lens-flow tool-${tool}`} onPointerDownCapture={onPointerDown}>
+    <div ref={root} className={`sf-lens-flow tool-${tool}`} onPointerDownCapture={onPointerDown}>
       {tooMany && <div className="sf-lens-note">{members.ids.size} variables: too many to draw in a lens. Narrow the filter.</div>}
       {!tooMany && positions && members.ids.size === 0 && <div className="sf-lens-note">Nothing matches.</div>}
       <ReactFlow<MapNode, MapEdge>
@@ -348,6 +384,11 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
         onPaneClick={onPaneClick}
         onNodeDragStop={onNodeDragStop}
         onNodeDoubleClick={(_e, n) => { if (n.type !== "cloud" && n.type !== "region") useCanvas.getState().setEditing(editKey(n.id, "lens")); }}
+        onNodeContextMenu={(e, n) => {
+          e.preventDefault();
+          if (performance.now() - touch.lastTouch() > 1500 && n.type !== "cloud" && n.type !== "region") openMenu(n.id, { x: e.clientX, y: e.clientY });
+        }}
+        onPaneContextMenu={(e) => e.preventDefault()}
         nodeOrigin={[0.5, 0.5]}
         minZoom={0.05}
         maxZoom={3}
@@ -364,6 +405,7 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
       >
         <Background gap={24} size={1} />
       </ReactFlow>
+      {menu && <NodeMenu menu={menu} onClose={closeMenu} />}
       <div className="sf-lens-foot">
         <span className="sf-muted">{members.ids.size} variables · faded = other regions · positions here don't move the map</span>
         {members.focus[0] && <button className="sf-btn" onClick={() => { useProject.getState().select([members.focus[0]]); useCanvas.getState().requestFly(members.focus[0]); }}>Show on map</button>}

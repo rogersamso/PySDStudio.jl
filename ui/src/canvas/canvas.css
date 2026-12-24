@@ -262,3 +262,54 @@
 .sf-conn-head { fill: var(--link-hl); opacity: .75; }
 .sf-conn.hl .sf-conn-path, .react-flow__edge:hover .sf-conn-path { opacity: 1; stroke-width: 3; }
 .sf-conn.hl .sf-conn-head { opacity: 1; }
+
+/* ---- touch (canvas/touch.ts): the map takes every gesture, so the browser never pans or zooms the page ---- */
+.sf-map, .sf-lens-flow { touch-action: none; -webkit-touch-callout: none; }
+.sf-map .react-flow__node, .sf-lens-flow .react-flow__node { -webkit-user-select: none; user-select: none; }
+.sf-drag-preview rect.box { fill: color-mix(in srgb, var(--accent) 8%, transparent); stroke: var(--accent); stroke-dasharray: 4 3; }
+
+/* a node's action menu (long-press, or right-click) */
+.sf-node-menu {
+  position: absolute; z-index: 30; min-width: 170px; display: flex; flex-direction: column; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(40, 10, 30, .22);
+  font-size: 13px;
+}
+.sf-node-menu-title {
+  padding: 5px 10px 6px; font-weight: 700; color: var(--island-title); border-bottom: 1px solid var(--line-2); margin-bottom: 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px;
+}
+.sf-node-menu button {
+  font: inherit; text-align: left; padding: 7px 10px; border: 0; border-radius: 7px; background: none; color: var(--fg); cursor: pointer;
+}
+.sf-node-menu button:hover, .sf-node-menu button:focus-visible { background: var(--hover); outline: none; }
+.sf-node-menu button.danger { color: var(--error); }
+.sf-map-hint {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 21; padding: 6px 14px; border-radius: 16px;
+  background: var(--island-title); color: var(--canvas-bg); font-size: 12.5px; font-weight: 600; box-shadow: var(--shadow); pointer-events: none;
+}
+/* a selected link shows fully, even between regions (the tap equivalent of hovering it) */
+.sf-link.selected { opacity: 1; }
+
+/* fingers: bigger targets. Pills and valves get an invisible margin that still counts as the node. */
+@media (pointer: coarse) {
+  .sf-pill::before, .sf-valve-pill::before { content: ""; position: absolute; inset: -9px -6px; }
+  .sf-cloud::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
+  .sf-cloud { position: relative; }
+  .sf-bend-handle { r: 12px; stroke-width: 3; }
+  .sf-link .react-flow__edge-interaction { stroke-width: 28px; }
+  .sf-ribbon .react-flow__edge-interaction { stroke-width: 30px; }
+  .sf-port { padding: 8px 0; }
+  .sf-port-dot { width: 20px; height: 20px; }
+  .sf-node-menu { font-size: 15px; min-width: 210px; }
+  .sf-node-menu button { padding: 12px 14px; }
+  .sf-map-actions { left: 60px; }
+  .sf-map-actions button { padding: 9px 14px; font-size: 13px; }
+  .sf-map-actions .sf-motion { width: 40px; padding: 9px 0; }
+  .react-flow__controls-button { width: 38px; height: 38px; }
+  .react-flow__controls-button svg { max-width: 16px; max-height: 16px; }
+  .sf-timebar { padding: 6px 14px; }
+  .sf-timebar input[type=range] { height: 28px; }
+  .sf-rename { height: 32px !important; font-size: 15px; }
+  /* tablets have a small map: a smaller overview leaves room to work */
+  .sf-map .react-flow__minimap svg { width: 150px; height: 100px; }
+}

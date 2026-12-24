@@ -1,4 +1,4 @@
-# Keyboard shortcuts and mouse gestures
+# Keyboard shortcuts, mouse and touch gestures
 
 On a Mac, use Cmd (⌘) wherever this page says Ctrl.
 
@@ -103,8 +103,25 @@ In the code blocks of the Code tab, Enter starts a new line and
 | Drag (Link tool) | Use the first variable in the second one's equation |
 | Drag (Region tool) | Draw a new region |
 | Shift held when you click or release | Keep the tool for another one |
+| Right-click a variable, valve or region | Its menu (rename, add to or remove from the selection, slide a valve, delete; for a region: select, zoom to it, tidy up) |
 | Drag or scroll in the overview map | Pan or zoom the map |
 | Drag the time cursor | Choose the moment of the run shown in tanks and ribbons |
+
+## Touch screen on the map
+
+| Gesture | Action |
+|---|---|
+| Tap | Select; on empty space, clear the selection |
+| Drag (Select tool) | Move a stock, variable, valve, cloud or region title; on empty space, pan |
+| Two fingers (any tool) | Pinch to zoom, move to pan |
+| Long-press a variable or valve | Its menu: Rename, Add to selection / Remove from selection, Slide along its pipe (valves), Delete |
+| Long-press a region's title or card | Select region, Zoom to it, Tidy up |
+| Long-press empty space, then drag | Selection box |
+| Tap (Stock, Auxiliary, Parameter, Lookup tool) | Add one there |
+| Drag (Flow, Link, Region tool) | Draw a flow, a link or a region |
+
+In a lens, two fingers pinch and pan in every tool too, and a long-press on
+a variable opens Rename, Show on map and Add to (or Remove from) selection.
 
 ## Other gestures
 
@@ -113,7 +130,8 @@ In the code blocks of the Code tab, Enter starts a new line and
 | Module navigator | Click / double-click a row | Fly to it / zoom to fit it |
 | Lens | Drag | Move things in the lens only |
 | Lens | Double-click a variable | Rename it |
-| Saved lens | Click / double-click its name | Show it / rename it |
+| Lens | Right-click (or long-press) a variable | Rename, Show on map, Add to or Remove from selection |
+| Saved lens | Click / double-click (or long-press) its name | Show it / rename it |
 | Plot | Drag across | Zoom into a stretch of time |
 | Plot | Double-click | Zoom out again |
 | Results panel | Drag its top edge | Make it taller or shorter |

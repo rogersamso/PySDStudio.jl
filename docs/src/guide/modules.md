@@ -110,7 +110,8 @@ zoom, every region shows its variables.
 
 ![Zoomed in on the submodule Carbon cycle: its four components as cards](../assets/guide/modules-open.png)
 
-Double-click a card to zoom straight to it. You can drag cards to arrange
+Double-click a card to zoom straight to it (or choose "Zoom to it" in its
+menu: right-click it, or long-press it on a touch screen). You can drag cards to arrange
 the map; everything inside moves with them. The time cursor is hidden while
 the map shows cards.
 
@@ -157,13 +158,16 @@ Inside a lens:
 - variables from other regions than the one you started from are drawn
   faded;
 - you can select variables (the Inspector shows them), rename them with a
-  double-click and use the Link tool, as on the map;
+  double-click (or Rename in their menu: right-click, or long-press on a
+  touch screen) and use the Link tool, as on the map;
+- two fingers pinch to zoom and pan, whatever the tool;
 - dragging things moves them in the lens only, never on the map;
 - **Show on map** flies the map to the variable the lens is about.
 
 **Save lens** keeps the current lens in the model (in the
 `.studio.json` file). Saved lenses are listed at the top of the lens
-window: click one to show it, double-click to rename it, × to delete it.
+window: click one to show it, double-click (or long-press) to rename it,
+× to delete it.
 After changing a saved lens (for example its number of steps), **Update
 "…"** saves the change.
 
@@ -184,8 +188,5 @@ Stories are saved in the `.studio.json` file.
 
 ## Current limitations
 
-- Right after you open a lens with one of the buttons, the selection may
-  be cleared ("Selected: nothing"); click a variable again before using
-  another button.
 - Lenses with more than 600 variables are not drawn: narrow the filter.
 - Steps of a story can be deleted (×) but not reordered or edited.

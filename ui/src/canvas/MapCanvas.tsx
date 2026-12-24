@@ -26,6 +26,10 @@ import { fmt, useRunViewSync } from "./runView";
 import { applyNodeChanges } from "./rfchanges";
 import { requestInsertRef } from "./events";
 import { selectionFromFlow } from "./selection";
+import { deleteOps } from "./keys";
+import { swallowClickAfterLift, useTouchGestures, type LongPressHit } from "./useTouch";
+import { boxSelection, nodesInBox, toggleInSelection, type Pt } from "./touch";
+import { NodeMenu, type MenuItem, type MenuState } from "./NodeMenu";
 
 const DEBUG = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
 
@@ -35,6 +39,7 @@ export const COLLAPSE_ZOOM = FULL_ZOOM;
 const OPEN_W = 640, OPEN_H = 420;
 /** From this zoom on, parameters show their value after the name. */
 export const DETAIL_ZOOM = 0.9;
+const MIN_ZOOM = 0.03, MAX_ZOOM = 4;
 
 const VAR_TOOLS: Partial<Record<Tool, VarKind>> = { stock: "stock", auxiliary: "auxiliary", parameter: "parameter", lookup: "lookup" };
 
@@ -83,7 +88,7 @@ function componentAt(p: Project, boxes: Iterable<RegionBox>, at: Point, regionOf
 }
 
 interface DragState {
-  kind: "flow" | "link" | "region";
+  kind: "flow" | "link" | "region" | "box";
   from: string | null;          // node id
   start: Point;                 // flow coords
   end: Point;
@@ -125,6 +130,11 @@ function MapInner() {
   const wrapper = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const draggingIds = useRef<Set<string>>(new Set());
+  // touch: a half-drawn flow/link/box to drop when a pinch starts, the node menu, a hint over the map
+  const cancelDraw = useRef<(() => void) | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
 
   const selSet = useMemo(() => new Set(selection), [selection]);
   // regions near the viewport: only their contents go to React Flow (fluid with thousands of variables)
@@ -290,7 +300,11 @@ function MapInner() {
   const slideRoutes = useRef(new Map<string, Point[]>());
   const slid = useRef(new Map<string, Point[]>());
   const altDown = useRef(false);
-  const onNodeDrag = useCallback((e: MouseEvent | TouchEvent) => { altDown.current = "altKey" in e && e.altKey; }, []);
+  // touch has no Alt: "Slide along its pipe" in a valve's menu arms the next drag of that valve
+  const slideArmed = useRef<string | null>(null);
+  const onNodeDrag = useCallback((e: MouseEvent | TouchEvent, n: MapNode) => {
+    altDown.current = ("altKey" in e && e.altKey) || slideArmed.current === n.id;
+  }, []);
   const onNodeDragStart = useCallback((_e: unknown, _n: MapNode, dragged: MapNode[]) => {
     draggingIds.current = new Set(dragged.map((n) => n.id));
     regionDrag.current = new Map();
@@ -326,6 +340,7 @@ function MapInner() {
   }, [storeApi]);
 
   const onNodeDragStop = useCallback(() => {
+    if (slideArmed.current) { slideArmed.current = null; setHint(null); }
     const p = useProject.getState().project;
     const moved = draggingIds.current;
     draggingIds.current = new Set();
@@ -337,14 +352,29 @@ function MapInner() {
   // ---- tools: click to add, drag for flows/links/regions ---------------------------
   const flowPos = useCallback((e: { clientX: number; clientY: number }) => rf.screenToFlowPosition({ x: e.clientX, y: e.clientY }), [rf]);
 
+  const touch = useTouchGestures({
+    root: wrapper,
+    getViewport: () => rf.getViewport(),
+    setViewport: (vp) => { void rf.setViewport(vp); },
+    minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM,
+    nativePan: () => useTool.getState().tool === "select" && !cancelDraw.current,
+    longPress: () => useTool.getState().tool === "select",
+    onPinchStart: () => cancelDraw.current?.(),
+    onLongPress: (hit) => {
+      swallowClickAfterLift(hit.pointerId);
+      if (hit.nodeId) openMenu(hit.nodeId, hit.client);
+      else startBox(hit);
+    },
+  });
+
   const onPaneClick = useCallback((e: React.MouseEvent) => {
     const kind = VAR_TOOLS[useTool.getState().tool];
     const p = useProject.getState().project;
-    if (!kind || !p) return;
+    if (!kind || !p || touch.justPinched()) return;
     const at = flowPos(e);
     addVariableAt(p, kind, at, builder.current);
     if (!e.shiftKey) useTool.getState().setTool("select");
-  }, [flowPos]);
+  }, [flowPos, touch]);
 
   const nodeUnder = (e: { clientX: number; clientY: number }): MapNode | undefined => {
     const el = document.elementFromPoint(e.clientX, e.clientY)?.closest(".react-flow__node");
@@ -354,7 +384,7 @@ function MapInner() {
 
   const onPointerDown = (e: React.PointerEvent) => {
     const t = useTool.getState().tool;
-    if (e.button !== 0 || (t !== "flow" && t !== "link" && t !== "region")) return;
+    if (e.button !== 0 || !e.isPrimary || (t !== "flow" && t !== "link" && t !== "region")) return;
     if ((e.target as Element).closest(".react-flow__controls, .react-flow__minimap, .sf-search")) return;
     const n = nodeUnder(e);
     const at = flowPos(e);
@@ -364,11 +394,17 @@ function MapInner() {
     e.stopPropagation();
     const st: DragState = { kind: t, from, start: at, end: at };
     setDrag(st);
-    const move = (ev: PointerEvent) => setDrag((d) => (d ? { ...d, end: flowPos(ev) } : d));
-    const up = (ev: PointerEvent) => {
+    const move = (ev: PointerEvent) => { if (ev.pointerId === e.pointerId) setDrag((d) => (d ? { ...d, end: flowPos(ev) } : d)); };
+    const stop = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", stop);
+      cancelDraw.current = null;
       setDrag(null);
+    };
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      stop();
       const end = flowPos(ev);
       const target = nodeUnder(ev);
       const p = useProject.getState().project;
@@ -384,6 +420,8 @@ function MapInner() {
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", stop);       // the browser took the touch, or a pinch began
+    cancelDraw.current = stop;
   };
 
   const onNodeDoubleClick = useCallback((_e: React.MouseEvent, n: MapNode) => {
@@ -394,6 +432,78 @@ function MapInner() {
     if (n.type === "cloud") return;
     useCanvas.getState().setEditing(editKey(n.id));
   }, [rf]);
+
+  // ---- touch: pinch in every tool, long-press menus, long-press + drag = selection box ---------
+
+  const openMenu = useCallback((nodeId: string, client: Pt) => {
+    const el = wrapper.current;
+    const n = storeApi.nodesStore.getState().nodes.find((x) => x.id === nodeId);
+    if (!el || !n || n.type === "cloud") return;
+    const r = el.getBoundingClientRect();
+    const at = { x: client.x - r.left + 8, y: client.y - r.top + 8 };
+    const snapshot = useProject.getState().selection;
+    const items: MenuItem[] = [];
+    let title = nodeId;
+    if (n.type === "region") {
+      title = n.data.title;
+      items.push({ label: "Select region", onSelect: () => useProject.getState().select([nodeId]) });
+      items.push({ label: "Zoom to it", onSelect: () => rf.fitBounds({ x: n.position.x, y: n.position.y, width: n.width ?? 400, height: n.height ?? 300 }, { padding: 0.08, duration: 500 }) });
+      items.push({ label: "Tidy up", hint: "Lay out the region again", onSelect: () => {
+        const s = useProject.getState();
+        s.select([nodeId]);
+        if (s.project) tidyUp(s.project, s.vars, [nodeId], builder.current);
+      } });
+    } else {
+      const v = useProject.getState().vars.get(nodeId);
+      if (!v) return;
+      title = v.name.replace(/_/g, " ");
+      const inSel = snapshot.includes(nodeId);
+      items.push({ label: "Rename", onSelect: () => { useProject.getState().select([nodeId]); useCanvas.getState().setEditing(editKey(nodeId)); } });
+      if (inSel && snapshot.length > 1) items.push({ label: "Remove from selection", onSelect: () => useProject.getState().select(toggleInSelection(snapshot, nodeId)) });
+      else if (!inSel) items.push({ label: snapshot.length ? "Add to selection" : "Select", onSelect: () => useProject.getState().select(toggleInSelection(snapshot, nodeId)) });
+      if (v.kind === "flow") items.push({
+        label: "Slide along its pipe", hint: "Then drag the valve: it stays on its pipe (Alt+drag with a mouse)",
+        onSelect: () => { useProject.getState().select([nodeId]); slideArmed.current = nodeId; setHint("Drag the valve: it slides along its pipe"); },
+      });
+      const many = inSel && snapshot.length > 1;
+      items.push({ label: many ? `Delete ${snapshot.length} selected` : "Delete", danger: true,
+        onSelect: () => { const ops = deleteOps(many ? snapshot : [nodeId]); if (ops.length) useProject.getState().send(ops); } });
+    }
+    setMenu({ at, title, items });
+  }, [storeApi, rf]);
+
+  const startBox = (hit: LongPressHit) => {
+    const start = flowPos({ clientX: hit.client.x, clientY: hit.client.y });
+    touch.blockPan(true);
+    setDrag({ kind: "box", from: null, start, end: start });
+    setHint("Drag to draw a selection box");
+    const move = (ev: PointerEvent) => { if (ev.pointerId === hit.pointerId) setDrag((d) => (d ? { ...d, end: flowPos(ev) } : d)); };
+    const stop = () => {
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", stop, true);
+      touch.blockPan(false);
+      cancelDraw.current = null;
+      setDrag(null);
+      setHint(null);
+    };
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== hit.pointerId) return;
+      stop();
+      const ids = nodesInBox(storeApi.nodesStore.getState().nodes, start, flowPos(ev));
+      useProject.getState().select(boxSelection(useProject.getState().selection, ids, false));
+    };
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", stop, true);
+    cancelDraw.current = stop;
+  };
+
+  const onNodeContextMenu = useCallback((e: React.MouseEvent, n: MapNode) => {
+    e.preventDefault();
+    if (performance.now() - touch.lastTouch() < 1500) return;   // the browser's long-press: ours opened it
+    openMenu(n.id, { x: e.clientX, y: e.clientY });
+  }, [openMenu, touch]);
 
   // fly to a variable (search, lenses)
   const flyTo = useCanvas((s) => s.flyTo);
@@ -449,11 +559,13 @@ function MapInner() {
         onNodeDragStop={onNodeDragStop}
         onPaneClick={onPaneClick}
         onNodeDoubleClick={onNodeDoubleClick}
+        onNodeContextMenu={onNodeContextMenu}
+        onPaneContextMenu={(e) => e.preventDefault()}
         onMove={onMove}
         onMoveEnd={onMoveEnd}
         nodeOrigin={[0.5, 0.5]}
-        minZoom={0.03}
-        maxZoom={4}
+        minZoom={MIN_ZOOM}
+        maxZoom={MAX_ZOOM}
         onlyRenderVisibleElements={!DEBUG.has("allvisible")}
         nodesDraggable={selectMode}
         nodesConnectable={false}
@@ -481,6 +593,8 @@ function MapInner() {
       {runData && runData.time.length > 1 && !collapsed && <TimeBar time={runData.time} />}
       <Navigator builder={builder} version={built} />
       <SearchBox />
+      {menu && <NodeMenu menu={menu} onClose={closeMenu} />}
+      {hint && <div className="sf-map-hint" role="status">{hint}</div>}
       <NotationDefs />
     </div>
   );
@@ -508,8 +622,8 @@ function DragPreview({ drag }: { drag: DragState }) {
   const e = { x: drag.end.x * vp.zoom + vp.x, y: drag.end.y * vp.zoom + vp.y };
   return (
     <svg className="sf-drag-preview">
-      {drag.kind === "region" ? (
-        <rect x={Math.min(s.x, e.x)} y={Math.min(s.y, e.y)} width={Math.abs(e.x - s.x)} height={Math.abs(e.y - s.y)} />
+      {drag.kind === "region" || drag.kind === "box" ? (
+        <rect className={drag.kind} x={Math.min(s.x, e.x)} y={Math.min(s.y, e.y)} width={Math.abs(e.x - s.x)} height={Math.abs(e.y - s.y)} />
       ) : (
         <line className={drag.kind} x1={s.x} y1={s.y} x2={e.x} y2={e.y} />
       )}
