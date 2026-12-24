@@ -51,7 +51,7 @@ describe("MapCanvas drag", () => {
     await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0));
     const set = layoutSet();
     expect(Object.keys(set.nodes!)).toEqual(["characteristic_time"]);
-    expect(set.nodes!.characteristic_time.x).not.toBe(400);
+    expect(set.nodes!.characteristic_time!.x).not.toBe(400);
   });
 
   it("moving a stock re-routes the pipes of its flows", async () => {
@@ -108,7 +108,7 @@ describe("MapCanvas drag", () => {
     await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0));
     const ops = calls.at(-1)!;
     expect(ops).toContainEqual({ op: "moveToComponent", ids: ["room_temperature"], component: "saucer_view" });
-    expect((ops[0] as Extract<Op, { op: "layout" }>).set.nodes!.room_temperature.region).toBeUndefined();
+    expect((ops[0] as Extract<Op, { op: "layout" }>).set.nodes!.room_temperature!.region).toBeUndefined();
   });
 
   it("dropping a variable into an imported view's region records the region", async () => {
@@ -120,6 +120,6 @@ describe("MapCanvas drag", () => {
     await vi.waitFor(() => expect(r.container.querySelectorAll(".react-flow__edge").length).toBeGreaterThan(0), { timeout: 10_000 });
     drag(r.container.querySelector('.react-flow__node[data-id="room_temperature"]')!, 0, 320);
     await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0));
-    expect((calls.at(-1)![0] as Extract<Op, { op: "layout" }>).set.nodes!.room_temperature.region).toBe("view:Notes");
+    expect((calls.at(-1)![0] as Extract<Op, { op: "layout" }>).set.nodes!.room_temperature!.region).toBe("view:Notes");
   });
 });

@@ -80,12 +80,12 @@ describe("send", () => {
 describe("events", () => {
   it("diagnostics replace a variable's list (and clear stale ones)", () => {
     seed("features");
-    onEvent({ type: "diagnostics", diagnostics: { population: [{ severity: "warning", message: "units", source: "units" }] } });
+    onEvent({ type: "diagnostics", diagnostics: { population: [{ severity: "warning", message: "units", source: "units" }] }, global: [] });
     const vars = useProject.getState().vars;
     expect(vars.get("population")!.diagnostics![0].message).toBe("units");
     expect(vars.get("broken")!.diagnostics).toEqual([]);
     useProject.setState({ project: null });
-    onEvent({ type: "diagnostics", diagnostics: {} });
+    onEvent({ type: "diagnostics", diagnostics: {}, global: [] });
   });
 
   it("run events keep the runs sorted by creation; deleted runs leave (and the active run)", () => {

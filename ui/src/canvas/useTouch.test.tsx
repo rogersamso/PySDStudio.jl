@@ -3,17 +3,18 @@
 // and the click swallowed after a long-press lift.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { swallowClickAfterLift, useTouchGestures, type TouchApi, type TouchOptions } from "./useTouch";
 import { LONG_PRESS_MS } from "./touch";
 
 let api: TouchApi;
 function Host(props: Partial<TouchOptions>) {
   const root = useRef<HTMLDivElement>(null);
-  api = useTouchGestures({
+  const touchApi = useTouchGestures({
     root, getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: () => {}, minZoom: 0.1, maxZoom: 4,
     nativePan: () => false, longPress: () => true, onLongPress: () => {}, ...props,
   });
+  useEffect(() => { api = touchApi; });
   return (
     <div ref={root} data-testid="root">
       <div className="react-flow__node" data-id="n1"><span>node</span></div>
@@ -83,7 +84,7 @@ describe("useTouchGestures", () => {
     expect(onPinchStart).toHaveBeenCalled();
     touch(window, "pointermove", 2, 160, 100);
     expect(setViewport).toHaveBeenCalled();
-    expect(setViewport.mock.calls.at(-1)[0].zoom).toBeGreaterThan(1);
+    expect(setViewport.mock.calls.at(-1)![0].zoom).toBeGreaterThan(1);
     expect(api.justPinched()).toBe(true);
     act(() => { vi.advanceTimersByTime(LONG_PRESS_MS + 10); });
     expect(onLongPress).not.toHaveBeenCalled();
