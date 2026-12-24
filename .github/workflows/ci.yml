@@ -1,0 +1,162 @@
+# Tests on every push to main and every pull request:
+#   julia  the engine's tests (Linux, macOS, Windows); on Linux with line coverage, which must be
+#          at least 85 % in every file of src/ (test/coverage.jl)
+#   ui     type check, lint and unit tests of the web UI (Linux, macOS, Windows); on Linux with
+#          coverage thresholds (ui/vite.config.ts)
+#   mcp    the MCP server's type check and tests, with coverage thresholds (mcp/vitest.config.ts)
+#   e2e    end-to-end tests: Playwright drives the UI in Chromium against the mock engine
+# Coverage summaries are printed in the job logs; the HTML reports are uploaded as artifacts.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  actions: write        # julia-actions/cache deletes old caches
+  contents: read
+
+env:
+  # PySD.jl isn't registered yet: it is checked out next to this repository and dev'd into the
+  # environment, as in docs.yml. Keep this tag within the PySD compat bound of Project.toml.
+  PYSD_REPO: SDXorg/PySD.jl
+  PYSD_REF: v0.14.1
+  # Python PySD with the Julia builder, for the import tests and the corpus round trip (Linux)
+  PYSD_PYTHON_SPEC: "pysd>=3.15"
+
+jobs:
+  julia:
+    name: Julia (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash       # also on Windows: the quoting of `julia -e '…'` stays the same
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PYSD_REPO }}
+          ref: ${{ env.PYSD_REF }}
+          path: .ci-deps/PySD.jl
+          submodules: false
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1"
+      - uses: julia-actions/cache@v2
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Linux'
+        with:
+          python-version: "3.12"
+      - name: Python PySD (import tests)
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "$PYSD_PYTHON_SPEC"
+          echo "PYSDSTUDIO_PYTHON=$(which python)" >> "$GITHUB_ENV"
+      - name: Install
+        run: julia --project -e 'using Pkg; Pkg.develop(path = ".ci-deps/PySD.jl"); Pkg.instantiate()'
+      - name: Test
+        run: julia --project -e "using Pkg; Pkg.test(coverage = $([ "$RUNNER_OS" = Linux ] && echo true || echo false))"
+      - name: Coverage (at least 85 % per file)
+        if: runner.os == 'Linux'
+        run: julia -e 'using Pkg; Pkg.activate(temp = true); Pkg.add("Coverage"); include("test/coverage.jl")'
+      - name: Coverage HTML
+        if: runner.os == 'Linux' && always()
+        run: |
+          sudo apt-get install -y -q lcov
+          genhtml coverage/lcov.info --output-directory coverage/html --quiet || true
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux' && always()
+        with:
+          name: coverage-julia
+          path: coverage/html
+          if-no-files-found: ignore
+
+  ui:
+    name: UI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+      - name: Type check
+        run: npx tsc -b
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests with coverage (thresholds in vite.config.ts)
+        if: runner.os == 'Linux'
+        run: npx vitest run --coverage
+      - name: Unit tests
+        if: runner.os != 'Linux'
+        run: npx vitest run
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux' && always()
+        with:
+          name: coverage-ui
+          path: ui/coverage
+          if-no-files-found: ignore
+
+  mcp:
+    name: MCP server
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mcp/package-lock.json
+      - run: npm ci
+      - name: Type check
+        run: npx tsc -p tsconfig.json --noEmit
+      - name: Tests with coverage (thresholds in vitest.config.ts)
+        run: npx vitest run --coverage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-mcp
+          path: mcp/coverage
+          if-no-files-found: ignore
+
+  e2e:
+    name: End-to-end (Playwright)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+      - name: Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end tests (mock engine + Vite)
+        run: npm run test:e2e
