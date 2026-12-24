@@ -54,6 +54,10 @@ export default async function setup(project: TestProject) {
   fs.mkdirSync(path.join(home, "imports"));
   fs.copyFileSync(path.join(fixtures, "teacup.project.json"), path.join(home, "imports", "teacup.project.json"));
   fs.writeFileSync(path.join(home, "imports", "teacup.mdl"), "{UTF-8}\n");
+  // an import whose diagram has overlapping symbols (test/models/mdl/workforce.mdl, as the engine imports it)
+  fs.mkdirSync(path.join(home, "sketches"));
+  fs.copyFileSync(path.join(fixtures, "workforce-import.project.json"), path.join(home, "sketches", "workforce.project.json"));
+  fs.writeFileSync(path.join(home, "sketches", "workforce.mdl"), "{UTF-8}\n");
   fs.mkdirSync(path.join(home, "saved"));
 
   const pidDir = process.env.E2E_PID_DIR ?? home;

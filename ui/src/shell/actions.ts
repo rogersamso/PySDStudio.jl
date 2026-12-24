@@ -1,4 +1,5 @@
 // Project-level actions used by the toolbar, the dialogs and the keyboard shortcuts.
+import { useCanvas } from "../canvas/state";
 import { deleteOps } from "../canvas/keys";
 import { api } from "../api/client";
 import { useProject } from "../store/project";
@@ -37,7 +38,12 @@ export async function openProject(path: string): Promise<boolean> {
   try { useProject.getState().load(await api.open(path)); return true; } catch (e) { fail(e); return false; }
 }
 export async function importModel(path: string, into?: string): Promise<boolean> {
-  try { useProject.getState().load(await api.import(path, into)); return true; } catch (e) { fail(e); return false; }
+  try {
+    const p = await api.import(path, into);
+    useCanvas.getState().setTidyAfterImport(true);     // the map removes the diagram's overlaps once
+    useProject.getState().load(p);
+    return true;
+  } catch (e) { fail(e); return false; }
 }
 export async function newProject(name: string): Promise<boolean> {
   try { useProject.getState().load(await api.newProject(name)); return true; } catch (e) { fail(e); return false; }

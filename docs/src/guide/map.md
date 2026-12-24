@@ -142,6 +142,26 @@ a cloud or a region's title.
 **Tidy up** (bottom left of the map) lays things out again: select a region
 (click its title), or at least two variables, and click it.
 
+### Tidy overlaps
+
+**Tidy overlaps** (next to Tidy up, and in a region's menu) moves
+overlapping symbols apart, as little as it can, so that the drawing stays
+the one you know: each symbol only moves as far as it must, and what was
+left of, above or next to what stays so. Select a region to tidy all of it,
+or some variables to move only those (the others stay put and the chosen
+ones make room). A selection without overlaps says "No overlaps here" and
+changes nothing. One Ctrl+Z puts everything back.
+
+The editor never does this by itself on a model you drew or opened. It does
+it once right after an [import](import-export.md), when the imported diagram
+has overlapping labels: an `.mdl` sketch is drawn with small symbols, and
+on the map the names are larger. The map then says how many symbols it
+moved; Ctrl+Z shows the diagram exactly as it was drawn.
+
+![An imported diagram as drawn: names overlap](../assets/guide/tidy-overlaps-before.png)
+
+![The same diagram after Tidy overlaps](../assets/guide/tidy-overlaps-after.png)
+
 ## Rename a variable
 
 Double-click it on the map, or select it and press F2 or Enter, or choose
@@ -274,7 +294,7 @@ The map works with fingers alone (a tablet with no keyboard and no mouse):
 | Drag (Select tool) | Move what is under the finger; on empty space, pan the map |
 | Two fingers | Pinch to zoom, move them together to pan, with any tool |
 | Long-press a variable | Its menu: Rename, Add to selection / Remove from selection, Delete; for a valve, Slide along its pipe |
-| Long-press a region's title or card | Select region, Zoom to it, Tidy up |
+| Long-press a region's title or card | Select region, Zoom to it, Tidy up, Tidy overlaps |
 | Long-press empty space, then drag | Draw a selection box (the box starts once the hint "Drag to draw a selection box" shows) |
 | Tap (Stock, Auxiliary, Parameter, Lookup, Initial, Data tool) | Add one there |
 | Drag (Flow, Link or Region tool) | Draw, as with the mouse |
@@ -291,5 +311,8 @@ never gets in the way of drawing.
 - Regions can't be resized by hand (they grow when you drop a variable at
   their edge) or renamed on the map (use the Comps tab).
 - Variables are added one at a time with the mouse.
-- Variables placed automatically (by an import or an AI assistant) can
-  overlap; Tidy up helps.
+- Variables an AI assistant adds are placed automatically and can still
+  overlap: Tidy overlaps (or Tidy up) fixes that. An import done by an AI
+  assistant isn't tidied by itself.
+- A stock moved by Tidy overlaps can leave a small bend in a pipe drawn in
+  the imported diagram; drag the valve to straighten it.

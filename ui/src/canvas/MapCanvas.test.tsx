@@ -24,7 +24,7 @@ let hit: (x: number, y: number) => Element | null = () => null;
 beforeEach(() => {
   vi.resetAllMocks();
   useTool.setState({ tool: "select" });
-  useCanvas.setState({ editing: null, placed: {}, searchOpen: false, timeIndex: null, flyTo: null, camera: null });
+  useCanvas.setState({ editing: null, placed: {}, searchOpen: false, timeIndex: null, flyTo: null, camera: null, tidyAfterImport: false });
   document.elementFromPoint = (x: number, y: number) => hit(x, y);
   hit = () => null;
   clearSeriesCache();
@@ -296,6 +296,61 @@ describe("MapCanvas rename, menus, keys, search", () => {
     fireEvent.click(getByText("Tidy up"));
     await vi.waitFor(() => expect(calls.length).toBe(1), { timeout: 10_000 });
     expect(Object.keys((calls[0][0] as Extract<Op, { op: "layout" }>).set.nodes!).sort()).toEqual(["characteristic_time", "room_temperature"]);
+  });
+
+  it("Tidy overlaps needs a selection; with a region it moves the overlapping variables apart", async () => {
+    const { getByText } = await renderMap("teacup");
+    fireEvent.click(getByText("Tidy overlaps"));
+    expect(useProject.getState().error).toMatch(/Tidy overlaps: select a region/);
+    // a hand-made layout without overlaps: nothing moves, the map says so
+    act(() => useProject.getState().select(["region:teacup_view"]));
+    fireEvent.click(getByText("Tidy overlaps"));
+    await screen.findByText("No overlaps here");
+    expect(calls).toEqual([]);
+    // cup volume dropped on cooling effect: they move apart, in one step
+    const p = useProject.getState().project!;
+    act(() => useProject.getState().load({ ...p, layout: { ...p.layout, nodes: { ...p.layout.nodes, cup_volume: { x: 180, y: 384 } } } }));
+    act(() => useProject.getState().select(["cup_volume"]));
+    fireEvent.click(getByText("Tidy overlaps"));
+    await vi.waitFor(() => expect(calls.length).toBe(1));
+    expect(Object.keys((calls[0][0] as Extract<Op, { op: "layout" }>).set.nodes!)).toEqual(["cup_volume"]);
+    await screen.findByText("Moved 1 symbol apart");
+  });
+
+  it("a region's menu: Tidy overlaps", async () => {
+    const { node } = await renderMap("teacup");
+    const p = useProject.getState().project!;
+    act(() => useProject.getState().load({ ...p, layout: { ...p.layout, nodes: { ...p.layout.nodes, room_temperature: { x: 410, y: 384 } } } }));
+    fireEvent.contextMenu(node("region:teacup_view"), { clientX: 50, clientY: 50 });
+    fireEvent.click(within(screen.getByRole("menu", { name: "Teacup" })).getByText("Tidy overlaps"));
+    await vi.waitFor(() => expect(calls.length).toBe(1));
+    expect(useProject.getState().selection).toEqual(["region:teacup_view"]);
+    expect(Object.keys((calls[0][0] as Extract<Op, { op: "layout" }>).set.nodes!).sort()).toEqual(["characteristic_time", "room_temperature"]);
+  });
+
+  it("after an import (not an open), the diagram's overlaps are removed once", async () => {
+    const p = seed("teacup");
+    calls = spySend();
+    const crowded = { ...p, layout: { ...p.layout, nodes: { ...p.layout.nodes, cup_volume: { x: 180, y: 384 } } } };
+    // an open: a hand-made layout is never moved by itself
+    act(() => useProject.getState().load(crowded));
+    const r = render(<MapCanvas />);
+    await vi.waitFor(() => expect(r.container.querySelector(".react-flow__edge")).toBeTruthy(), { timeout: 20_000 });
+    await new Promise((res) => setTimeout(res, 50));
+    expect(calls).toEqual([]);
+    // an import asks for it: one operation, a message, and only once
+    act(() => useCanvas.getState().setTidyAfterImport(true));
+    await vi.waitFor(() => expect(calls.length).toBe(1));
+    expect(useCanvas.getState().tidyAfterImport).toBe(false);
+    await screen.findByText(/The imported diagram had overlaps: moved 2 symbols apart/);
+    act(() => useProject.getState().load({ ...crowded, version: crowded.version + 1 }));
+    await new Promise((res) => setTimeout(res, 50));
+    expect(calls.length).toBe(1);
+    // an import without overlaps says nothing
+    act(() => useProject.getState().load(p));
+    act(() => useCanvas.getState().setTidyAfterImport(true));
+    await vi.waitFor(() => expect(useCanvas.getState().tidyAfterImport).toBe(false));
+    expect(calls.length).toBe(1);
   });
 
   it("/ search finds a variable, selects it and flies there", async () => {
