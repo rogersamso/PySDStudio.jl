@@ -194,7 +194,7 @@ end
 route!("POST", "/api/check") do req, params, s
     b = json_body(req)
     p = lock(() -> s.project, s.lock)
-    r = check_project(p; units = get(b, "units", true) !== false, session = s)
+    r = offload(() -> check_project(p; units = get(b, "units", true) !== false, session = s))
     emit!(s, "diagnostics", Dict("diagnostics" => r["diagnostics"], "global" => r["global"]))
     r
 end

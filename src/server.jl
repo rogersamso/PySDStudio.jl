@@ -261,6 +261,58 @@ function _check_model_name(doc, name)
 end
 
 # ---------------------------------------------------------------------------
+# threads
+
+"""
+    offload(f)
+
+Run `f()` on Julia's default thread pool and wait for its value (its error is
+rethrown as is). HTTP.jl serves requests on the `:interactive` pool when Julia
+has one, so a long computation in a handler (an export, a build) leaves the
+other requests and the event stream responsive.
+"""
+function offload(f)
+    t = Threads.@spawn f()
+    try
+        fetch(t)
+    catch e
+        e isa TaskFailedException && throw(t.exception)
+        rethrow()
+    end
+end
+
+"""
+    thread_advice(ndefault = Threads.nthreads(:default), ninteractive = Threads.nthreads(:interactive))
+
+What [`studio`](@ref) tells the user about Julia's threads: `(level, message)`,
+or `nothing` when there are enough. With one thread, a run or an export blocks
+the editor until it ends; with no interactive thread, a busy run can still
+slow the server down.
+"""
+function thread_advice(ndefault::Integer = Threads.nthreads(:default),
+                       ninteractive::Integer = Threads.nthreads(:interactive))
+    if ndefault + ninteractive <= 1
+        return (:warn, "Julia is running on one thread: while a model builds, runs or exports, the editor " *
+                       "won't respond. Start Julia with threads: `julia -t auto` (Julia 1.11: `julia -t auto,1`).")
+    elseif ninteractive == 0
+        return (:info, "Julia has no interactive thread: the editor may answer slowly during long runs. " *
+                       "`julia -t auto,1` gives the server one of its own.")
+    end
+    return nothing
+end
+
+const _THREADS_ADVISED = Ref(false)
+
+# tell once per Julia session
+function _advise_threads(advice = thread_advice())
+    (advice === nothing || _THREADS_ADVISED[]) && return false
+    _THREADS_ADVISED[] = true
+    level, msg = advice
+    level === :warn ? @warn(msg) : @info(msg)
+    return true
+end
+
+# ---------------------------------------------------------------------------
 # starting
 
 """
@@ -269,7 +321,8 @@ end
 Start PySDStudio: the engine on `host:port` with a new token, written with
 its URL and the process id to `~/.pysdstudio/server.json` (mode 600), and
 open the browser (`open`) at the UI. `path` opens a project folder (or its main
-`.jl`) first. In a script (`wait`) it serves until interrupted; in the REPL it
+`.jl`) first. Start Julia with threads (`julia -t auto`): with a single thread
+a run or an export blocks the editor until it ends, and `studio` warns once. In a script (`wait`) it serves until interrupted; in the REPL it
 returns the server ([`stop_studio`](@ref) stops it).
 
 ```julia
@@ -280,6 +333,7 @@ studio(path = "models/teacup")
 function studio(; port::Integer = 8765, open::Bool = true, path = nothing, host::AbstractString = "127.0.0.1",
                 wait::Bool = !isinteractive(), token::AbstractString = randstring(RandomDevice(), 40),
                 info_file::Union{Nothing,AbstractString} = joinpath(homedir(), ".pysdstudio", "server.json"))
+    _advise_threads()
     s = session()
     s.token = token
     if path !== nothing

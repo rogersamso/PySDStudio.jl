@@ -153,6 +153,28 @@ end
     @test P.json_body(HTTP.Request("POST", "/", [], UInt8[])) == Dict{String,Any}()
 end
 
+@testset "threads: advice once, offloaded work" begin
+    @test P.thread_advice(1, 0)[1] === :warn && occursin("julia -t auto", P.thread_advice(1, 0)[2])
+    @test P.thread_advice(4, 0)[1] === :info && occursin("-t auto,1", P.thread_advice(4, 0)[2])
+    @test P.thread_advice(1, 1) === nothing && P.thread_advice(8, 1) === nothing
+    @test P.thread_advice() === P.thread_advice(Threads.nthreads(:default), Threads.nthreads(:interactive))
+    old = P._THREADS_ADVISED[]
+    try
+        P._THREADS_ADVISED[] = false
+        @test_logs (:warn, r"one thread") @test P._advise_threads(P.thread_advice(1, 0))
+        @test_logs @test !P._advise_threads(P.thread_advice(1, 0))     # once per session
+        P._THREADS_ADVISED[] = false
+        @test_logs (:info, r"no interactive thread") P._advise_threads(P.thread_advice(2, 0))
+        P._THREADS_ADVISED[] = false
+        @test !P._advise_threads(nothing) && !P._THREADS_ADVISED[]
+    finally
+        P._THREADS_ADVISED[] = old
+    end
+    @test P.offload(() -> 1 + 1) == 2
+    e = try P.offload(() -> throw(P.ApiError(418, "teapot"))) catch e; e end
+    @test e isa P.ApiError && e.status == 418                     # the error itself, not a TaskFailedException
+end
+
 @testset "studio() with a project, stopped twice" begin
     s = P.session()
     server = P.studio(; port = 0, open = false, wait = false, token = "t", info_file = nothing,

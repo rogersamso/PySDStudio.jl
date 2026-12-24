@@ -52,6 +52,25 @@ don't need Python.
 
 ## Start the editor
 
+Start Julia with several threads, from a terminal:
+
+```sh
+julia -t auto          # Julia 1.11: julia -t auto,1
+```
+
+The editor's engine answers the browser on a thread of its own (Julia's
+*interactive* thread, which `-t auto` adds from Julia 1.12 on and `-t auto,1`
+asks for explicitly) while models build, run and export on the others. With
+a single thread, the editor stops responding until a run or an export ends,
+and `studio()` warns you once:
+
+```
+┌ Warning: Julia is running on one thread: while a model builds, runs or exports,
+│ the editor won't respond. Start Julia with threads: `julia -t auto` …
+```
+
+`Threads.nthreads()` in the REPL tells how many threads Julia has. Then:
+
 ```julia
 using PySDStudio
 studio()
