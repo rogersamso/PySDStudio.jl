@@ -1,0 +1,388 @@
+// The map in jsdom (React Flow with measured nodes, see test/flow.ts): tools add variables,
+// draw flows, links and regions; rename, menus, search, keys, the time bar, the navigator,
+// dragging and auto-placement send the right operations.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+vi.hoisted(() => { history.replaceState(null, "", "/?allvisible"); });
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+vi.mock("../api/client", () => import("../test/api"));
+import { installFlowDom } from "../test/flow";
+installFlowDom();
+import { api } from "../api/client";
+import type { Op, Project, RunRecord } from "../doc/types";
+import { useProject } from "../store/project";
+import { seed, spySend } from "../test/fixtures";
+import { MapCanvas } from "./MapCanvas";
+import { useTool } from "./tools";
+import { useCanvas } from "./state";
+import { clearSeriesCache } from "../results/series";
+
+let calls: Op[][];
+let hit: (x: number, y: number) => Element | null = () => null;
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  useTool.setState({ tool: "select" });
+  useCanvas.setState({ editing: null, placed: {}, searchOpen: false, timeIndex: null, flyTo: null, camera: null });
+  document.elementFromPoint = (x: number, y: number) => hit(x, y);
+  hit = () => null;
+  clearSeriesCache();
+});
+afterEach(() => { useProject.setState({ project: null }); });
+
+async function renderMap(name: string, selection: string[] = []) {
+  const p = seed(name, selection);
+  calls = spySend();
+  const r = render(<MapCanvas />);
+  await vi.waitFor(() => expect(r.container.querySelectorAll(".react-flow__edge").length).toBeGreaterThan(0), { timeout: 3000 });
+  return { ...r, p, node: (id: string) => r.container.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`) as HTMLElement };
+}
+
+function pointer(target: EventTarget, type: string, init: PointerEventInit = {}) {
+  const e = new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, isPrimary: true, pointerId: 1, pointerType: "mouse", ...init });
+  act(() => { target.dispatchEvent(e); });
+  return e;
+}
+
+describe("MapCanvas drawing", () => {
+  it("draws the notation: tank, valve, pills with kind icons, cloud, region, pipe and links", async () => {
+    const { container, node } = await renderMap("teacup");
+    expect(node("teacup_temperature").querySelector(".sf-tank")).toBeTruthy();
+    expect(node("heat_loss_to_room").querySelector(".sf-valve-pill")).toBeTruthy();
+    expect(node("room_temperature").querySelector(".sf-parameter")).toBeTruthy();
+    expect(node("cooling_effect").querySelector(".sf-lookup")).toBeTruthy();
+    expect(node("smoothed_loss").textContent).toContain("smooth");
+    expect(node("cup_volume").querySelector(".sf-dims")!.textContent).toBe("cup");
+    expect(node("cloud:heat_loss_to_room:sink").querySelector(".sf-cloud")).toBeTruthy();
+    expect(container.querySelector(".sf-island-title")!.textContent).toBe("Teacup");
+    expect(container.querySelector('[data-id="pipe:heat_loss_to_room"]')).toBeTruthy();
+    expect(container.querySelector('[data-id="link:teacup_temperature->heat_loss_to_room"]')).toBeTruthy();
+  });
+
+  it("marks errors and shows the data and initial kinds", async () => {
+    const { node } = await renderMap("features");
+    expect(node("broken").querySelector(".has-error")).toBeTruthy();
+    expect(node("broken").querySelector(".sf-err-badge")).toBeTruthy();
+    expect(node("demand_history").querySelector(".sf-data")).toBeTruthy();
+    expect(node("reference_income").querySelector(".sf-t0")).toBeTruthy();
+  });
+
+  it("a real component's region has ports for its inputs and outputs; a click selects the variable", async () => {
+    const { container } = await renderMap("components");
+    const port = container.querySelector(".sf-port-in") as HTMLElement;
+    expect(port.title).toMatch(/^input: \w+\.(orders_in|shipments_in)$/);
+    const select = vi.spyOn(useProject.getState(), "select");
+    fireEvent.click(port);
+    expect(select.mock.calls[0][0][0]).toMatch(/\.(orders_in|shipments_in)$/);
+  });
+});
+
+describe("MapCanvas tools", () => {
+  it("a click with the stock tool adds a stock there (and goes back to select)", async () => {
+    const { container } = await renderMap("teacup");
+    act(() => useTool.getState().setTool("stock"));
+    fireEvent.click(container.querySelector(".react-flow__pane")!, { clientX: 300, clientY: 200 });
+    await vi.waitFor(() => expect(calls.length).toBe(1));
+    const op = calls[0][0] as Extract<Op, { op: "addVariable" }>;
+    expect(op.op).toBe("addVariable");
+    expect(op.variable.kind).toBe("stock");
+    expect(op.variable.component).toBe("teacup_view");
+    expect(useTool.getState().tool).toBe("select");
+    expect(useCanvas.getState().editing).toBe(`map:${op.variable.id}`);
+  });
+
+  it("Shift keeps the tool; the select tool adds nothing", async () => {
+    const { container } = await renderMap("teacup");
+    act(() => useTool.getState().setTool("parameter"));
+    fireEvent.click(container.querySelector(".react-flow__pane")!, { clientX: 300, clientY: 200, shiftKey: true });
+    await vi.waitFor(() => expect(calls.length).toBe(1));
+    expect(useTool.getState().tool).toBe("parameter");
+    act(() => useTool.getState().setTool("select"));
+    fireEvent.click(container.querySelector(".react-flow__pane")!, { clientX: 300, clientY: 200 });
+    expect(calls.length).toBe(1);
+  });
+
+  it("the flow tool draws a flow out of a stock into a cloud", async () => {
+    const { container, node } = await renderMap("teacup");
+    act(() => useTool.getState().setTool("flow"));
+    const map = container.querySelector(".sf-map")!;
+    hit = () => node("teacup_temperature");
+    pointer(map, "pointerdown", { clientX: 100, clientY: 100 });
+    expect(container.querySelector(".sf-drag-preview line.flow")).toBeTruthy();
+    hit = () => null;
+    pointer(window, "pointermove", { clientX: 300, clientY: 300 });
+    pointer(window, "pointerup", { clientX: 400, clientY: 100 });
+    await vi.waitFor(() => expect(calls.length).toBe(1));
+    const ops = calls[0];
+    expect(ops[0]).toMatchObject({ op: "addVariable", variable: { kind: "flow" } });
+    expect(ops[1]).toMatchObject({ op: "connectFlow", stock: "teacup_temperature", direction: "out" });
+    expect(ops[2]).toMatchObject({ op: "layout", set: { clouds: {} } });
+    expect(Object.keys((ops[2] as Extract<Op, { op: "layout" }>).set.clouds!)[0]).toMatch(/:sink$/);
+    expect(container.querySelector(".sf-drag-preview")).toBeNull();
+  });
+
+  it("a flow between two stocks connects both; a tiny drag or a stock to itself adds nothing", async () => {
+    const p = await renderMap("teacup");
+    useProject.setState((s) => {
+      const v2 = { ...s.vars.get("teacup_temperature")!, id: "saucer", name: "saucer", inflows: [], outflows: [] };
+      const variables = [...s.project!.doc.variables, v2];
+      const layout = { ...s.project!.layout, nodes: { ...s.project!.layout.nodes, saucer: { x: 360, y: 600 } } };
+      return { project: { ...s.project!, doc: { ...s.project!.doc, variables }, layout }, vars: new Map(variables.map((v) => [v.id, v])) };
+    });
+    await vi.waitFor(() => expect(p.node("saucer")).toBeTruthy());
+    const map = p.container.querySelector(".sf-map")!;
+    act(() => useTool.getState().setTool("flow"));
+    hit = () => p.node("teacup_temperature");
+    pointer(map, "pointerdown", { clientX: 10, clientY: 10 });
+    pointer(window, "pointerup", { clientX: 12, clientY: 12 });       // onto itself
+    act(() => useTool.getState().setTool("flow"));
+    hit = () => null;
+    pointer(map, "pointerdown", { clientX: 10, clientY: 10 });
+    pointer(window, "pointerup", { clientX: 12, clientY: 12 });       // too short
+    expect(calls.length).toBe(0);
+    act(() => useTool.getState().setTool("flow"));
+    hit = () => p.node("teacup_temperature");
+    pointer(map, "pointerdown", { clientX: 10, clientY: 10 });
+    hit = () => p.node("saucer");
+    pointer(window, "pointerup", { clientX: 10, clientY: 300 });
+    await vi.waitFor(() => expect(calls.length).toBe(1));
+    expect(calls[0].filter((o) => o.op === "connectFlow")).toHaveLength(2);
+    expect(calls[0].some((o) => o.op === "layout")).toBe(false);
+  });
+
+  it("the link tool asks the target's equation to use the source", async () => {
+    const { container, node } = await renderMap("teacup");
+    const got = vi.fn();
+    window.addEventListener("pysdstudio:insert-ref", got);
+    act(() => useTool.getState().setTool("link"));
+    const map = container.querySelector(".sf-map")!;
+    hit = () => null;
+    pointer(map, "pointerdown", { clientX: 1, clientY: 1 });           // not on a node: nothing
+    hit = () => node("room_temperature");
+    pointer(map, "pointerdown", { clientX: 10, clientY: 10 });
+    hit = () => node("smoothed_loss");
+    pointer(window, "pointerup", { clientX: 200, clientY: 10 });
+    expect(got).toHaveBeenCalled();
+    expect((got.mock.calls[0][0] as CustomEvent).detail).toEqual({ target: "smoothed_loss", ref: "room_temperature" });
+    expect(useProject.getState().selection).toEqual(["smoothed_loss"]);
+    window.removeEventListener("pysdstudio:insert-ref", got);
+  });
+
+  it("the region tool draws a new component's region (big enough)", async () => {
+    const { container } = await renderMap("teacup");
+    const map = container.querySelector(".sf-map")!;
+    act(() => useTool.getState().setTool("region"));
+    pointer(map, "pointerdown", { clientX: 0, clientY: 0 });
+    pointer(window, "pointerup", { clientX: 10, clientY: 10 });
+    expect(calls.length).toBe(0);
+    act(() => useTool.getState().setTool("region"));
+    pointer(map, "pointerdown", { clientX: 0, clientY: 0 });
+    expect(container.querySelector(".sf-drag-preview rect.region")).toBeTruthy();
+    pointer(window, "pointerup", { clientX: 600, clientY: 500 });
+    await vi.waitFor(() => expect(calls.length).toBe(1));
+    expect(calls[0][0]).toMatchObject({ op: "addComponent", component: { id: "component_1", title: "Region 1" } });
+  });
+
+  it("a pointer cancel drops the half-drawn shape", async () => {
+    const { container } = await renderMap("teacup");
+    act(() => useTool.getState().setTool("region"));
+    pointer(container.querySelector(".sf-map")!, "pointerdown", { clientX: 0, clientY: 0 });
+    pointer(window, "pointercancel");
+    expect(container.querySelector(".sf-drag-preview")).toBeNull();
+    pointer(window, "pointerup", { clientX: 600, clientY: 500 });
+    expect(calls.length).toBe(0);
+  });
+});
+
+describe("MapCanvas rename, menus, keys, search", () => {
+  it("double-click renames inline: Enter sends, Esc cancels, a bad name is refused", async () => {
+    const { node } = await renderMap("teacup");
+    fireEvent.doubleClick(node("room_temperature"));
+    let input = node("room_temperature").querySelector("input.sf-rename") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "ambient" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(calls.at(-1)).toEqual([{ op: "renameVariable", id: "room_temperature", newName: "ambient" }]);
+    fireEvent.doubleClick(node("room_temperature"));
+    input = node("room_temperature").querySelector("input.sf-rename") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "x y" } });
+    fireEvent.blur(input);
+    expect(useProject.getState().error).toMatch(/not a valid Julia name/);
+    fireEvent.doubleClick(node("room_temperature"));
+    input = node("room_temperature").querySelector("input.sf-rename") as HTMLInputElement;
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(calls.length).toBe(1);
+    fireEvent.doubleClick(node("cloud:heat_loss_to_room:sink"));
+    expect(useCanvas.getState().editing).toBeNull();
+  });
+
+  it("F2 renames the selected variable; Esc stops", async () => {
+    await renderMap("teacup");
+    act(() => useProject.getState().select(["characteristic_time"]));
+    fireEvent.keyDown(window, { key: "F2" });
+    expect(useCanvas.getState().editing).toBe("map:characteristic_time");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(useCanvas.getState().editing).toBeNull();
+  });
+
+  it("a right-click opens a variable's menu: rename, select, delete", async () => {
+    const { node } = await renderMap("teacup");
+    fireEvent.contextMenu(node("room_temperature"), { clientX: 50, clientY: 50 });
+    const menu = screen.getByRole("menu", { name: "room temperature" });
+    fireEvent.click(within(menu).getByText("Select"));
+    expect(useProject.getState().selection).toEqual(["room_temperature"]);
+    fireEvent.contextMenu(node("characteristic_time"), { clientX: 50, clientY: 50 });
+    fireEvent.click(within(screen.getByRole("menu")).getByText("Add to selection"));
+    expect(useProject.getState().selection).toEqual(["room_temperature", "characteristic_time"]);
+    fireEvent.contextMenu(node("characteristic_time"), { clientX: 50, clientY: 50 });
+    fireEvent.click(within(screen.getByRole("menu")).getByText("Delete 2 selected"));
+    expect(calls.at(-1)!.filter((o) => o.op === "deleteVariable")).toHaveLength(2);
+    fireEvent.contextMenu(node("characteristic_time"), { clientX: 50, clientY: 50 });
+    fireEvent.click(within(screen.getByRole("menu")).getByText("Remove from selection"));
+    expect(useProject.getState().selection).toEqual(["room_temperature"]);
+    fireEvent.contextMenu(node("cooling_effect"), { clientX: 50, clientY: 50 });
+    fireEvent.click(within(screen.getByRole("menu")).getByText("Rename"));
+    expect(useCanvas.getState().editing).toBe("map:cooling_effect");
+  });
+
+  it("a valve's menu arms sliding along its pipe; Esc closes a menu", async () => {
+    const { node } = await renderMap("teacup");
+    fireEvent.contextMenu(node("heat_loss_to_room"), { clientX: 50, clientY: 50 });
+    fireEvent.click(within(screen.getByRole("menu")).getByText("Slide along its pipe"));
+    expect(screen.getByRole("status").textContent).toMatch(/slides along its pipe/);
+    fireEvent.contextMenu(node("heat_loss_to_room"), { clientX: 50, clientY: 50 });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("a region's menu: select it, zoom to it, tidy it up", async () => {
+    const { node } = await renderMap("teacup");
+    fireEvent.contextMenu(node("region:teacup_view"), { clientX: 50, clientY: 50 });
+    const menu = screen.getByRole("menu", { name: "Teacup" });
+    fireEvent.click(within(menu).getByText("Select region"));
+    expect(useProject.getState().selection).toEqual(["region:teacup_view"]);
+    fireEvent.contextMenu(node("region:teacup_view"), { clientX: 50, clientY: 50 });
+    fireEvent.click(within(screen.getByRole("menu")).getByText("Zoom to it"));
+    fireEvent.contextMenu(node("region:teacup_view"), { clientX: 50, clientY: 50 });
+    fireEvent.click(within(screen.getByRole("menu")).getByText("Tidy up"));
+    await vi.waitFor(() => expect(calls.length).toBe(1), { timeout: 3000 });
+    const set = (calls[0][0] as Extract<Op, { op: "layout" }>).set;
+    expect(Object.keys(set.nodes!)).toContain("teacup_temperature");
+    expect(set.regions!.teacup_view).toBeTruthy();
+  });
+
+  it("Tidy up needs a region or two variables; with two it lays them out again", async () => {
+    const { getByText } = await renderMap("teacup");
+    fireEvent.click(getByText("Tidy up"));
+    expect(useProject.getState().error).toMatch(/Tidy up: select a region/);
+    act(() => useProject.getState().select(["room_temperature", "characteristic_time"]));
+    fireEvent.click(getByText("Tidy up"));
+    await vi.waitFor(() => expect(calls.length).toBe(1), { timeout: 3000 });
+    expect(Object.keys((calls[0][0] as Extract<Op, { op: "layout" }>).set.nodes!).sort()).toEqual(["characteristic_time", "room_temperature"]);
+  });
+
+  it("/ search finds a variable, selects it and flies there", async () => {
+    await renderMap("teacup");
+    act(() => { window.dispatchEvent(new CustomEvent("pysdstudio:search")); });
+    const box = screen.getByPlaceholderText("Find a variable…");
+    fireEvent.change(box, { target: { value: "temp" } });
+    const items = screen.getAllByRole("listitem");
+    expect(items.length).toBeGreaterThan(1);
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    fireEvent.keyDown(box, { key: "ArrowUp" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(useProject.getState().selection).toEqual(["room_temperature"]);     // shorter names first
+    expect(useCanvas.getState().flyTo?.id).toBe("room_temperature");
+    expect(useCanvas.getState().searchOpen).toBe(false);
+    act(() => useCanvas.getState().setSearchOpen(true));
+    fireEvent.change(screen.getByPlaceholderText("Find a variable…"), { target: { value: "teacup" } });
+    fireEvent.mouseDown(screen.getAllByRole("listitem")[0]);
+    expect(useProject.getState().selection).toEqual(["teacup_temperature"]);
+    act(() => useCanvas.getState().setSearchOpen(true));
+    fireEvent.keyDown(screen.getByPlaceholderText("Find a variable…"), { key: "Escape" });
+    expect(useCanvas.getState().searchOpen).toBe(false);
+  });
+
+  it("the motion button switches the flow animation", async () => {
+    const { getByTitle, container } = await renderMap("teacup");
+    useCanvas.setState({ motion: true });
+    fireEvent.click(getByTitle(/Flows are animated/));
+    expect(useCanvas.getState().motion).toBe(false);
+    expect(container.querySelector(".sf-map")!.className).toContain("no-motion");
+  });
+
+  it("a click on a node selects it; camera requests move the map", async () => {
+    const { node } = await renderMap("teacup");
+    fireEvent.click(node("characteristic_time"));
+    await vi.waitFor(() => expect(useProject.getState().selection).toEqual(["characteristic_time"]));
+    act(() => useCanvas.getState().requestCamera({ x: 10, y: 20, zoom: 0.2 }));
+    act(() => useCanvas.getState().requestFly("room_temperature"));
+  });
+});
+
+describe("MapCanvas run view", () => {
+  it("tanks and ribbons show the active run; the time bar moves the cursor", async () => {
+    vi.mocked(api.series).mockImplementation(async (_r: string, ids: string[]) => ({
+      time: [0, 1, 2, 3],
+      series: Object.fromEntries(ids.map((id) => [id, { "": id === "heat_loss_to_room" ? [-4, -3, -2, -1] : [180, 150, 120, 100] }])),
+    }));
+    const run: RunRecord = { id: "r1", name: "Run 1", status: "done", createdAt: "2026", params: {} };
+    const { node } = await renderMap("teacup");
+    act(() => useProject.setState({ runs: [run], activeRun: "r1" }));
+    const slider = await screen.findByLabelText("time");
+    await vi.waitFor(() => expect(node("teacup_temperature").querySelector(".sf-tank-value")!.textContent).toContain("100"));
+    expect(node("heat_loss_to_room").querySelector(".sf-flow-value")!.textContent).toBe("1");
+    fireEvent.change(slider, { target: { value: "0" } });
+    expect(useCanvas.getState().timeIndex).toBe(0);
+    await vi.waitFor(() => expect(node("teacup_temperature").querySelector(".sf-tank-value")!.textContent).toContain("180"));
+    fireEvent.change(slider, { target: { value: "3" } });
+    expect(useCanvas.getState().timeIndex).toBeNull();
+  });
+});
+
+describe("MapCanvas modules and navigator", () => {
+  it("the navigator lists regions: filter, fold, fly, zoom to fit", async () => {
+    const { container } = await renderMap("arrays");
+    fireEvent.click(screen.getByText("☰ Modules"));
+    const nav = screen.getByRole("complementary", { name: "Modules and components" });
+    const rows = () => [...nav.querySelectorAll(".sf-nav-title")].map((x) => x.textContent);
+    expect(rows().length).toBeGreaterThan(2);
+    fireEvent.change(within(nav).getByPlaceholderText("Filter…"), { target: { value: "energy" } });
+    expect(rows()).toEqual(["Energy"]);
+    fireEvent.click(nav.querySelector(".sf-nav-row")!);
+    expect(useProject.getState().selection[0]).toMatch(/^region:/);
+    fireEvent.doubleClick(nav.querySelector(".sf-nav-row")!);
+    fireEvent.click(within(nav).getByTitle("Close"));
+    expect(container.querySelector(".sf-nav")).toBeNull();
+  });
+
+  it("zoomed far out, regions become cards with counts", async () => {
+    const { container } = await renderMap("arrays");
+    act(() => useCanvas.getState().requestCamera({ x: 0, y: 0, zoom: 0.05 }));
+    await vi.waitFor(() => expect(container.querySelector(".sf-island-card")).toBeTruthy(), { timeout: 3000 });
+    expect(container.querySelector(".sf-card-counts")!.textContent).toMatch(/stocks/);
+  });
+
+  it("modules: nested groups get module regions created once", async () => {
+    const p = seed("components");
+    calls = spySend();
+    render(<MapCanvas />);
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0), { timeout: 4000 });
+    const all = calls.flat().filter((o) => o.op === "layout") as Extract<Op, { op: "layout" }>[];
+    const regions = Object.assign({}, ...all.map((o) => o.set.regions ?? {}));
+    expect(Object.keys(regions)).toContain("group:Supply chain");
+    expect(p.name).toBe("supply_chain");
+  });
+});
+
+describe("MapCanvas auto-placement", () => {
+  it("variables without a position are laid out and saved once", async () => {
+    const p = seed("teacup");
+    const extra = { id: "new_aux", name: "new_aux", component: "teacup_view", kind: "auxiliary" as const, dims: [], unit: "", equation: "room_temperature" };
+    const variables = [...p.doc.variables, extra];
+    useProject.setState({ project: { ...p, doc: { ...p.doc, variables } } as Project, vars: new Map(variables.map((x) => [x.id, x])) });
+    calls = spySend();
+    render(<MapCanvas />);
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0), { timeout: 4000 });
+    const set = (calls[0][0] as Extract<Op, { op: "layout" }>).set;
+    expect(Object.keys(set.nodes!)).toEqual(["new_aux"]);
+  });
+});
