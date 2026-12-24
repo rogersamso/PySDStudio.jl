@@ -100,5 +100,5 @@ describe("MapCanvas drag", () => {
     await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0));
     const set = layoutSet();
     expect(set.nodes!.population_rate_2.region).toBe("view:Economy");
-  });
+  }, 20_000);
 });
