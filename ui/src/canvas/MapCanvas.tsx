@@ -25,6 +25,7 @@ import { descendants, FULL_ZOOM, isModule } from "./hierarchy";
 import { fmt, useRunViewSync } from "./runView";
 import { applyNodeChanges } from "./rfchanges";
 import { requestInsertRef } from "./events";
+import { selectionFromFlow } from "./selection";
 
 const DEBUG = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
 
@@ -280,13 +281,8 @@ function MapInner() {
   }, []);
 
   const onSelectionChange = useCallback(({ nodes: sel, edges: selEdges }: OnSelectionChangeParams<MapNode, MapEdge>) => {
-    const ids = sel.filter((n) => n.type !== "cloud").map((n) => n.id);
-    for (const e of selEdges) if (e.type === "pipe") ids.push(e.data!.flow);
-    const cur = useProject.getState().selection;
-    const uniq = [...new Set(ids)];
-    if (uniq.length === cur.length && uniq.every((x, i) => x === cur[i])) return;
-    if (!uniq.length && selEdges.length) return; // a link edge selected: keep the variable selection
-    useProject.getState().select(uniq);
+    const next = selectionFromFlow(sel, selEdges, useProject.getState().selection, true);
+    if (next) useProject.getState().select(next);
   }, []);
 
   const regionDrag = useRef(new Map<string, Point>());

@@ -20,6 +20,7 @@ import { applyNodeChanges } from "../canvas/rfchanges";
 import { editKey, useCanvas } from "../canvas/state";
 import { useTool } from "../canvas/tools";
 import { requestInsertRef } from "../canvas/events";
+import { selectionFromFlow } from "../canvas/selection";
 import { buildGraph, lensMembers, loopPolarity, loopsThrough, type Graph } from "./graph";
 import { describeQuery, useLens } from "./useLens";
 import { Presenter, StoriesSection } from "./Stories";
@@ -298,13 +299,13 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
     setNodes((ns) => { const next = applyNodeChanges(changes, ns); builder.current.adopt(next); return next; });
   }, []);
   const onEdgesChange = useCallback((changes: EdgeChangeset<MapEdge>) => setEdges((es) => changes.applyTo(es)), []);
+  // empty events (the lens mounting, its nodes being rebuilt) never clear the selection: a pane click does
   const onSelectionChange = useCallback(({ nodes: sel, edges: selEdges }: OnSelectionChangeParams<MapNode, MapEdge>) => {
-    const ids = sel.filter((n) => n.type !== "cloud").map((n) => n.id);
-    for (const e of selEdges) if (e.type === "pipe") ids.push(e.data!.flow);
-    const cur = useProject.getState().selection;
-    if (!ids.length && (selEdges.length || !cur.length)) return;
-    if (ids.length === cur.length && ids.every((x, i) => x === cur[i])) return;
-    useProject.getState().select([...new Set(ids)]);
+    const next = selectionFromFlow(sel, selEdges, useProject.getState().selection, false);
+    if (next) useProject.getState().select(next);
+  }, []);
+  const onPaneClick = useCallback(() => {
+    if (useTool.getState().tool === "select" && useProject.getState().selection.length) useProject.getState().select([]);
   }, []);
   // dragging in a lens moves things in the lens only
   const onNodeDragStop = useCallback((_e: unknown, _n: MapNode, dragged: MapNode[]) => {
@@ -344,6 +345,7 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onSelectionChange={onSelectionChange}
+        onPaneClick={onPaneClick}
         onNodeDragStop={onNodeDragStop}
         onNodeDoubleClick={(_e, n) => { if (n.type !== "cloud" && n.type !== "region") useCanvas.getState().setEditing(editKey(n.id, "lens")); }}
         nodeOrigin={[0.5, 0.5]}

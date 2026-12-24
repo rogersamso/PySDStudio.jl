@@ -8,6 +8,7 @@ import { fmt, useRunView } from "./runView";
 import { PORT_STEP, PORT_TOP } from "./build";
 import { editKey, useCanvas } from "./state";
 import { isIdentifier } from "./model";
+import { tankValuePlace } from "./tank";
 
 export interface VarData extends Record<string, unknown> {
   v: Variable;
@@ -136,21 +137,22 @@ function ErrorBadge({ v }: { v: Variable }) {
 }
 
 /** A stock: a tank whose level is the stock's value in the active run at the time cursor. */
-export const StockNode = memo(function StockNode({ data, selected }: NodeProps<VarNode>) {
+export const StockNode = memo(function StockNode({ data, selected, height }: NodeProps<VarNode>) {
   countRender("StockNode");
   const { v, ghost } = data;
   const { cls, title } = classes(v, selected, ghost);
   const view = useRunView((s) => s.stocks.get(v.id));
   const level = view?.level ?? 0;
+  const place = tankValuePlace(height ?? 84, level);
   return (
     <div className={"sf-tank " + cls} title={title}>
       <Anchors />
       <div className="sf-tank-clip">
-        {view ? <div className="sf-tank-fill" style={{ height: `calc((100% - 34px) * ${level.toFixed(3)})` }} /> : <div className="sf-tank-empty" />}
+        {view ? <div className="sf-tank-fill" style={{ height: place.fill }} /> : <div className="sf-tank-empty" />}
       </div>
       <div className="sf-tank-name"><Label v={v} scope={data.scope} /></div>
       {view && (
-        <div className={"sf-tank-value" + (level < 0.42 ? " low" : "")}>
+        <div className={"sf-tank-value " + place.mode} style={{ bottom: place.bottom }}>
           {fmt(view.value)}{v.unit && <span className="sf-unit"> {v.unit}</span>}
         </div>
       )}

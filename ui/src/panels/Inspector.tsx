@@ -1,7 +1,7 @@
 // Inspector: every field of the selected variable, for every kind.
 import { useState } from "react";
 import { useProject } from "../store/project";
-import type { Dimension, Limits, Op, VarKind, Variable } from "../doc/types";
+import type { Dimension, Limits, VarKind, Variable } from "../doc/types";
 import { EquationEditor } from "../editor/EquationEditor";
 import { Field, Section, TextInput, UnitInput, NumberInput, KeyValueEditor, Seg } from "./fields";
 import { LookupEditor } from "./LookupEditor";
@@ -15,6 +15,7 @@ import { parseArrayLiteral } from "./lib/arrayLiteral";
 import { KIND_ICON, Icon } from "../shell/icons";
 import { isIdentifier } from "./lib/util";
 import { refName } from "../editor/completions";
+import { deleteOps } from "../canvas/keys";
 
 const KIND_GROUPS: VarKind[][] = [["auxiliary", "flow", "initial"], ["parameter", "lookup", "data"], ["stock"]];
 const KIND_NAMES: Record<VarKind, string> = {
@@ -81,7 +82,7 @@ function MultiInspector({ ids }: { ids: string[] }) {
       <ul className="plain">
         {ids.map((id) => <li key={id}><button className="var-link" onClick={() => select([id])}>{vars.get(id)?.id}</button></li>)}
       </ul>
-      <button className="btn danger small" onClick={() => send(ids.map((id) => ({ op: "deleteVariable", id }) as Op))}><Icon.Trash size={13} /> Delete all</button>
+      <button className="btn danger small" onClick={() => send(deleteOps(ids))}><Icon.Trash size={13} /> Delete all</button>
     </div>
   );
 }
@@ -111,7 +112,7 @@ function VariableInspector({ v }: { v: Variable }) {
             const nid = useProject.getState().project?.doc.variables.find((w) => w.component === v.component && w.name === newName)?.id;
             if (nid) select([nid]);
           })} />
-        <button className="icon-btn" title="Delete variable" onClick={() => send([{ op: "deleteVariable", id: v.id }])}><Icon.Trash /></button>
+        <button className="icon-btn" title="Delete variable" onClick={() => send(deleteOps([v.id]))}><Icon.Trash /></button>
       </div>
       <div className="insp-sub">
         <select value={v.kind} disabled={group.length === 1} aria-label="kind"

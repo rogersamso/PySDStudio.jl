@@ -53,7 +53,11 @@
   position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; color: white; font-weight: 700; font-size: 19px;
   letter-spacing: -.01em; white-space: nowrap; text-shadow: 0 1px 2px rgba(60, 10, 40, .25);
 }
-.sf-tank-value.low { color: var(--tank-border); text-shadow: none; bottom: auto; top: 34px; }
+/* the fill line never crosses plain text (canvas/tank.ts): white on the fill, tank colour over it, else a pill */
+.sf-tank-value { line-height: 23px; }
+.sf-tank-value.above { color: var(--tank-border); text-shadow: none; }
+.sf-tank-value.pill { left: 50%; right: auto; transform: translateX(-50%); padding: 0 9px; border-radius: 12px; color: var(--tank-border);
+  text-shadow: none; background: color-mix(in srgb, var(--tank-bg) 90%, transparent); box-shadow: 0 0 0 1px var(--tank-line), 0 1px 3px rgba(60, 10, 40, .18); }
 .sf-tank-value .sf-unit { font-size: 13px; font-weight: 600; opacity: .9; }
 .sf-tank.is-array {
   box-shadow: 5px 5px 0 -2px var(--canvas-bg), 5px 5px 0 0 var(--tank-border), 10px 10px 0 -2px var(--canvas-bg), 10px 10px 0 0 var(--tank-border);
