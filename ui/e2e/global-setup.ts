@@ -53,7 +53,7 @@ export default async function setup(project: TestProject) {
   fs.mkdirSync(pidDir, { recursive: true });
   const mock = start(process.execPath, ["mock/engine.mjs", path.join(fixtures, "teacup.project.json")],
     { PORT: String(MOCK_PORT), HOME: home, MOCK_RUN_MS: "40" }, path.join(home, "mock.log"));
-  const vite = start(process.execPath, ["node_modules/vite/bin/vite.js", "--port", String(VITE_PORT), "--strictPort"],
+  const vite = start(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(VITE_PORT), "--strictPort"],
     { ENGINE_PORT: String(MOCK_PORT) }, path.join(home, "vite.log"));
   fs.writeFileSync(path.join(pidDir, "mock.pid"), String(mock.pid));
   fs.writeFileSync(path.join(pidDir, "vite.pid"), String(vite.pid));

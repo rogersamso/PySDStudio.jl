@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { sliderRun } from "./actions";
 import { fmt } from "./plotData";
 import { useSliderSpecs } from "./hooks";
-import { snap } from "./sliders";
+import { snap } from "./sliderValues";
 import { useResults } from "./state";
 
 const DEBOUNCE_MS = 350;

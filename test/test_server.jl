@@ -9,7 +9,7 @@
         url = "http://127.0.0.1:$port"
         j = JSON3.read(read(info, String))
         @test j.url == url && j.token == "secret" && j.pid == getpid()
-        @test filemode(info) & 0o777 == 0o600
+        Sys.iswindows() || @test filemode(info) & 0o777 == 0o600   # no POSIX modes on Windows
         auth = ["Authorization" => "Bearer secret", "X-Client" => "ui-test", "Content-Type" => "application/json"]
         get(path; h = auth) = HTTP.get(url * path, h; status_exception = false)
         post(path, body; h = auth) = HTTP.post(url * path, h, JSON3.write(body); status_exception = false)
@@ -75,7 +75,7 @@
 
         fs = get("/api/fs/list")
         @test fs.status == 200 && body(fs).path == realpath(homedir())
-        @test get("/api/fs/list?path=/etc").status == 403
+        @test get("/api/fs/list?path=" * HTTP.escapeuri(dirname(realpath(homedir())))).status == 403   # outside home
 
         @test length(body(get("/api/functions"))) > 40
         @test any(f -> f.name == "smooth" && haskey(f, :aka), body(get("/api/functions")))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseRun, changedParams, needsRunValue, niceStep, runValueOf, scalarValue, sliderFor, snap } from "../sliders";
+import { baseRun, changedParams, needsRunValue, niceStep, runValueOf, scalarValue, sliderFor, snap } from "../sliderValues";
 import type { RunRecord, Variable } from "../../doc/types";
 
 const param = (p: Partial<Variable>): Variable =>

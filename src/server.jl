@@ -187,7 +187,7 @@ route!("GET", "/api/fs/list") do req, params, s
     path = isempty(path) ? home : expanduser(path)
     isdir(path) || throw(ApiError(404, "no such folder: $path"))
     rp = realpath(path)
-    (rp == home || startswith(rp, home * "/")) || throw(ApiError(403, "only folders in your home"))
+    (rp == home || startswith(rp, joinpath(home, ""))) || throw(ApiError(403, "only folders in your home"))
     entries = Any[]
     for n in readdir(rp)
         startswith(n, '.') && continue

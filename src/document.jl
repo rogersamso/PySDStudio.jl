@@ -6,6 +6,15 @@
 # each set, dimension and input is written, and to keep the other top-level
 # code verbatim as code blocks.
 
+
+"""
+    posix_path(p) -> String
+
+A relative path with `/` separators, as the document stores file names on every
+system (Windows' `relpath` gives `\\`; Julia's file functions accept `/` there).
+"""
+posix_path(p::AbstractString) = Sys.iswindows() ? replace(p, '\\' => '/') : String(p)
+
 "What `Model(sets…; kwargs…)` was given, captured while a project is read."
 struct CapturedModel
     sets::Vector{EquationSet}
@@ -113,7 +122,7 @@ function _source_files(main::AbstractString)
         push!(seen, ap)
         isfile(ap) || return
         sts = parse_statements(read(ap, String))
-        push!(files, SourceFile(relpath(ap, dir), sts))
+        push!(files, SourceFile(posix_path(relpath(ap, dir)), sts))
         for s in sts
             s.kind === :include && visit(joinpath(dirname(ap), s.name))
         end
@@ -632,13 +641,13 @@ end
 function _input_file(ex, path, dir)
     if ex isa Expr && ex.head === :call && ex.args[1] === :excel
         p = ex.args[2]
-        p isa String && return isabspath(p) ? p : relpath(abspath(joinpath(dir, p)), dir)
+        p isa String && return isabspath(p) ? p : posix_path(relpath(abspath(joinpath(dir, p)), dir))
         if p isa Expr && p.head === :call && p.args[1] === :joinpath && length(p.args) == 3 &&
            p.args[2] isa Expr && p.args[2].head === :macrocall && p.args[3] isa String
             return p.args[3]
         end
     end
-    return startswith(path, dir) ? relpath(path, dir) : path
+    return startswith(path, dir) ? posix_path(relpath(path, dir)) : path
 end
 
 function _read_units(sts::Vector{Statement})

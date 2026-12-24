@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useProject } from "../store/project";
 import { useSeries } from "./series";
-import { baseRun, needsRunValue, runValueOf, sliderFor, type SliderSpec } from "./sliders";
+import { baseRun, needsRunValue, runValueOf, sliderFor, type SliderSpec } from "./sliderValues";
 
 /** Sliders for the open model's parameters with limits, by label. Parameters whose value comes
  *  from Excel or an expression get theirs from the newest run that changed no parameter. */

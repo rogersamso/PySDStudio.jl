@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import type { RunRecord } from "../doc/types";
 import { useProject } from "../store/project";
 import { invalidateRun } from "./series";
-import { changedParams, type SliderSpec } from "./sliders";
+import { changedParams, type SliderSpec } from "./sliderValues";
 import { runToReplace, useResults } from "./state";
 
 /** Delete a run on the engine and drop it here (the engine sends no event for deletes). */
