@@ -51,7 +51,7 @@ describe("tidy overlaps", () => {
     await page.waitForTimeout(500);
     const hide = await page.addStyleTag({ content: ".sf-map-hint { display: none }" });   // the message is about the tidy
     await page.locator(".app-canvas").screenshot({ path: path.join(shots, "tidy-overlaps-before.png") });
-    await hide.evaluate((el) => el.remove());
+    await hide.evaluate((el) => (el as Element).remove());
     // …and it isn't tidied again by itself
     await page.waitForTimeout(800);
     expect(overlaps(await engineProject())).toBe(overlaps(original));
