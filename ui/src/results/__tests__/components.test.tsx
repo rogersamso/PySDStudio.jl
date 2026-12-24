@@ -118,6 +118,12 @@ describe("RunsList", () => {
     expect(useResults.getState().kept).toContain("2");          // renaming keeps a slider run
     expect(within(items[1]).getByText("CSV").getAttribute("href")).toBe("/api/runs/2/export?format=csv&token=t");
     expect(within(items[1]).getByText("XLSX").getAttribute("href")).toContain("format=xlsx");
+    // clicks on the controls of a row don't activate it
+    useProject.setState({ activeRun: null });
+    fireEvent.click(within(items[1]).getByLabelText("run name"));
+    fireEvent.click(within(items[2]).getByText("CSV"));
+    fireEvent.click(within(items[2]).getByText("XLSX"));
+    expect(useProject.getState().activeRun).toBeNull();
     fireEvent.click(within(items[0]).getByLabelText("delete run"));
     await vi.waitFor(() => expect(api.deleteRun).toHaveBeenCalledWith("3"));
   });

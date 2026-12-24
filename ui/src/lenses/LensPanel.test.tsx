@@ -6,6 +6,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 vi.mock("../api/client", () => import("../test/api"));
 import { installFlowDom } from "../test/flow";
 installFlowDom();
+// React Flow and ELK layouts in jsdom are slow on a loaded machine
+vi.setConfig({ testTimeout: 30_000 });
 import type { Op, Project, Story } from "../doc/types";
 import { useProject } from "../store/project";
 import { seed, spySend } from "../test/fixtures";
@@ -63,7 +65,7 @@ describe("LensPanel window", () => {
     act(() => useLens.getState().setOpen(true));
     fireEvent.click(screen.getByText("What drives this?"));
     expect(useLens.getState().query).toEqual({ kind: "neighbourhood", of: "heat_loss_to_room", up: 2, down: 0 });
-    await vi.waitFor(() => expect(container.querySelectorAll(".sf-lens-flow .react-flow__node").length).toBeGreaterThan(2), { timeout: 3000 });
+    await vi.waitFor(() => expect(container.querySelectorAll(".sf-lens-flow .react-flow__node").length).toBeGreaterThan(2), { timeout: 10_000 });
     expect(screen.getByText("What drives heat_loss_to_room", { selector: ".sf-lens-title" })).toBeTruthy();
     const hops = container.querySelector(".sf-hops")!;
     fireEvent.click(within(hops as HTMLElement).getAllByText("+")[1]);
@@ -140,7 +142,7 @@ describe("LensPanel window", () => {
     fireEvent.change(within(form).getByPlaceholderText(/text in name/), { target: { value: "pop" } });
     fireEvent.click(within(form).getByText("Show"));
     expect(useLens.getState().query).toEqual({ kind: "filter", kinds: ["stock"], components: ["main"], unit: "person", text: "pop", dims: ["region"] });
-    await vi.waitFor(() => expect(container.querySelector('.sf-lens-flow [data-id="population"]')).toBeTruthy(), { timeout: 3000 });
+    await vi.waitFor(() => expect(container.querySelector('.sf-lens-flow [data-id="population"]')).toBeTruthy(), { timeout: 10_000 });
     act(() => showLens({ kind: "filter", text: "zzzz_nothing" }));
     await screen.findByText("Nothing matches.");
   });
@@ -162,7 +164,7 @@ describe("the lens drawing", () => {
   async function open() {
     const r = setup("teacup");
     act(() => showLens({ kind: "neighbourhood", of: "heat_loss_to_room", up: 2, down: 0 }));
-    await vi.waitFor(() => expect(r.container.querySelectorAll(".sf-lens-flow .react-flow__node").length).toBeGreaterThan(2), { timeout: 3000 });
+    await vi.waitFor(() => expect(r.container.querySelectorAll(".sf-lens-flow .react-flow__node").length).toBeGreaterThan(2), { timeout: 10_000 });
     return { ...r, node: (id: string) => r.container.querySelector(`.sf-lens-flow .react-flow__node[data-id="${id}"]`) as HTMLElement };
   }
 

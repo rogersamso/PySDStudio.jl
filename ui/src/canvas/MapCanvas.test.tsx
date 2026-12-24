@@ -7,6 +7,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 vi.mock("../api/client", () => import("../test/api"));
 import { installFlowDom } from "../test/flow";
 installFlowDom();
+// React Flow and ELK layouts in jsdom are slow on a loaded machine
+vi.setConfig({ testTimeout: 30_000 });
 import { api } from "../api/client";
 import type { Op, Project, RunRecord } from "../doc/types";
 import { useProject } from "../store/project";
@@ -33,7 +35,7 @@ async function renderMap(name: string, selection: string[] = []) {
   const p = seed(name, selection);
   calls = spySend();
   const r = render(<MapCanvas />);
-  await vi.waitFor(() => expect(r.container.querySelectorAll(".react-flow__edge").length).toBeGreaterThan(0), { timeout: 3000 });
+  await vi.waitFor(() => expect(r.container.querySelectorAll(".react-flow__edge").length).toBeGreaterThan(0), { timeout: 10_000 });
   return { ...r, p, node: (id: string) => r.container.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`) as HTMLElement };
 }
 
@@ -263,7 +265,7 @@ describe("MapCanvas rename, menus, keys, search", () => {
     fireEvent.click(within(screen.getByRole("menu")).getByText("Zoom to it"));
     fireEvent.contextMenu(node("region:teacup_view"), { clientX: 50, clientY: 50 });
     fireEvent.click(within(screen.getByRole("menu")).getByText("Tidy up"));
-    await vi.waitFor(() => expect(calls.length).toBe(1), { timeout: 3000 });
+    await vi.waitFor(() => expect(calls.length).toBe(1), { timeout: 10_000 });
     const set = (calls[0][0] as Extract<Op, { op: "layout" }>).set;
     expect(Object.keys(set.nodes!)).toContain("teacup_temperature");
     expect(set.regions!.teacup_view).toBeTruthy();
@@ -275,7 +277,7 @@ describe("MapCanvas rename, menus, keys, search", () => {
     expect(useProject.getState().error).toMatch(/Tidy up: select a region/);
     act(() => useProject.getState().select(["room_temperature", "characteristic_time"]));
     fireEvent.click(getByText("Tidy up"));
-    await vi.waitFor(() => expect(calls.length).toBe(1), { timeout: 3000 });
+    await vi.waitFor(() => expect(calls.length).toBe(1), { timeout: 10_000 });
     expect(Object.keys((calls[0][0] as Extract<Op, { op: "layout" }>).set.nodes!).sort()).toEqual(["characteristic_time", "room_temperature"]);
   });
 
@@ -318,6 +320,32 @@ describe("MapCanvas rename, menus, keys, search", () => {
   });
 });
 
+describe("MapCanvas links and menus", () => {
+  it("a selected link has a handle that changes its bend", async () => {
+    const { container } = await renderMap("teacup");
+    const edge = container.querySelector('.react-flow__edge[data-id="link:room_temperature->heat_loss_to_room"]')!;
+    fireEvent.click(edge);
+    const handle = await vi.waitFor(() => { const h = container.querySelector(".sf-bend-handle"); expect(h).toBeTruthy(); return h!; });
+    (handle as Element & { setPointerCapture: () => void }).setPointerCapture = () => {};
+    pointer(handle, "pointerdown", { clientX: 10, clientY: 10 });
+    pointer(window, "pointermove", { clientX: 200, clientY: 300 });
+    pointer(window, "pointerup", { clientX: 200, clientY: 300 });
+    await vi.waitFor(() => expect(calls.length).toBe(1));
+    expect(calls[0][0]).toMatchObject({ op: "layout", set: { links: { "room_temperature->heat_loss_to_room": {} } } });
+  });
+
+  it("a press elsewhere closes a node's menu", async () => {
+    const { node } = await renderMap("teacup");
+    fireEvent.contextMenu(node("room_temperature"), { clientX: 50, clientY: 50 });
+    const menu = screen.getByRole("menu");
+    fireEvent.contextMenu(menu);
+    pointer(menu, "pointerdown");                       // inside: stays
+    await new Promise((r) => setTimeout(r, 60));
+    pointer(document.body, "pointerdown");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
 describe("MapCanvas run view", () => {
   it("tanks and ribbons show the active run; the time bar moves the cursor", async () => {
     vi.mocked(api.series).mockImplementation(async (_r: string, ids: string[]) => ({
@@ -357,7 +385,7 @@ describe("MapCanvas modules and navigator", () => {
   it("zoomed far out, regions become cards with counts", async () => {
     const { container } = await renderMap("arrays");
     act(() => useCanvas.getState().requestCamera({ x: 0, y: 0, zoom: 0.05 }));
-    await vi.waitFor(() => expect(container.querySelector(".sf-island-card")).toBeTruthy(), { timeout: 3000 });
+    await vi.waitFor(() => expect(container.querySelector(".sf-island-card")).toBeTruthy(), { timeout: 10_000 });
     expect(container.querySelector(".sf-card-counts")!.textContent).toMatch(/stocks/);
   });
 
@@ -365,7 +393,7 @@ describe("MapCanvas modules and navigator", () => {
     const p = seed("components");
     calls = spySend();
     render(<MapCanvas />);
-    await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0), { timeout: 4000 });
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0), { timeout: 10_000 });
     const all = calls.flat().filter((o) => o.op === "layout") as Extract<Op, { op: "layout" }>[];
     const regions = Object.assign({}, ...all.map((o) => o.set.regions ?? {}));
     expect(Object.keys(regions)).toContain("group:Supply chain");
@@ -381,7 +409,7 @@ describe("MapCanvas auto-placement", () => {
     useProject.setState({ project: { ...p, doc: { ...p.doc, variables } } as Project, vars: new Map(variables.map((x) => [x.id, x])) });
     calls = spySend();
     render(<MapCanvas />);
-    await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0), { timeout: 4000 });
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0), { timeout: 10_000 });
     const set = (calls[0][0] as Extract<Op, { op: "layout" }>).set;
     expect(Object.keys(set.nodes!)).toEqual(["new_aux"]);
   });

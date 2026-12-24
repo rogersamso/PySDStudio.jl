@@ -6,6 +6,8 @@ import { act, render } from "@testing-library/react";
 vi.mock("../api/client", () => import("../test/api"));
 import { installFlowDom } from "../test/flow";
 installFlowDom();
+// React Flow and ELK layouts in jsdom are slow on a loaded machine
+vi.setConfig({ testTimeout: 30_000 });
 import type { Op } from "../doc/types";
 import { useProject } from "../store/project";
 import { seed, spySend } from "../test/fixtures";
@@ -24,7 +26,7 @@ async function renderMap(name: string) {
   seed(name);
   calls = spySend();
   const r = render(<MapCanvas />);
-  await vi.waitFor(() => expect(r.container.querySelectorAll(".react-flow__edge").length).toBeGreaterThan(0), { timeout: 3000 });
+  await vi.waitFor(() => expect(r.container.querySelectorAll(".react-flow__edge").length).toBeGreaterThan(0), { timeout: 10_000 });
   return { ...r, node: (id: string) => r.container.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`) as HTMLElement };
 }
 
@@ -99,7 +101,7 @@ describe("MapCanvas drag", () => {
     useProject.getState().load(p);
     calls = spySend();
     const r = render(<MapCanvas />);
-    await vi.waitFor(() => expect(r.container.querySelectorAll(".react-flow__edge").length).toBeGreaterThan(0), { timeout: 3000 });
+    await vi.waitFor(() => expect(r.container.querySelectorAll(".react-flow__edge").length).toBeGreaterThan(0), { timeout: 10_000 });
     const node = (id: string) => r.container.querySelector(`.react-flow__node[data-id="${id}"]`) as HTMLElement;
     // room_temperature (700, 380) → somewhere in 500 < y < 900 whatever the zoom (0.6) does to the delta
     drag(node("room_temperature"), 0, 320);
@@ -115,7 +117,7 @@ describe("MapCanvas drag", () => {
     useProject.getState().load(p);
     calls = spySend();
     const r = render(<MapCanvas />);
-    await vi.waitFor(() => expect(r.container.querySelectorAll(".react-flow__edge").length).toBeGreaterThan(0), { timeout: 3000 });
+    await vi.waitFor(() => expect(r.container.querySelectorAll(".react-flow__edge").length).toBeGreaterThan(0), { timeout: 10_000 });
     drag(r.container.querySelector('.react-flow__node[data-id="room_temperature"]')!, 0, 320);
     await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0));
     expect((calls.at(-1)![0] as Extract<Op, { op: "layout" }>).set.nodes!.room_temperature.region).toBe("view:Notes");

@@ -184,7 +184,10 @@ describe("CodeTab", () => {
     expect(screen.getByLabelText(`code block ${b.id}`)).toBeTruthy();
     type(screen.getByLabelText("file"), "helpers.jl");
     expect(calls.at(-1)).toEqual([{ op: "setCode", block: { ...b, file: "helpers.jl" } }]);
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.click(screen.getByTitle("Delete block"));
+    expect(calls.length).toBe(1);
+    confirm.mockReturnValue(true);
     fireEvent.click(screen.getByTitle("Delete block"));
     expect(calls.at(-1)).toEqual([{ op: "deleteCode", id: b.id }]);
     confirm.mockRestore();
@@ -193,6 +196,15 @@ describe("CodeTab", () => {
     const op = calls.at(-1)![0] as { block: { id: string; file: string } };
     expect(op.block.file).toBe("code.jl");
     expect(p.doc.code.some((x) => x.id === op.block.id)).toBe(false);
+  });
+
+  it("a new block's id skips ids in use", () => {
+    const p = seed("features");
+    useProject.setState({ project: { ...p, doc: { ...p.doc, code: [{ id: "code2", file: "a.jl", source: "" }, { id: "code3", file: "b.jl", source: "" }] } } });
+    const calls = spySend();
+    render(<CodeTab />);
+    fireEvent.click(screen.getByText(/Add code block/));
+    expect((calls[0][0] as { block: { id: string } }).block.id).toBe("code4");
   });
 });
 
