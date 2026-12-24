@@ -385,8 +385,54 @@ function write_project(project::AbstractDict, path::AbstractString)
     lf = joinpath(path, "$(project["name"]).studio.json")
     write(lf, layout_json(project["layout"]))
     push!(written, lf)
+    neutral_wording!(path)
     return written
 end
+
+"""
+    neutral_wording!(dir) -> Vector{String}
+
+Rewrite, in neutral words, the comments of the files Python PySD's translator
+writes in a project folder that the editor keeps without generating them:
+`names.tsv` (a comment and the header of the original-name column) and a
+`dims.jl` the editor doesn't rewrite (its first comment). Data rows and code
+are kept. Returns the files changed. Called after an import and on every save.
+"""
+function neutral_wording!(dir::AbstractString)
+    changed = String[]
+    for (file, f) in (("names.tsv", _neutral_names_tsv), ("dims.jl", _neutral_dims))
+        p = joinpath(dir, file)
+        isfile(p) || continue
+        old = read(p, String)
+        new = f(old)
+        new == old && continue
+        write(p, new)
+        push!(changed, p)
+    end
+    return changed
+end
+
+const NAMES_TSV_HEADER = "# The original names of the model's variables (as in the .mdl or XMILE file), for results and comparisons\noriginal\tjulia\n"
+
+# names.tsv: our comment and header, then the translator's rows (original name ⇥ Julia name)
+function _neutral_names_tsv(s::AbstractString)
+    rows = String[]
+    header = true
+    for line in eachline(IOBuffer(s))
+        (startswith(line, '#') || isempty(line)) && continue
+        if header && occursin('\t', line) && strip(last(split(line, '\t'; limit = 2))) == "julia"
+            header = false            # the translator's column header
+            continue
+        end
+        header = false
+        push!(rows, line)
+    end
+    return NAMES_TSV_HEADER * join(rows .* "\n")
+end
+
+# dims.jl: the translator's "# Dimensions (… subscript ranges) and subsets" comment
+_neutral_dims(s::AbstractString) =
+    replace(s, r"^# Dimensions \([^)\n]*\) and subsets"m => "# Dimensions (.mdl subscript ranges) and subsets")
 
 """
     layout_json(layout) -> String

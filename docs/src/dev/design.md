@@ -77,6 +77,11 @@ mymodel/
 - `.mdl`, XMILE `.xmile/.stmx/.itmx`: the engine calls Python PySD's
   translator (`pysd.translate_to_julia(path, backend="dsl")`, PySD ≥ 3.15) into a project folder, then opens it.
   The Python executable is a setting (`PYSDSTUDIO_PYTHON`, default `python3`).
+  The translator also writes `names.tsv` (original name ⇥ Julia name, used to
+  match the sketch) and comments naming the tool the `.mdl` format comes from;
+  the editor rewrites those comments in neutral words (".mdl subscript
+  ranges", "original names") after translating and on every save
+  (`neutral_wording!`), keeping the data rows. The translator is not changed.
 - The layout comes from the source's sketch: MDL sketch lines (`10,…` =
   variable with x,y,w,h; `11,…` valves; `12,…` clouds/comments; `1,…` arrows
   with from/to ids), XMILE `<views>` (`<stock x= y=>`, `<flow>` with `<pts>`,

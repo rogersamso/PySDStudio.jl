@@ -159,6 +159,7 @@ function import_model(source::AbstractString; into = nothing,
     folder = into === nothing ? joinpath(dirname(abspath(source)), name * "_studio") : String(into)
     staged = stage_source(source, folder)
     main = translate(staged; python, pythonpath)
+    neutral_wording!(dirname(main))        # the translator's comments, in the editor's words
     project = read_project(dirname(main))
     # modules: the translator's `group`s, else the components' title prefixes
     # ("CLIMATE-Carbon cycle" → group "Climate", title "Carbon cycle")
