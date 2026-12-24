@@ -2,7 +2,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
 import type { Variable } from "../doc/types";
-import { miniClass, miniKind, MiniNode } from "./minimap";
+import { MiniNode } from "./minimap";
+import { miniClass, miniKind } from "./minimapKind";
 import type { MapNode } from "./nodes";
 
 const v = (kind: Variable["kind"]): Variable => ({ id: "x", name: "x", component: "c", kind, dims: [], unit: "" });
