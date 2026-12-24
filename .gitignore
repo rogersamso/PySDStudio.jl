@@ -11,3 +11,4 @@ docs/build/
 ui/coverage/
 mcp/coverage/
 ui/test-results/
+*.cov

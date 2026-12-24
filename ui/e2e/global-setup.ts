@@ -1,0 +1,78 @@
+// Starts what the end-to-end tests drive: the mock engine (ui/mock/engine.mjs) and the Vite dev
+// server in front of it, each in a process group of its own (stopped by PID afterwards), with a
+// temporary HOME holding models for the file dialogs:
+//   models/arrays/arrays.jl (+ arrays.project.json)   opened by the Open dialog
+//   imports/teacup.mdl (+ teacup.project.json)        imported by the Import dialog
+// Ports: E2E_MOCK_PORT (default 8804) and E2E_VITE_PORT (default 5204). The PIDs are written to
+// E2E_PID_DIR (default: the temporary HOME) as mock.pid and vite.pid.
+import { spawn, type ChildProcess } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import type { TestProject } from "vitest/node";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const ui = path.resolve(here, "..");
+const fixtures = path.resolve(ui, "../test/fixtures");
+
+export const MOCK_PORT = Number(process.env.E2E_MOCK_PORT ?? 8804);
+export const VITE_PORT = Number(process.env.E2E_VITE_PORT ?? 5204);
+
+async function waitFor(url: string, ms = 60_000) {
+  const until = Date.now() + ms;
+  for (;;) {
+    try { if ((await fetch(url)).ok) return; } catch { /* not yet */ }
+    if (Date.now() > until) throw new Error(`${url} did not answer in ${ms / 1000} s`);
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+function start(cmd: string, args: string[], env: Record<string, string>, log: string): ChildProcess {
+  const out = fs.openSync(log, "w");
+  // detached: a new session and process group (setsid), so stopping it stops its children too
+  return spawn(cmd, args, { cwd: ui, env: { ...process.env, ...env }, detached: true, stdio: ["ignore", out, out] });
+}
+
+function stop(p: ChildProcess | undefined) {
+  if (!p?.pid) return;
+  try { process.kill(-p.pid, "SIGTERM"); } catch { /* gone */ }
+}
+
+export default async function setup(project: TestProject) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "pysdstudio-e2e-"));
+  fs.mkdirSync(path.join(home, "models", "arrays"), { recursive: true });
+  fs.copyFileSync(path.join(fixtures, "arrays.project.json"), path.join(home, "models", "arrays", "arrays.project.json"));
+  fs.writeFileSync(path.join(home, "models", "arrays", "arrays.jl"), "# arrays model (the mock reads arrays.project.json)\n");
+  fs.mkdirSync(path.join(home, "imports"));
+  fs.copyFileSync(path.join(fixtures, "teacup.project.json"), path.join(home, "imports", "teacup.project.json"));
+  fs.writeFileSync(path.join(home, "imports", "teacup.mdl"), "{UTF-8}\n");
+  fs.mkdirSync(path.join(home, "saved"));
+
+  const pidDir = process.env.E2E_PID_DIR ?? home;
+  fs.mkdirSync(pidDir, { recursive: true });
+  const mock = start(process.execPath, ["mock/engine.mjs", path.join(fixtures, "teacup.project.json")],
+    { PORT: String(MOCK_PORT), HOME: home, MOCK_RUN_MS: "40" }, path.join(home, "mock.log"));
+  const vite = start(process.execPath, ["node_modules/vite/bin/vite.js", "--port", String(VITE_PORT), "--strictPort"],
+    { ENGINE_PORT: String(MOCK_PORT) }, path.join(home, "vite.log"));
+  fs.writeFileSync(path.join(pidDir, "mock.pid"), String(mock.pid));
+  fs.writeFileSync(path.join(pidDir, "vite.pid"), String(vite.pid));
+  try {
+    await waitFor(`http://127.0.0.1:${MOCK_PORT}/api/health`);
+    await waitFor(`http://127.0.0.1:${VITE_PORT}/`);
+  } catch (e) {
+    stop(mock); stop(vite);
+    throw new Error(`${(e as Error).message}\n--- mock.log\n${fs.readFileSync(path.join(home, "mock.log"), "utf8")}\n--- vite.log\n${fs.readFileSync(path.join(home, "vite.log"), "utf8")}`);
+  }
+  project.provide("e2e", { home, app: `http://127.0.0.1:${VITE_PORT}/`, engine: `http://127.0.0.1:${MOCK_PORT}`, fixtures });
+  return () => {
+    stop(mock); stop(vite);
+    fs.rmSync(home, { recursive: true, force: true });
+  };
+}
+
+declare module "vitest" {
+  export interface ProvidedContext {
+    e2e: { home: string; app: string; engine: string; fixtures: string };
+  }
+}
