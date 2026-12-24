@@ -76,7 +76,17 @@ export function applyPatch(p: Project, patch: Patch, version: number): Project {
     lenses: patch.lenses ?? l.lenses,
     stories: patch.stories ?? l.stories,
   };
-  return { ...p, doc, layout, version, dirty: patch.dirty ?? true };
+  return {
+    ...p, doc, layout, version, dirty: patch.dirty ?? true,
+    name: patch.name ?? p.name, path: patch.path ?? p.path,
+  };
+}
+
+const inflight = new Set<Promise<void>>();
+
+/** Resolves when every operation sent so far has been answered (e.g. run after an edit). */
+export async function whenSent(): Promise<void> {
+  while (inflight.size) await Promise.all([...inflight]);
 }
 
 export const useProject = create<ProjectState>((set, get) => ({
@@ -90,6 +100,9 @@ export const useProject = create<ProjectState>((set, get) => ({
   load: (p) => set({ project: p, vars: index(p), selection: [] }),
 
   send: async (ops) => {
+    let done!: () => void;
+    const pending = new Promise<void>((r) => (done = r));
+    inflight.add(pending);
     try {
       const r = await api.ops(ops, get().project?.version);
       const p = get().project;
@@ -99,6 +112,9 @@ export const useProject = create<ProjectState>((set, get) => ({
       }
     } catch (e) {
       set({ error: (e as Error).message });
+    } finally {
+      inflight.delete(pending);
+      done();
     }
   },
 
@@ -107,17 +123,63 @@ export const useProject = create<ProjectState>((set, get) => ({
   setActiveRun: (id) => set({ activeRun: id }),
 }));
 
-function onEvent(e: ServerEvent) {
+// ---------------------------------------------------------------------------
+// re-fetching the whole project (GET /api/project)
+//
+// After a `project` event (another client opened/imported/created a model), a gap in the
+// `ops` versions, or a reconnect of the event stream. One request at a time: a reload asked
+// while one is in flight runs once more after it, and only the newest answer is kept.
+
+let reloading: Promise<void> | null = null;
+let reloadAgain = false;
+
+/** Fetch the open project from the engine and show it. Coalesces concurrent calls. */
+export function reload(): Promise<void> {
+  if (reloading) { reloadAgain = true; return reloading; }
+  reloading = (async () => {
+    try {
+      do {
+        reloadAgain = false;
+        const np = await api.project();
+        if (!reloadAgain) replace(np);
+      } while (reloadAgain);
+    } catch (e) {
+      useProject.getState().setError((e as Error).message);
+    } finally {
+      reloading = null;
+    }
+  })();
+  return reloading;
+}
+
+/** Show a fetched project: the same model keeps its selection (ids that still exist). */
+function replace(np: Project) {
+  const s = useProject.getState();
+  const p = s.project;
+  if (p && p.name === np.name && p.path === np.path) {
+    const vars = index(np);
+    const selection = s.selection.filter((id) => vars.has(id) || id.startsWith("region:"));
+    useProject.setState({ project: np, vars, selection });
+  } else s.load(np);
+}
+
+/** Exposed for tests: the event handler. */
+export function onEvent(e: ServerEvent) {
   const s = useProject.getState();
   switch (e.type) {
-    case "project":
-      s.load(e.project);
+    case "project": {
+      // the engine's version never goes backwards: a version we hold is a project we have
+      // (e.g. our own open, loaded from the reply); anything newer is fetched
+      const p = s.project;
+      if (p && e.version <= p.version && e.name === p.name) return;
+      void reload();
       break;
+    }
     case "ops": {
       const p = s.project;
       if (!p || e.version <= p.version) return;             // already applied (our own reply)
       if (e.version !== p.version + 1) {                    // missed an event: reload
-        api.project().then((np) => useProject.setState({ project: np, vars: index(np) }));
+        void reload();
         return;
       }
       const np = applyPatch(p, e.patch, e.version);
@@ -149,12 +211,17 @@ function onEvent(e: ServerEvent) {
 
 /** Connect to the engine: load the open project and follow its events. */
 export async function connect(): Promise<() => void> {
-  const unsub = subscribe(onEvent);
+  const sub = subscribe(onEvent, (reconnected) => {
+    // events may have been missed while the stream was down: fetch the project and runs again
+    if (!reconnected) return;
+    void reload();
+    api.runs().then((runs) => useProject.setState({ runs }), () => {});
+  });
   try {
     useProject.getState().load(await api.project());
     useProject.setState({ runs: await api.runs() });
   } catch (e) {
     useProject.getState().setError((e as Error).message);
   }
-  return unsub;
+  return sub.close;
 }

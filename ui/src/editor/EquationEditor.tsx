@@ -1,5 +1,7 @@
 // A one-expression Julia editor: highlighting, completion, Unicode helpers, live check of names.
-// Enter or leaving the editor commits (onCommit), Esc reverts, Shift+Enter adds a line.
+// Enter or leaving the editor commits (onCommit), Esc reverts, Shift+Enter adds a line,
+// Ctrl/Cmd+Enter commits and runs the model (as the Run button; CodeMirror's own Mod-Enter,
+// "insert blank line", would swallow the key otherwise).
 import { useEffect, useRef } from "react";
 import { EditorState, Prec, Compartment } from "@codemirror/state";
 import { EditorView, keymap, placeholder as cmPlaceholder, lineNumbers, tooltips } from "@codemirror/view";
@@ -8,7 +10,8 @@ import { autocompletion, acceptCompletion, completionStatus, startCompletion } f
 import { linter, type Diagnostic as CmDiagnostic } from "@codemirror/lint";
 import { bracketMatching } from "@codemirror/language";
 import { api } from "../api/client";
-import { useProject } from "../store/project";
+import { useProject, whenSent } from "../store/project";
+import { startRun } from "../results/actions";
 import { juliaLanguage, juliaHighlight, editorTheme } from "./julia";
 import { equationCompletions, refName, type EditorScope } from "./completions";
 import { LATEX } from "./unicode";
@@ -28,7 +31,9 @@ export interface EquationEditorProps {
   lint?: boolean;
   /** Insert references drawn as links on the canvas into this editor. */
   acceptRefs?: boolean;
-  /** A code editor: many lines, Enter = newline, Ctrl+Enter or blur commits, line numbers. */
+  /** Ctrl/Cmd+Enter: what runs after the commit. Default: a run of the model (startRun). */
+  onRun?: () => void;
+  /** A code editor: many lines, Enter = newline, Ctrl+Enter (commit and run) or blur commits, line numbers. */
   code?: boolean;
   readOnly?: boolean;
   ariaLabel?: string;
@@ -69,11 +74,19 @@ export function EquationEditor(props: EquationEditorProps) {
       v.contentDOM.blur();
       return true;
     };
+    // Ctrl+Enter: commit, wait until the engine has the edit, then run
+    const commitAndRun = (v: EditorView) => {
+      if (latest.current.readOnly) return false;
+      commit(v);
+      void whenSent().then(() => { if (latest.current.onRun) latest.current.onRun(); else void startRun(); });
+      return true;
+    };
     const scope = (): EditorScope => ({ component: latest.current.component, varId: latest.current.varId });
     const code = !!props.code;
     const keys = keymap.of([
+      { key: "Mod-Enter", run: commitAndRun },
       ...(code
-        ? [{ key: "Mod-Enter", run: (v: EditorView) => { commit(v); return true; } }]
+        ? []
         : [
             { key: "Enter", run: (v: EditorView) => { commit(v); return true; } },
             { key: "Shift-Enter", run: insertNewlineAndIndent },

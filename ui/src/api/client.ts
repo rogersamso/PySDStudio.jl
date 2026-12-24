@@ -40,7 +40,9 @@ export const api = {
   newProject: (name: string) => call<Project>("POST", "/api/project/new", { name }),
   open: (path: string) => call<Project>("POST", "/api/project/open", { path }),
   import: (path: string, into?: string) => call<Project>("POST", "/api/project/import", { path, into }),
-  save: (path?: string) => call<{ path: string; files: string[] }>("POST", "/api/project/save", { path }),
+  /** `name`: Save as a new model name (renames the model, its main file and layout) */
+  save: (path?: string, name?: string) =>
+    call<{ path: string; name: string; files: string[] }>("POST", "/api/project/save", { path, name }),
   code: () => call<{ files: Record<string, string> }>("GET", "/api/project/code"),
   ops: (ops: Op[], baseVersion?: number) =>
     call<{ version: number; applied: Op[]; patch: Patch }>("POST", "/api/ops", { ops, baseVersion }),
@@ -66,11 +68,48 @@ export const api = {
       "GET", `/api/fs/list?path=${encodeURIComponent(path ?? "")}`),
 };
 
-/** Subscribe to the engine's event stream. Returns an unsubscribe function. */
-export function subscribe(onEvent: (e: ServerEvent) => void): () => void {
-  const es = new EventSource(`/api/events?token=${encodeURIComponent(token())}`);
-  for (const type of ["ops", "project", "diagnostics", "run"]) {
-    es.addEventListener(type, (m) => onEvent(JSON.parse((m as MessageEvent).data)));
-  }
-  return () => es.close();
+export interface Subscription {
+  /** stop listening */
+  close: () => void;
+}
+
+/**
+ * Subscribe to the engine's event stream. `onOpen(reconnected)` runs every time the stream
+ * (re)connects: after a reconnect, events may have been missed, so the caller re-fetches.
+ * EventSource retries by itself after a network error; when it gives up (CLOSED, e.g. the
+ * engine answered an error or a proxy dropped the stream) a new one is made, with back-off.
+ */
+export function subscribe(onEvent: (e: ServerEvent) => void, onOpen?: (reconnected: boolean) => void): Subscription {
+  let es: EventSource | null = null;
+  let opened = false;
+  let closed = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let delay = 1000;
+  const start = () => {
+    if (closed) return;
+    es = new EventSource(`/api/events?token=${encodeURIComponent(token())}`);
+    es.onopen = () => {
+      delay = 1000;
+      const again = opened;
+      opened = true;
+      onOpen?.(again);
+    };
+    es.onerror = () => {
+      if (closed || !es || es.readyState !== EventSource.CLOSED) return;   // the browser retries
+      es.close();
+      retry = setTimeout(start, delay);
+      delay = Math.min(delay * 2, 30000);
+    };
+    for (const type of ["ops", "project", "diagnostics", "run"]) {
+      es.addEventListener(type, (m) => {
+        let data: ServerEvent;
+        try { data = JSON.parse((m as MessageEvent).data); } catch { return; }
+        onEvent(data);
+      });
+    }
+  };
+  start();
+  return {
+    close: () => { closed = true; clearTimeout(retry); es?.close(); },
+  };
 }

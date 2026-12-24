@@ -14,7 +14,8 @@ function commitTyping() {
   if (a && a !== document.body) a.blur();
 }
 
-export async function save(path?: string): Promise<boolean> {
+/** Save; `name` renames the model (Save as a new name). */
+export async function save(path?: string, name?: string): Promise<boolean> {
   commitTyping();
   const p = useProject.getState().project;
   if (!p) return false;
@@ -22,21 +23,22 @@ export async function save(path?: string): Promise<boolean> {
   // let blur commits reach the engine first
   await new Promise((r) => setTimeout(r, 150));
   try {
-    const r = await api.save(path);
+    const r = await api.save(path, name);
     const cur = useProject.getState().project;
-    if (cur) useProject.setState({ project: { ...cur, path: r.path, dirty: false } });
+    if (cur) useProject.setState({ project: { ...cur, path: r.path, name: r.name ?? cur.name, dirty: false } });
     return true;
   } catch (e) { fail(e); return false; }
 }
 
-export async function openProject(path: string) {
-  try { useProject.getState().load(await api.open(path)); } catch (e) { fail(e); }
+// open/import/new: false on failure (the file dialog then stays open)
+export async function openProject(path: string): Promise<boolean> {
+  try { useProject.getState().load(await api.open(path)); return true; } catch (e) { fail(e); return false; }
 }
-export async function importModel(path: string, into?: string) {
-  try { useProject.getState().load(await api.import(path, into)); } catch (e) { fail(e); }
+export async function importModel(path: string, into?: string): Promise<boolean> {
+  try { useProject.getState().load(await api.import(path, into)); return true; } catch (e) { fail(e); return false; }
 }
-export async function newProject(name: string) {
-  try { useProject.getState().load(await api.newProject(name)); } catch (e) { fail(e); }
+export async function newProject(name: string): Promise<boolean> {
+  try { useProject.getState().load(await api.newProject(name)); return true; } catch (e) { fail(e); return false; }
 }
 export async function undo() {
   commitTyping();

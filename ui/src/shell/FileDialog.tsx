@@ -22,6 +22,22 @@ function parent(dir: string) {
   return i <= 0 ? "/" : dir.slice(0, i);
 }
 
+/** A touch screen (no precise pointer, no hover): one tap opens a file. */
+export function coarsePointer(): boolean {
+  return typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+}
+
+/**
+ * What a click on an entry does: a folder opens on one click (any pointer); a file is
+ * selected, or opened at once on a touch screen. The second click of a double-click
+ * (`detail > 1`) is ignored, so it can't land on the entry that replaced the folder.
+ */
+export function clickAction(entry: { dir: boolean }, detail: number, coarse: boolean): "open" | "select" | null {
+  if (detail > 1) return null;
+  if (entry.dir) return "open";
+  return coarse ? "open" : "select";
+}
+
 
 export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>; onClose: () => void }) {
   const project = useProject((s) => s.project);
@@ -52,9 +68,10 @@ export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>;
   const ext = mode === "import" ? IMPORT_EXT : OPEN_EXT;
   const shown = entries.filter((e) => e.dir || (mode !== "saveAs" && ext.test(e.name)));
 
+  // closes the dialog unless the action reports a failure (false): e.g. a model name in use
   const finish = async (fn: () => Promise<unknown>) => {
     setBusy(true);
-    try { await fn(); onClose(); } finally { setBusy(false); }
+    try { if ((await fn()) !== false) onClose(); } finally { setBusy(false); }
   };
   const activate = (e: { name: string; dir: boolean }) => {
     const p = join(dir, e.name);
@@ -64,7 +81,7 @@ export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>;
   };
   const primary = () => {
     if (mode === "new") return isIdentifier(name) && void finish(() => newProject(name));
-    if (mode === "saveAs") return isIdentifier(name) && void finish(() => save(join(dir, name)));
+    if (mode === "saveAs") return isIdentifier(name) && void finish(() => save(join(dir, name), name));
     if (sel) return activate(entries.find((e) => e.name === sel)!);
     if (mode === "open") return void finish(() => openProject(dir));
   };
@@ -96,7 +113,12 @@ export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>;
               {!err && shown.length === 0 && <div className="muted fd-empty">No folders or {mode === "import" ? ".mdl/.xmile/.stmx/.itmx" : ".jl"} files here.</div>}
               {shown.map((e) => (
                 <div key={e.name} role="option" aria-selected={sel === e.name} className={"fd-item" + (sel === e.name ? " sel" : "")}
-                  onClick={() => setSel(e.name)} onDoubleClick={() => activate(e)}>
+                  onClick={(ev) => {
+                    const a = clickAction(e, ev.detail, coarsePointer());
+                    if (a === "open") activate(e);
+                    else if (a === "select") setSel(e.name);
+                  }}
+                  onDoubleClick={() => !e.dir && activate(e)}>
                   {e.dir ? <Icon.Folder /> : <Icon.File />}<span>{e.name}</span>
                 </div>
               ))}
@@ -109,11 +131,13 @@ export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>;
             <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && primary()}
               aria-invalid={!nameOk} spellCheck={false} />
             {!nameOk && <small className="err-text">A Julia identifier: letters, digits, _ (not starting with a digit).</small>}
-            {mode === "saveAs" && nameOk && <small className="muted">Writes {join(dir, name)}/{name}.jl and its files.</small>}
+            {mode === "saveAs" && nameOk && <small className="muted">
+              Writes {join(dir, name)}/{name}.jl and its files{project && name !== project.name ? `; the model is renamed from ${project.name} to ${name}` : ""}.
+            </small>}
           </label>
         )}
         <div className="modal-foot">
-          {mode === "open" && <span className="muted">Pick a project folder or its main .jl file.</span>}
+          {mode === "open" && <span className="muted">Open a folder with one tap; pick a project folder or its main .jl file.</span>}
           {mode === "import" && <span className="muted">Translated with PySD (needs Python PySD with the Julia builder).</span>}
           <div className="tb-spacer" />
           <button className="btn" onClick={onClose}>Cancel</button>

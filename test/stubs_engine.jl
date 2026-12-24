@@ -51,7 +51,8 @@ function subscribe!(s::Session; size::Integer = 1024)
 end
 function set_project!(s::Session, project::Dict{String,Any}; by::AbstractString = "engine")
     lock(() -> (s.project = project), s.lock)
-    emit!(s, "project", Dict("project" => project, "by" => by))
+    emit!(s, "project", Dict("version" => get(project, "version", 0), "name" => project["name"],
+                             "path" => project["path"], "by" => by))
     project
 end
 

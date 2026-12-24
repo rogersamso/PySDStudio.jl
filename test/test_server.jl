@@ -1,6 +1,7 @@
 @testset "HTTP server" begin
     s = P.session()
     P.set_project!(s, P.read_project(joinpath(DSL, "teacup")))
+    v0 = s.project["version"]                  # continues from the session's previous project
     info = joinpath(mktempdir(), "server.json")
     server = P.studio(; port = 0, open = false, wait = false, token = "secret", info_file = info)
     try
@@ -42,20 +43,20 @@
 
         r = post("/api/ops", Dict("ops" => [Dict("op" => "updateVariable", "id" => "room_temperature",
                                                    "set" => Dict("value" => "75"))]))
-        @test r.status == 200 && body(r).version == 1
+        @test r.status == 200 && body(r).version == v0 + 1
         @test body(r).patch.variables.room_temperature.value == "75"
         timedwait(() -> isready(events), 10)
         type, ev = take!(events)
-        @test type == "ops" && ev.by == "ui-test" && ev.version == 1
+        @test type == "ops" && ev.by == "ui-test" && ev.version == v0 + 1
 
         r = post("/api/ops", Dict("ops" => [Dict("op" => "deleteVariable", "id" => "nothere")]))
         @test r.status == 404 && haskey(body(r), :error)
         @test post("/api/ops", Dict("x" => 1)).status == 400
         @test HTTP.post(url * "/api/ops", auth, "not json"; status_exception = false).status == 400
 
-        @test body(post("/api/undo", Dict())).version == 2
+        @test body(post("/api/undo", Dict())).version == v0 + 2
         @test only(v for v in body(get("/api/project")).doc.variables if v.id == "room_temperature").value == "70"
-        @test body(post("/api/redo", Dict())).version == 3
+        @test body(post("/api/redo", Dict())).version == v0 + 3
 
         code = body(get("/api/project/code")).files
         @test occursin("room_temperature = 75", code[Symbol("cooling.jl")])
@@ -85,7 +86,13 @@
         @test body(r).name == "fresh" && length(body(r).doc.components) == 1
         @test post("/api/project/new", Dict("name" => "1x")).status == 400
         timedwait(() -> any(e -> e[1] == "project", collect(events.data)), 10)
-        @test any(e -> e[1] == "project", collect(events.data))
+        pe = filter(e -> e[1] == "project", collect(events.data))
+        @test !isempty(pe)
+        # light event: version, name, path; the project itself is fetched with GET /api/project
+        ev = last(pe)[2]
+        @test ev.name == "fresh" && ev.by == "ui-test" && !haskey(ev, :project) && haskey(ev, :path)
+        @test ev.version == body(get("/api/project")).version
+        @test ev.version > first(pe)[2].version             # never goes backwards
 
         r = post("/api/check", Dict())
         @test r.status == 200 && body(r).ok
@@ -93,4 +100,40 @@
     finally
         P.stop_studio(s)
     end
+end
+
+@testset "save as a new name renames the model" begin
+    s = P.Session()
+    P.set_project!(s, P.read_project(joinpath(DSL, "teacup")))
+    s.project["layout"]["nodes"]["teacup_temperature"] = Dict("x" => 1, "y" => 2)
+    ch = P.subscribe!(s)
+    root = mktempdir()
+    dir = joinpath(root, "cup2")
+    r = P.save_project!(s, dir; name = "cup2", by = "ui-test")
+    @test r["name"] == "cup2" && r["path"] == dir
+    @test s.project["name"] == "cup2" && s.project["path"] == dir && !s.project["dirty"]
+    @test isfile(joinpath(dir, "cup2.jl")) && isfile(joinpath(dir, "cup2.studio.json"))
+    @test !isfile(joinpath(dir, "teacup.jl"))
+    @test occursin("cup2 = Model(", read(joinpath(dir, "cup2.jl"), String))
+    type, json = take!(ch)
+    ev = JSON3.read(json)
+    @test type == "ops" && ev.patch.name == "cup2" && ev.patch.path == dir && ev.patch.dirty == false
+    q = P.read_project(dir)                                  # opens as the new name, with its layout
+    @test q["name"] == "cup2" && q["doc"] == s.project["doc"]
+    @test q["layout"]["nodes"]["teacup_temperature"] == Dict("x" => 1, "y" => 2)
+
+    # renaming in the project's own folder leaves one model there
+    P.save_project!(s; name = "cup3")
+    @test isfile(joinpath(dir, "cup3.jl")) && isfile(joinpath(dir, "cup3.studio.json"))
+    @test !isfile(joinpath(dir, "cup2.jl")) && !isfile(joinpath(dir, "cup2.studio.json"))
+    @test P.read_project(dir)["name"] == "cup3"
+
+    # no name: the name stays; bad or taken names are refused
+    P.save_project!(s, joinpath(root, "other"))
+    @test s.project["name"] == "cup3" && isfile(joinpath(root, "other", "cup3.jl"))
+    e = try P.save_project!(s; name = "1x") catch e; e end
+    @test e isa P.ApiError && e.status == 400
+    taken = first(s.project["doc"]["variables"])["name"]
+    e = try P.save_project!(s; name = taken) catch e; e end
+    @test e isa P.ApiError && e.status == 400 && s.project["name"] == "cup3"
 end

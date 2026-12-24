@@ -25,6 +25,9 @@ const send = (res, code, body) => {
 const emit = (type, data) => {
   for (const c of clients) c.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
 };
+// the project was replaced: a light event, clients GET /api/project (design.md §5)
+const emitProject = (by) =>
+  emit("project", { type: "project", version: project.version, name: project.name, path: project.path ?? null, by });
 const varById = (id) => project.doc.variables.find((v) => v.id === id);
 const names = () => new Set(project.doc.variables.map((v) => v.id));
 function deps(expr) {
@@ -359,13 +362,20 @@ http.createServer(async (req, res) => {
     if (p === "/api/undo" || p === "/api/redo") {
       const [from, to] = p === "/api/undo" ? [undo, redo] : [redo, undo];
       if (from.length) { to.push(clone(project)); const v = project.version + 1; project = from.pop(); project.version = v;
-        emit("project", { type: "project", project }); }
+        emitProject(by); }
       return send(res, 200, { version: project.version });
     }
     if (p === "/api/project/code") return send(res, 200, { files: generate() });
     if (p === "/api/project/save") {
+      if (json.name != null && json.name !== project.name) {
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(json.name)) return send(res, 400, { error: "the model name must be a valid Julia name" });
+        project.name = json.name;
+      }
       project.path = json.path ?? project.path ?? "/tmp/mock-" + project.name; project.dirty = false;
-      return send(res, 200, { path: project.path, files: Object.keys(generate()) });
+      project.version += 1;
+      const patch = { dirty: false, path: project.path, name: project.name };
+      emit("ops", { type: "ops", ops: [], version: project.version, by, patch });
+      return send(res, 200, { path: project.path, name: project.name, files: Object.keys(generate()) });
     }
     if (p === "/api/check") return send(res, 200, checkModel());
     if (p === "/api/expr/deps") { const ds = deps(json.expr); return send(res, 200, { deps: ds, unknown: unknownNames(json.expr, json.component) }); }
@@ -402,14 +412,15 @@ http.createServer(async (req, res) => {
     }
     if (p === "/api/project/new") {
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(json.name ?? "")) return send(res, 400, { error: `invalid model name ${JSON.stringify(json.name)}: use a Julia identifier` });
-      project = emptyProject(json.name); undo.length = 0; redo.length = 0;
-      emit("project", { type: "project", project });
+      project = { ...emptyProject(json.name), version: project.version + 1 }; undo.length = 0; redo.length = 0;
+      emitProject(by);
       return send(res, 200, project);
     }
     if (p === "/api/project/open" || p === "/api/project/import") {
       if (json.path && fs.existsSync(json.path) && json.path.endsWith(".project.json")) {
         project = { ...JSON.parse(fs.readFileSync(json.path, "utf8")), version: project.version + 1 };
-        emit("project", { type: "project", project });
+        undo.length = 0; redo.length = 0;
+        emitProject(by);
       }
       return send(res, 200, project);
     }

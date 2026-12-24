@@ -8,7 +8,10 @@
 //
 // Delete/Backspace act only outside the side panel, toolbar and results.
 // Shortcuts other than Ctrl+S are ignored while typing (inputs, textareas, selects,
-// contenteditable, CodeMirror), so text editing keeps its own undo and Backspace.
+// contenteditable, an editable CodeMirror), so text editing keeps its own undo and Backspace.
+// Dialogs: a MODAL one (aria-modal="true": the file dialogs) blocks everything but Ctrl+S;
+// a non-modal window (role=dialog without aria-modal: the lens window, search) gets the
+// full set, like the map.
 // The canvas should NOT bind these keys itself: it relies on this handler (tool changes go
 // through useTool, deletion through the store selection). Extra global shortcuts can be added
 // with addShortcut().
@@ -31,7 +34,15 @@ export function isTypingTarget(t: EventTarget | null | undefined): boolean {
     return !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file"].includes(type);
   }
   if (el.isContentEditable || el.getAttribute?.("contenteditable") === "true") return true;
-  return !!el.closest?.(".cm-editor");
+  // CodeMirror: only an editable one (a read-only code view keeps the shortcuts)
+  const cm = el.closest?.(".cm-editor");
+  return !!cm && cm.querySelector(".cm-content")?.getAttribute("contenteditable") === "true";
+}
+
+/** True inside a modal dialog (aria-modal="true"): only Ctrl+S passes. */
+export function inModal(t: EventTarget | null | undefined): boolean {
+  const el = t as HTMLElement | null;
+  return !!el?.closest?.('[aria-modal="true"]');
 }
 
 export const TOOL_KEYS: Record<string, Tool> = {
@@ -45,7 +56,7 @@ export function actionFor(e: KeyLike): Action | null {
   const mod = !!(e.ctrlKey || e.metaKey);
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (mod && !e.altKey && key === "s") return "save";
-  if (isTypingTarget(e.target)) return null;
+  if (inModal(e.target) || isTypingTarget(e.target)) return null;
   if (mod && !e.altKey) {
     if (key === "z") return e.shiftKey ? "redo" : "undo";
     if (key === "y") return "redo";
@@ -85,8 +96,6 @@ export function installShortcuts(): () => void {
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented) return;
     for (const x of extras) if (x.match(e)) { e.preventDefault(); x.run(e); return; }
-    // inside a dialog, only Ctrl+S and Esc (the dialog's own) matter
-    if ((e.target as HTMLElement | null)?.closest?.("[role=dialog]")) return;
     const a = actionFor(e);
     if (!a) return;
     e.preventDefault();
