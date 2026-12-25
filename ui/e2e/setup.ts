@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach } from "vitest";
-import { openPages } from "./helpers";
+import { consoleOf, openPages } from "./helpers";
 
 const dir = path.resolve(process.env.E2E_SHOTS ?? "test-results", "failed");
 
@@ -22,10 +22,10 @@ afterEach(async ({ task }) => {
         transform: document.querySelector(".react-flow__viewport")?.getAttribute("style"),
         hidden: [...document.querySelectorAll(".react-flow__node")]
           .filter((n) => getComputedStyle(n).visibility === "hidden" || (n as HTMLElement).offsetWidth === 0)
-          .map((n) => `${n.getAttribute("data-id")} ${(n as HTMLElement).getAttribute("style")}`).slice(0, 20),
+          .map((n) => `${n.getAttribute("data-id")} ${(n as HTMLElement).offsetWidth}x${(n as HTMLElement).offsetHeight} ${(n as HTMLElement).getAttribute("style")} :: ${n.innerHTML.slice(0, 300)}`).slice(0, 20),
         fonts: getComputedStyle(document.body).fontFamily,
       }));
-      fs.writeFileSync(path.join(dir, `${name}-${i}.json`), JSON.stringify(info, null, 2));
+      fs.writeFileSync(path.join(dir, `${name}-${i}.json`), JSON.stringify({ ...info, console: consoleOf.get(p) ?? [] }, null, 2));
     } catch { /* a page that went away meanwhile */ }
   }
 });

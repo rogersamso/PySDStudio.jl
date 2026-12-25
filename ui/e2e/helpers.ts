@@ -10,6 +10,8 @@ let browser: Browser | null = null;
 
 /** The pages opened in the current test (e2e/setup.ts keeps a picture of them when it fails). */
 export const openPages = new Set<Page>();
+/** Each page's console messages (kept with the pictures of a failed journey). */
+export const consoleOf = new WeakMap<Page, string[]>();
 
 export async function openApp(options: BrowserContextOptions = {}): Promise<Page> {
   // pages of later contexts count as background windows on some machines (CI): Chromium then stops
@@ -20,6 +22,12 @@ export async function openApp(options: BrowserContextOptions = {}): Promise<Page
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, ...options });
   const page = await ctx.newPage();
   openPages.add(page);
+  const log: string[] = [];
+  consoleOf.set(page, log);
+  page.on("console", (m) => { if (log.length < 200) log.push(`${m.type()}: ${m.text()}`); });
+  // E2E_CPU_THROTTLE=6: a CPU that many times slower (CI machines are slower than a desktop)
+  const slow = Number(process.env.E2E_CPU_THROTTLE ?? 0);
+  if (slow > 1) await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: slow });
   page.on("pageerror", (e) => { throw e; });
   await page.goto(env().app);
   await page.getByRole("toolbar", { name: "Main toolbar" }).waitFor();
