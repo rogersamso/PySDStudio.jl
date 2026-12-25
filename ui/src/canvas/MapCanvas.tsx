@@ -269,10 +269,9 @@ function MapInner() {
     if (!tidyAfterImport || !project || unplaced(project, placed).length) return;
     useCanvas.getState().setTidyAfterImport(false);
     // moving symbols apart makes the diagram larger: fit it again, so the whole import shows
-    void tidyOverlapsSaying({ all: true }, say, true).then((moved) => {
-      if (moved) requestAnimationFrame(() => rf.fitView({ padding: 0.12, duration: 0, maxZoom: 1.1 }).then(updateVisibleRegions));
-    });
-  }, [tidyAfterImport, project, placed, say, rf, updateVisibleRegions]);
+    // (after a moment: the moved symbols are drawn and measured first)
+    void tidyOverlapsSaying({ all: true }, say, true).then((moved) => { if (moved) setTimeout(fitAll, 120); });
+  }, [tidyAfterImport, project, placed, say, fitAll]);
 
   // ---- module regions the layout lacks (a component got a group): create them, once ----------
   const modulesBusy = useRef(false);
