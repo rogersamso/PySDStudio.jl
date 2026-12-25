@@ -223,6 +223,11 @@
   font-size: 11.5px; color: var(--muted); box-shadow: var(--shadow);
 }
 .sf-timebar input[type=range] { width: 220px; accent-color: var(--accent); }
+/* a narrow map (a tablet in portrait): the time cursor sits above the buttons at the bottom left */
+@media (max-width: 900px) {
+  .sf-timebar { bottom: 64px; }
+  .sf-timebar input[type=range] { width: 160px; }
+}
 .sf-timebar b { color: var(--island-title); font-variant-numeric: tabular-nums; min-width: 72px; display: inline-block; }
 .sf-map-actions .sf-motion { width: 30px; padding: 4px 0; text-align: center; }
 .sf-map-actions .sf-motion.off { opacity: .55; }

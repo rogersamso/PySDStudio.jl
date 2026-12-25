@@ -51,4 +51,22 @@ describe("touch", () => {
     await page.getByTitle("Show the overview map").click();
     await mini.waitFor();
   });
+
+  it("in portrait the page keeps the screen's width: the toolbar scrolls, nothing is zoomed out", async () => {
+    const tall = await openApp({ viewport: { width: 800, height: 1280 }, hasTouch: true, isMobile: true });
+    try {
+      await tall.locator('.react-flow__node[data-id="room_temperature"]').waitFor();
+      const m = await tall.evaluate(() => ({ w: innerWidth, h: document.querySelector(".app")!.getBoundingClientRect().height,
+        bar: document.querySelector(".toolbar")!.scrollWidth }));
+      expect(m.w).toBe(800);
+      expect(m.h).toBe(1280);
+      expect(m.bar).toBeGreaterThan(800);                       // more buttons than fit: they scroll
+      // the time cursor stays clear of the buttons at the bottom left
+      await tall.getByTestId("run-button").last().tap();
+      const bar = tall.locator(".sf-timebar");
+      await bar.waitFor();
+      const t = (await bar.boundingBox())!, b = (await tall.getByRole("button", { name: "Tidy overlaps" }).boundingBox())!;
+      expect(t.y + t.height <= b.y || t.x >= b.x + b.width).toBe(true);
+    } finally { await tall.context().close(); }
+  });
 });
