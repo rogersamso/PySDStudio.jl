@@ -437,6 +437,29 @@ route!("DELETE", "/api/runs/:id") do req, params, s
     Dict("ok" => true)
 end
 
+"""
+    clear_runs!(s)
+
+Delete every run of the session (a `run` event with status `"deleted"` for each) and number
+the next one 1 again: done when another model is opened, so its runs don't show with it. A
+run still going finishes, but its results are dropped.
+"""
+function clear_runs!(s)
+    haskey(s.cache, "runs") || return
+    st = runstore(s)
+    gone = lock(st.lock) do
+        g = [(r = _runs_public(rec); r["status"] = "deleted"; r) for rec in st.records]
+        empty!(st.records)
+        empty!(st.results)
+        empty!(st.jobs)
+        st.counter = 0
+        g
+    end
+    for g in gone
+        emit!(s, "run", Dict("type" => "run", "run" => g))
+    end
+end
+
 route!("GET", "/api/runs/:id/export") do req, params, s
     q = query_params(req)
     format = get(q, "format", "csv")
