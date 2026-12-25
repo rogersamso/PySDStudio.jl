@@ -8,7 +8,7 @@ import type { Project } from "../src/doc/types";
 import { nodeSize } from "../src/canvas/geometry";
 import { layoutMetrics } from "../src/canvas/layoutMetrics";
 import { countOverlaps, overlapBoxes } from "../src/canvas/tidyOverlaps";
-import { closeBrowser, engineProject, env, openApp, resetEngine, viewSettled } from "./helpers";
+import { closeBrowser, engineProject, env, openApp, resetEngine, viewSettled, goToFolder } from "./helpers";
 
 let page: Page;
 beforeEach(async () => { await resetEngine("teacup"); page = await openApp(); });
@@ -22,9 +22,7 @@ const original = JSON.parse(fs.readFileSync(path.resolve("../test/fixtures/workf
 async function importSketch(page: Page) {
   await page.getByTitle(/^Import/).click();
   const dialog = page.getByRole("dialog", { name: /Import an \.mdl/ });
-  const folder = page.getByLabel("Folder", { exact: true });
-  await folder.fill(`${env().home}/sketches`);
-  await folder.press("Enter");
+  await goToFolder(page, `${env().home}/sketches`);
   await dialog.getByRole("option", { name: "workforce.mdl" }).dblclick();
   await dialog.waitFor({ state: "detached" });
 }

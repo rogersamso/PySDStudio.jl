@@ -2,7 +2,7 @@
 // .mdl model. The mock engine browses a temporary HOME (e2e/global-setup.ts).
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
-import { closeBrowser, engineProject, env, openApp, resetEngine } from "./helpers";
+import { closeBrowser, engineProject, env, openApp, resetEngine, goToFolder } from "./helpers";
 
 let page: Page;
 beforeEach(async () => { await resetEngine("teacup"); page = await openApp(); });
@@ -11,9 +11,7 @@ afterAll(async () => { await closeBrowser(); });
 
 /** Browse the dialog's folder field to `dir` (under the temporary HOME). */
 async function goTo(page: Page, dir: string) {
-  const folder = page.getByLabel("Folder", { exact: true });
-  await folder.fill(dir);
-  await folder.press("Enter");
+  await goToFolder(page, dir);
 }
 
 describe("file dialogs", () => {

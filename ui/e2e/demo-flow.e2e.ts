@@ -4,7 +4,7 @@
 // overview map. The mock stands in for the engine: no Julia, no Python.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
-import { closeBrowser, engineProject, env, openApp, resetEngine } from "./helpers";
+import { closeBrowser, engineProject, env, openApp, resetEngine, goToFolder } from "./helpers";
 
 let page: Page;
 beforeAll(async () => {
@@ -177,9 +177,7 @@ describe("demo flow", () => {
     page.once("dialog", (d) => void d.accept());
     await page.getByTitle(/^Import/).click();
     const dialog = page.getByRole("dialog", { name: /Import an \.mdl/ });
-    const folder = dialog.getByLabel("Folder", { exact: true });
-    await folder.fill(`${env().home}/sketches`);
-    await folder.press("Enter");
+    await goToFolder(dialog, `${env().home}/sketches`);
     await dialog.getByRole("option", { name: "workforce.mdl" }).click();
     await dialog.getByRole("button", { name: "Import" }).click();
     await dialog.waitFor({ state: "detached" });
@@ -203,9 +201,7 @@ describe("demo flow", () => {
     page.once("dialog", (d) => void d.accept());                     // "continue without saving?"
     await page.getByTitle(/^Open…/).click();
     const open = page.getByRole("dialog", { name: "Open a model" });
-    const folder = open.getByLabel("Folder", { exact: true });
-    await folder.fill(`${env().home}/models/arrays`);
-    await folder.press("Enter");
+    await goToFolder(open, `${env().home}/models/arrays`);
     await open.getByRole("button", { name: /Open this folder/ }).click();
     await open.waitFor({ state: "detached" });
     await page.locator(".tb-project", { hasText: "arrays" }).waitFor();
@@ -238,9 +234,7 @@ describe("demo flow", () => {
   it("9. save as, reopen: the layout is kept", async () => {
     await page.getByTitle("Save as…").click();
     const dialog = page.getByRole("dialog", { name: "Save as" });
-    const folder = dialog.getByLabel("Folder", { exact: true });
-    await folder.fill(`${env().home}/saved`);
-    await folder.press("Enter");
+    await goToFolder(dialog, `${env().home}/saved`);
     await dialog.locator(".fd-name input").fill("demo_workforce");
     await dialog.getByRole("button", { name: "Save here" }).click();
     await dialog.waitFor({ state: "detached" });
@@ -248,8 +242,7 @@ describe("demo flow", () => {
     const before = (await engineProject()).layout.nodes.hiring;
     await page.getByTitle(/^Open…/).click();
     const open = page.getByRole("dialog", { name: "Open a model" });
-    await open.getByLabel("Folder", { exact: true }).fill(`${env().home}/saved/demo_workforce`);
-    await open.getByLabel("Folder", { exact: true }).press("Enter");
+    await goToFolder(open, `${env().home}/saved/demo_workforce`);
     await open.getByRole("button", { name: /Open this folder/ }).click();
     await open.waitFor({ state: "detached" });
     await node("hiring").waitFor();

@@ -1,8 +1,8 @@
 // Shared by the end-to-end tests: one browser per file, a fresh page per test, the engine reset
 // to a fixture before each journey.
-import { chromium, type Browser, type BrowserContextOptions, type Page } from "playwright";
+import { chromium, type Browser, type BrowserContextOptions, type Locator, type Page } from "playwright";
 import path from "node:path";
-import { inject } from "vitest";
+import { expect, inject } from "vitest";
 
 export const env = () => inject("e2e");
 
@@ -65,4 +65,14 @@ export async function viewSettled(page: Page, quiet = 400, max = 3000) {
     else if (Date.now() - since >= quiet) return;
     await page.waitForTimeout(50);
   }
+}
+
+/** Type a folder into a file dialog's Folder field and go there. Waits for the dialog's first
+ *  listing (it writes the starting folder into the field: arriving in the middle of a fill it
+ *  would leave both paths in the field), then checks the field holds exactly `dir`. */
+export async function goToFolder(scope: Page | Locator, dir: string) {
+  const folder = scope.getByLabel("Folder", { exact: true });
+  await expect.poll(() => folder.inputValue()).not.toBe("");
+  await expect.poll(async () => { await folder.fill(dir); return folder.inputValue(); }).toBe(dir);
+  await folder.press("Enter");
 }

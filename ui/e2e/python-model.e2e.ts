@@ -3,7 +3,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import path from "node:path";
 import type { Page } from "playwright";
-import { closeBrowser, engineProject, env, openApp, resetEngine } from "./helpers";
+import { closeBrowser, engineProject, env, openApp, resetEngine, goToFolder } from "./helpers";
 
 const shots = process.env.E2E_SHOTS ?? path.resolve("test-results");
 let page: Page;
@@ -14,9 +14,7 @@ afterAll(async () => { await closeBrowser(); });
 async function openPy(page: Page, dir: string) {
   await page.getByTitle(/^Open…/).click();
   const dialog = page.getByRole("dialog", { name: "Open a model" });
-  const folder = page.getByLabel("Folder", { exact: true });
-  await folder.fill(`${env().home}/${dir}`);
-  await folder.press("Enter");
+  await goToFolder(page, `${env().home}/${dir}`);
   await dialog.getByRole("option", { name: "teacup.py" }).dblclick();
   await dialog.waitFor({ state: "detached" });
   await page.getByRole("region", { name: "Read-only model" }).waitFor();
