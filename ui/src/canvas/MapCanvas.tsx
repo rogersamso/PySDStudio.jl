@@ -22,7 +22,7 @@ import { useCanvasKeys } from "./keys";
 import { autoLayoutScope, layoutScopeOf, type LayoutScope } from "./tidy";
 import { scopeOf, tidyOverlaps, type OverlapScope } from "./tidyOverlaps";
 import { perf } from "./perf";
-import { descendants, FULL_ZOOM, isModule } from "./hierarchy";
+import { BUNDLE_ZOOM, descendants, FULL_ZOOM, isModule } from "./hierarchy";
 import { fmt, useRunViewSync } from "./runView";
 import { MiniNode } from "./minimap";
 import { miniClass } from "./minimapKind";
@@ -134,6 +134,8 @@ function MapInner() {
   const expanded = useMemo(() => (openKey === "*" ? null : new Set(openKey.split("|").filter(Boolean))), [openKey]);
   const collapsed = expanded !== null;
   const detail = useViewportStore((s) => s.transform[2] >= DETAIL_ZOOM);
+  // intermediate zoom: links between regions bundled, one thick line per pair (?nobundle: never)
+  const bundle = useViewportStore((s) => s.transform[2] >= FULL_ZOOM && s.transform[2] < BUNDLE_ZOOM) && !DEBUG.has("nobundle");
   const motion = useCanvas((s) => s.motion);
   // the minimap: the user's switch, and hidden while the whole model is in view (it would only cover it)
   const minimapOn = useCanvas((s) => s.minimap);
@@ -186,11 +188,11 @@ function MapInner() {
     const t0 = performance.now();
     const r = builder.current.build({
       project, vars, pos, selection: selSet, level: null, expanded, scene, withRegions: true,
-      regionVisible: visibleRegions ? (k) => visibleRegions.has(k) : undefined,
+      regionVisible: visibleRegions ? (k) => visibleRegions.has(k) : undefined, bundle,
     });
     perf.record("build", performance.now() - t0, r.nodes.length + r.edges.length);
     return r;
-  }, [project, vars, pos, scene, selSet, expanded, visibleRegions]);
+  }, [project, vars, pos, scene, selSet, expanded, visibleRegions, bundle]);
 
   const [nodes, setNodes] = useState<MapNode[]>([]);
   const lastBuilt = useRef(new Map<string, MapNode>());   // the builder's nodes last time (it reuses unchanged ones)
@@ -699,7 +701,9 @@ function MapInner() {
     const s = useProject.getState();
     const r = el.getBoundingClientRect(), b = e.currentTarget.getBoundingClientRect();
     const scope = layoutScopeOf(s.selection, s.vars);
-    const items: MenuItem[] = [{ label: "Whole map", hint: "Every region laid out again, regions packed in a grid", onSelect: () => layoutAndFit({ all: true }) }];
+    const items: MenuItem[] = [{ label: "Whole map", hint: "Every region laid out again, regions and modules arranged by their links", onSelect: () => layoutAndFit({ all: true }) }];
+    const regions = regionCount(builder.current);
+    if (regions > 1) items.push({ label: "Module overview", hint: "Only the regions and modules arranged by their links; what is inside each moves with it", onSelect: () => layoutAndFit({ overview: true }) });
     if (scope && "region" in scope) items.push({ label: `Region: ${regionTitle(s.project!, scope.region)}`, onSelect: () => layoutAndFit(scope) });
     if (scope && "ids" in scope) items.push({ label: `Selection (${scope.ids.length} variables)`, onSelect: () => layoutAndFit(scope) });
     setMenu({ at: { x: b.left - r.left, y: b.top - r.top - 8 }, title: "Auto layout", items });
@@ -840,13 +844,19 @@ function dropPlaced(ids: string[]) {
   if (changed) useCanvas.getState().setPlaced(cur);
 }
 
+/** How many regions (components and views, not modules) the map draws. */
+function regionCount(b: SceneBuilder): number {
+  return [...(b.scene?.regionBoxes.keys() ?? [])].filter((k) => !isModule(k)).length;
+}
+
 /** Auto layout of `scope` (undoable), then say what happened over the map. */
 async function autoLayoutSaying(scope: LayoutScope, b: SceneBuilder, say: (msg: string) => void): Promise<number> {
   const s = useProject.getState();
   if (!s.project || !b.scene) return 0;
   try {
     const n = await autoLayoutScope(s.project, s.vars, scope, b.scene);
-    say(n ? `Laid out ${n} ${n === 1 ? "variable" : "variables"} (Ctrl+Z puts them back)` : "Nothing to lay out here: select a region or at least two variables");
+    if ("overview" in scope) say(n ? `Arranged ${n} regions by their links (Ctrl+Z puts them back)` : "Nothing to arrange: the model has one region");
+    else say(n ? `Laid out ${n} ${n === 1 ? "variable" : "variables"} (Ctrl+Z puts them back)` : "Nothing to lay out here: select a region or at least two variables");
     return n;
   } catch (e) {
     s.setError("Auto layout: " + String(e));

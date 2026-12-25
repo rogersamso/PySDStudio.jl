@@ -176,9 +176,11 @@
 }
 .sf-card-counts b { color: var(--island-title); font-weight: 700; }
 
-/* aggregated links between collapsed regions */
-.sf-agg-path { fill: none; stroke: var(--link); stroke-width: calc(2px * var(--inv-zoom)); }
+/* aggregated links between collapsed regions, and bundled links between open ones (intermediate
+   zoom): as thick as the number of links (--agg-w, screen px) */
+.sf-agg-path { fill: none; stroke: var(--link); stroke-width: calc(var(--agg-w, 2) * 1px * var(--inv-zoom)); stroke-linecap: round; }
 .sf-agg-head { fill: var(--link); }
+.sf-agg.bundle .sf-agg-path, .sf-agg.bundle .sf-agg-head { opacity: .5; }
 .sf-agg-label {
   font-size: calc(12px * var(--inv-zoom)); font-weight: 700; fill: var(--island-title);
   paint-order: stroke; stroke: var(--canvas-bg); stroke-width: calc(4px * var(--inv-zoom));

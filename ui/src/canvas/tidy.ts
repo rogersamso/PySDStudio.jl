@@ -2,7 +2,8 @@
 // region, or of some variables. One layout operation, undoable (not `auto`: the user asked).
 import type { Op, Point, Project, Variable } from "../doc/types";
 import { useProject } from "../store/project";
-import { autoLayout, packNested } from "./autolayout";
+import { autoLayout, getElk } from "./autolayout";
+import { arrangeNested, regionEdges } from "./overviewLayout";
 import { MODULE_PAD, REGION_PAD, REGION_TITLE, varRect, type Scene } from "./build";
 import { extraWidth } from "./geometry";
 import { isModule, moduleTitle } from "./hierarchy";
@@ -12,8 +13,9 @@ import { removeOverlaps, type OBox } from "./overlaps";
 type LayoutSet = Extract<Op, { op: "layout" }>["set"];
 type Nodes = NonNullable<LayoutSet["nodes"]>;
 
-/** What to lay out again: everything, one region (its key), or some variables. */
-export type LayoutScope = { all: true } | { region: string } | { ids: string[] };
+/** What to lay out again: everything, one region (its key), or some variables; or, `overview`,
+ *  only the arrangement of the regions and modules (what is inside each moves with it). */
+export type LayoutScope = { all: true } | { region: string } | { ids: string[] } | { overview: true };
 
 /** The scope a selection asks for: its region, at least two variables, else null. */
 export function layoutScopeOf(selection: string[], vars: Map<string, Variable>): LayoutScope | null {
@@ -60,7 +62,8 @@ export async function planAutoLayout(p: Project, vars: Map<string, Variable>, sc
     const order = p.doc.components.map((c) => c.id);
     const roots = [...new Set(leaves.map((k) => { let r = k; while (h.parent.get(r)) r = h.parent.get(r)!; return r; }))];
     const top = Math.min(...[...sc.regionBoxes.values()].map((b) => b.y)), left = Math.min(...[...sc.regionBoxes.values()].map((b) => b.x));
-    packNested(h, roots, (k) => laid.has(k),
+    const edges = regionEdges(vars, (id) => sc.regionOfVar.get(id));
+    (await arrangeNested(await getElk(), h, roots, (k) => laid.has(k),
       (k) => ({ w: laid.get(k)!.w + 2 * REGION_PAD, h: laid.get(k)!.h + 2 * REGION_PAD + REGION_TITLE }),
       (k, x, y) => {
         const res = laid.get(k)!;
@@ -74,10 +77,11 @@ export async function planAutoLayout(p: Project, vars: Map<string, Variable>, sc
         regions[k] = { ...(L.regions[k] ?? { title: moduleTitle(k) }), x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h), ...(parent ? { parent } : {}) };
       },
       (a, b) => (order.indexOf(a) + 1 || 1e9) - (order.indexOf(b) + 1 || 1e9) || a.localeCompare(b),
-      { module: 160, top: 320 },
-    ).place(isFinite(left) ? left : MODULE_PAD, isFinite(top) ? top : MODULE_PAD);
+      edges, { module: 160, top: 320 },
+    )).place(isFinite(left) ? left : MODULE_PAD, isFinite(top) ? top : MODULE_PAD);
     return { nodes, clouds, regions, flows: dropPipes(p, vars, new Set(Object.keys(nodes))) };
   }
+  if ("overview" in scope) return planOverview(p, vars, sc);
   if ("region" in scope) {
     const ids = members(scope.region);
     const box = sc.regionBoxes.get(scope.region);
@@ -112,10 +116,60 @@ export async function planAutoLayout(p: Project, vars: Map<string, Variable>, sc
   return { nodes, clouds, flows: dropPipes(p, vars, chosen) };
 }
 
-/** Lay out `scope` again and send it (undoable). Returns how many variables were placed. */
+/**
+ * The module overview arranged again (overviewLayout.ts): each module's regions and submodules by
+ * the links between them, the top level likewise. Regions keep their size and what is inside them
+ * (variables, clouds, pipes' bends) moves with them; nothing is laid out inside. Null with fewer
+ * than two regions.
+ */
+export async function planOverview(p: Project, vars: Map<string, Variable>, sc: Scene): Promise<LayoutSet | null> {
+  const L = p.layout, h = sc.hier;
+  const leaves = [...sc.regionBoxes.keys()].filter((k) => !isModule(k));
+  if (leaves.length < 2) return null;
+  const set: Required<Pick<LayoutSet, "nodes" | "clouds" | "flows" | "regions">> = { nodes: {}, clouds: {}, flows: {}, regions: {} };
+  const ends = flowEnds(vars.values());
+  const order = p.doc.components.map((c) => c.id);
+  const roots = [...new Set(leaves.map((k) => { let r = k; while (h.parent.get(r)) r = h.parent.get(r)!; return r; }))];
+  const all = [...sc.regionBoxes.values()];
+  const left = Math.min(...all.map((b) => b.x)), top = Math.min(...all.map((b) => b.y));
+  const members = new Map<string, string[]>();
+  for (const [id, k] of sc.regionOfVar) { const xs = members.get(k); if (xs) xs.push(id); else members.set(k, [id]); }
+  const nested = await arrangeNested(await getElk(), h, roots, (k) => leaves.includes(k),
+    (k) => ({ w: sc.regionBoxes.get(k)!.w, h: sc.regionBoxes.get(k)!.h }),
+    (k, x, y) => {
+      const b = sc.regionBoxes.get(k)!;
+      const dx = Math.round(x - b.x), dy = Math.round(y - b.y);
+      const parent = h.parent.get(k);
+      set.regions[k] = { ...(L.regions[k] ?? { title: regionTitle(p, k) }), x: Math.round(x), y: Math.round(y), w: b.w, h: b.h, ...(parent ? { parent } : {}) };
+      if (!dx && !dy) return;
+      for (const id of members.get(k) ?? []) {
+        const q = L.nodes[id];
+        if (q) set.nodes[id] = { ...q, x: q.x + dx, y: q.y + dy };
+        const e = ends.get(id);
+        if (e) for (const end of ["source", "sink"] as const) {
+          const c = L.clouds[cloudKey(id, end)];
+          if (c && !e[end]) set.clouds[cloudKey(id, end)] = { x: c.x + dx, y: c.y + dy };
+        }
+        const fl = L.flows[id];
+        if (fl) set.flows[id] = { points: fl.points.map((q2) => ({ x: q2.x + dx, y: q2.y + dy })) };
+      }
+    },
+    (k, b) => {
+      const parent = h.parent.get(k);
+      set.regions[k] = { ...(L.regions[k] ?? { title: moduleTitle(k) }), x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h), ...(parent ? { parent } : {}) };
+    },
+    (a, b) => (order.indexOf(a) + 1 || 1e9) - (order.indexOf(b) + 1 || 1e9) || a.localeCompare(b),
+    regionEdges(vars, (id) => sc.regionOfVar.get(id)), { module: 160, top: 320 });
+  nested.place(left, top);
+  return set;
+}
+
+/** Lay out `scope` again and send it (undoable). Returns how many variables were placed (the
+ *  overview: how many regions). */
 export async function autoLayoutScope(p: Project, vars: Map<string, Variable>, scope: LayoutScope, sc: Scene): Promise<number> {
   const set = await planAutoLayout(p, vars, scope, sc);
   if (!set) return 0;
   await useProject.getState().send([{ op: "layout", set }]);
-  return Object.keys(set.nodes ?? {}).length;
+  // the overview: the regions placed (their variables move with them)
+  return "overview" in scope ? Object.keys(set.regions ?? {}).filter((k) => !isModule(k)).length : Object.keys(set.nodes ?? {}).length;
 }
