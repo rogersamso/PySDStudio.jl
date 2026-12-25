@@ -535,6 +535,14 @@ describe("MapCanvas modules and navigator", () => {
     expect(container.querySelector(".sf-card-counts")!.textContent).toMatch(/stocks/);
   });
 
+  it("a card counts one of a kind in the singular", async () => {
+    const { container } = await renderMap("teacup");
+    act(() => useCanvas.getState().requestCamera({ x: 0, y: 0, zoom: 0.05 }));
+    await vi.waitFor(() => expect(container.querySelector(".sf-island-card")).toBeTruthy(), { timeout: 10_000 });
+    const counts = [...container.querySelector(".sf-card-counts")!.querySelectorAll("span")].map((e) => e.textContent);
+    expect(counts).toEqual(["1 stock", "1 flow", "5 variables"]);
+  });
+
   it("modules: nested groups get module regions created once", async () => {
     const p = seed("components");
     calls = spySend();
