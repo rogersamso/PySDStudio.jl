@@ -3,9 +3,11 @@
 import type { ELK, ElkNode, ElkExtendedEdge } from "elkjs/lib/elk-api";
 import type { Layout, Point, Project, Variable } from "../doc/types";
 import { cloudKey, cloudNodeId, flowEnds, infoLinksInto, regionOf } from "./model";
-import { CLOUD, layoutSize, nodeSize, type Rect } from "./geometry";
+import { CLOUD, extraWidth, layoutSize, nodeSize, type Rect } from "./geometry";
 import { MODULE_PAD, MODULE_TITLE, REGION_PAD, REGION_TITLE, computeScene } from "./build";
 import { descendants, isModule, moduleTitle, type Hierarchy } from "./hierarchy";
+import { overlappingPairs, removeOverlaps, type OBox } from "./overlaps";
+import { twoPhaseLayout, type LGraph, type LNode, type LResult } from "./twoPhase";
 
 let pool: Promise<ELK[]> | null = null;
 let turn = 0;
@@ -90,6 +92,62 @@ export async function layeredLayout(ids: string[], vars: Map<string, Variable>):
   }
   straightenPipes(positions, ends, set);
   return { positions, w: g.width ?? 0, h: g.height ?? 0 };
+}
+
+/** The graph the two-phase layout works on: the variables `ids` (with the room each needs), a
+ *  cloud for every pipe end that isn't a stock of `ids`, the pipes and the information links. */
+export function layoutGraph(ids: string[], vars: Map<string, Variable>): LGraph {
+  const set = new Set(ids.filter((id) => vars.has(id)));
+  const nodes: LNode[] = [];
+  for (const id of set) {
+    const v = vars.get(id)!;
+    const s = layoutSize(v);
+    nodes.push({ id, w: s.w + extraWidth(v), h: s.h, kind: v.kind === "stock" ? "stock" : v.kind === "flow" ? "flow" : "aux" });
+  }
+  const pipes: LGraph["pipes"] = [];
+  for (const [f, e] of flowEnds([...set].map((id) => vars.get(id)!))) {
+    if (!set.has(f)) continue;
+    const end = (k: "source" | "sink") => {
+      const s = e[k];
+      if (s && set.has(s)) return s;
+      const c = cloudNodeId(f, k);
+      nodes.push({ id: c, ...CLOUD, kind: "cloud" });
+      return c;
+    };
+    pipes.push({ flow: f, source: end("source"), sink: end("sink") });
+  }
+  const links: LGraph["links"] = [];
+  for (const id of set) for (const l of infoLinksInto(vars.get(id)!, vars)) if (set.has(l.from)) links.push(l);
+  return { nodes, pipes, links };
+}
+
+let workers: Worker[] | null = null;
+let nextJob = 0;
+const jobs = new Map<number, { resolve: (r: LResult) => void; reject: (e: Error) => void }>();
+
+/** The two-phase layout (twoPhase.ts) of the variables `ids`: in a small pool of web workers in
+ *  the browser, so a large model keeps the page responsive; in the page under tests. */
+export async function autoLayout(ids: string[], vars: Map<string, Variable>): Promise<LayeredResult> {
+  const g = layoutGraph(ids, vars);
+  const inBrowser = typeof Worker !== "undefined" && typeof window !== "undefined" && !import.meta.env.VITEST;
+  if (!inBrowser) return twoPhaseLayout(g, await getElk());
+  if (!workers) {
+    const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+    workers = Array.from({ length: n }, () => {
+      const w = new Worker(new URL("./layout.worker.ts", import.meta.url), { type: "module" });
+      w.onmessage = (e: MessageEvent<{ id: number; result?: LResult; error?: string }>) => {
+        const job = jobs.get(e.data.id);
+        jobs.delete(e.data.id);
+        if (e.data.result) job?.resolve(e.data.result); else job?.reject(new Error(e.data.error));
+      };
+      return w;
+    });
+  }
+  const id = nextJob++;
+  return new Promise((resolve, reject) => {
+    jobs.set(id, { resolve, reject });
+    workers![id % workers!.length].postMessage({ id, graph: g });
+  });
 }
 
 /** Pull each valve level with its stocks and its clouds level with the valve, so pipes run straight. */
@@ -182,16 +240,12 @@ export async function planPlacement(p: Project, vars: Map<string, Variable>, ext
   const scene = computeScene(p, vars, pos);
 
   // regions laid out from scratch
-  const fresh: { key: string; res: LayeredResult; ids: string[] }[] = [];
   const placedRegions = new Set<string>();
   for (const v of vars.values()) if (pos(v.id)) placedRegions.add(out.nodeRegions[v.id] ?? regionOf(v, L));
-  const jobs: Promise<void>[] = [];
-  for (const [r, ids] of byRegion) {
-    if (placedRegions.has(r)) continue;
-    jobs.push(layeredLayout(ids, vars).then((res) => { fresh.push({ key: r, res, ids }); }));
-    byRegion.delete(r);
-  }
-  await Promise.all(jobs);
+  // (in parallel: one web worker per region at a time)
+  const freshKeys = [...byRegion.keys()].filter((r) => !placedRegions.has(r));
+  const fresh = await Promise.all(freshKeys.map(async (key) => ({ key, res: await autoLayout(byRegion.get(key)!, vars), ids: byRegion.get(key)! })));
+  for (const k of freshKeys) byRegion.delete(k);
   if (fresh.length) {
     // grid after the existing regions: start right of everything that exists
     let x0 = 0, y0 = 0;
@@ -269,26 +323,51 @@ export async function planPlacement(p: Project, vars: Map<string, Variable>, ext
     }
   }
 
-  // a few new variables in regions that exist: near their neighbours
+  // a few new variables in regions that exist: each near its neighbours, nothing else moves
+  placeNear(p, vars, pos, byRegion, scene, out);
+  return out;
+}
+
+/**
+ * Incremental placement: each new variable at the barycentre of the variables it is linked to
+ * (a flow between its stocks), then VPSC (overlaps.ts) nudges the new ones out of overlaps with the
+ * boxes already there, which stay put; any still overlapping take the nearest free spot.
+ */
+function placeNear(p: Project, vars: Map<string, Variable>, pos: (id: string) => Point | undefined,
+  byRegion: Map<string, string[]>, scene: ReturnType<typeof computeScene>, out: Placement) {
+  if (!byRegion.size) return;
+  const L = p.layout;
   const ends = flowEnds(vars.values());
-  const rects: Rect[] = [];
-  for (const v of vars.values()) {
-    const q = pos(v.id) ?? out.nodes[v.id];
-    if (q) rects.push({ ...q, ...nodeSize(v, L.nodes[v.id]) });
+  const at = (id: string) => pos(id) ?? out.nodes[id];
+  const dependents = new Map<string, string[]>();
+  for (const v of vars.values()) for (const d of v.deps ?? []) {
+    const xs = dependents.get(d);
+    if (xs) xs.push(v.id); else dependents.set(d, [v.id]);
   }
   // stocks first, then flows (between their stocks), then the rest
   const rank = (id: string) => ({ stock: 0, flow: 1 } as Record<string, number>)[vars.get(id)!.kind] ?? 2;
   for (const [r, ids] of byRegion) {
     ids.sort((a, b) => rank(a) - rank(b));
+    // the boxes already in this region (variables and clouds): obstacles
+    const boxes: OBox[] = [];
+    for (const v of vars.values()) {
+      const q = pos(v.id);
+      if (!q || (out.nodeRegions[v.id] ?? scene.regionOfVar.get(v.id) ?? regionOf(v, L)) !== r) continue;
+      const sz = nodeSize(v, L.nodes[v.id]);
+      boxes.push({ id: v.id, ...q, w: sz.w + extraWidth(v), h: sz.h, group: r, fixed: true });
+      const e = ends.get(v.id);
+      if (e) for (const end of ["source", "sink"] as const) {
+        const c = !e[end] ? L.clouds[cloudKey(v.id, end)] : undefined;
+        if (c) boxes.push({ id: "cloud:" + cloudKey(v.id, end), ...c, ...CLOUD, group: r, fixed: true });
+      }
+    }
+    const added: OBox[] = [];
     for (const id of ids) {
       const v = vars.get(id)!;
       const nb: Point[] = [];
-      const add = (x: string | null | undefined) => {
-        const q = x ? pos(x) ?? out.nodes[x] : undefined;
-        if (q) nb.push(q);
-      };
+      const add = (x: string | null | undefined) => { const q = x ? at(x) : undefined; if (q) nb.push(q); };
       for (const d of v.deps ?? []) add(d);
-      for (const w of vars.values()) if (w.deps?.includes(id)) add(w.id);
+      for (const w of dependents.get(id) ?? []) add(w);
       const e = ends.get(id);
       if (e) { add(e.source); add(e.sink); }
       let c: Point;
@@ -299,19 +378,30 @@ export async function planPlacement(p: Project, vars: Map<string, Variable>, ext
         const box = scene.regionBoxes.get(r);
         c = box ? { x: box.x + REGION_PAD + 60, y: box.y + box.h + 10 } : { x: 0, y: 0 };
       }
-      const size = nodeSize(v);
-      const q = freeSpotNear(c, v.kind === "flow" ? { w: Math.max(size.w, 80), h: 60 } : size, rects);
-      const pt = { x: Math.round(q.x), y: Math.round(q.y) };
-      out.nodes[id] = pt;
-      rects.push({ ...pt, ...size });
-      if (e && v.kind === "flow") {
-        // clouds for open ends, on either side of the valve
-        if (!e.source && !L.clouds[cloudKey(id, "source")]) out.clouds[cloudKey(id, "source")] = { x: pt.x - 110, y: pt.y };
-        if (!e.sink && !L.clouds[cloudKey(id, "sink")]) out.clouds[cloudKey(id, "sink")] = { x: pt.x + 110, y: pt.y };
-      }
+      const size = v.kind === "flow" ? { w: Math.max(nodeSize(v).w, 80), h: 60 } : { w: nodeSize(v).w + extraWidth(v), h: nodeSize(v).h };
+      out.nodes[id] = { x: Math.round(c.x), y: Math.round(c.y) };
+      added.push({ id, ...out.nodes[id], ...size, group: r });
+    }
+    // nudge the new ones apart and off the others
+    const all = [...boxes, ...added];
+    for (const [id, q] of removeOverlaps(all)) if (out.nodes[id]) out.nodes[id] = q;
+    const placed = added.map((b) => ({ ...b, ...out.nodes[b.id] }));
+    const clash = new Set(overlappingPairs([...boxes, ...placed], 0).flat().filter((id) => out.nodes[id]));
+    const settled = [...boxes, ...placed.filter((b) => !clash.has(b.id))];
+    for (const b of placed) {
+      if (!clash.has(b.id)) continue;
+      const q = freeSpotNear(b, b, settled);
+      out.nodes[b.id] = { x: Math.round(q.x), y: Math.round(q.y) };
+      settled.push({ ...b, ...out.nodes[b.id] });
+    }
+    for (const id of ids) {
+      const e = ends.get(id), pt = out.nodes[id];
+      if (!e || vars.get(id)!.kind !== "flow") continue;
+      // clouds for open ends, on either side of the valve
+      if (!e.source && !L.clouds[cloudKey(id, "source")]) out.clouds[cloudKey(id, "source")] = { x: pt.x - 110, y: pt.y };
+      if (!e.sink && !L.clouds[cloudKey(id, "sink")]) out.clouds[cloudKey(id, "sink")] = { x: pt.x + 110, y: pt.y };
     }
   }
-  return out;
 }
 
 type LayoutSet = Extract<import("../doc/types").Op, { op: "layout" }>["set"];
