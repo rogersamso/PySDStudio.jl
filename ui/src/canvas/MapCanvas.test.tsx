@@ -340,11 +340,15 @@ describe("MapCanvas rename, menus, keys, search", () => {
     await vi.waitFor(() => expect(r.container.querySelector(".react-flow__edge")).toBeTruthy(), { timeout: 20_000 });
     await new Promise((res) => setTimeout(res, 50));
     expect(calls).toEqual([]);
-    // an import asks for it: one operation, a message, and only once
+    // an import asks for it: one operation, a message, and only once; the view fits the result again
+    act(() => useCanvas.getState().requestCamera({ x: -3000, y: -3000, zoom: 3 }));
+    const zoom = () => Number(/scale\(([\d.]+)\)/.exec((r.container.querySelector(".react-flow__viewport") as HTMLElement).style.transform)?.[1]);
+    await vi.waitFor(() => expect(zoom()).toBe(3));
     act(() => useCanvas.getState().setTidyAfterImport(true));
     await vi.waitFor(() => expect(calls.length).toBe(1));
     expect(useCanvas.getState().tidyAfterImport).toBe(false);
     await screen.findByText(/The imported diagram had overlaps: moved 2 symbols apart/);
+    await vi.waitFor(() => expect(zoom()).toBeLessThanOrEqual(1.1));
     act(() => useProject.getState().load({ ...crowded, version: crowded.version + 1 }));
     await new Promise((res) => setTimeout(res, 50));
     expect(calls.length).toBe(1);

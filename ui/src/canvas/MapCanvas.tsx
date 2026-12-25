@@ -246,8 +246,11 @@ function MapInner() {
   useEffect(() => {
     if (!tidyAfterImport || !project || unplaced(project, placed).length) return;
     useCanvas.getState().setTidyAfterImport(false);
-    void tidyOverlapsSaying({ all: true }, say, true);
-  }, [tidyAfterImport, project, placed, say]);
+    // moving symbols apart makes the diagram larger: fit it again, so the whole import shows
+    void tidyOverlapsSaying({ all: true }, say, true).then((moved) => {
+      if (moved) requestAnimationFrame(() => rf.fitView({ padding: 0.12, duration: 0, maxZoom: 1.1 }).then(updateVisibleRegions));
+    });
+  }, [tidyAfterImport, project, placed, say, rf, updateVisibleRegions]);
 
   // ---- module regions the layout lacks (a component got a group): create them, once ----------
   const modulesBusy = useRef(false);
@@ -707,17 +710,19 @@ function dropPlaced(ids: string[]) {
   if (changed) useCanvas.getState().setPlaced(cur);
 }
 
-/** Tidy overlaps in `scope`, then say what happened over the map. */
-async function tidyOverlapsSaying(scope: OverlapScope, say: (msg: string) => void, afterImport = false) {
+/** Tidy overlaps in `scope`, then say what happened over the map. Resolves to how many symbols moved. */
+async function tidyOverlapsSaying(scope: OverlapScope, say: (msg: string) => void, afterImport = false): Promise<number> {
   const s = useProject.getState();
-  if (!s.project) return;
+  if (!s.project) return 0;
   try {
     const r = await tidyOverlaps(s.project, s.vars, scope);
     const n = `${r.moved} ${r.moved === 1 ? "symbol" : "symbols"}`;
     if (r.moved) say(afterImport ? `The imported diagram had overlaps: moved ${n} apart (Ctrl+Z puts them back)` : `Moved ${n} apart`);
     else if (!afterImport) say("No overlaps here");
+    return r.moved;
   } catch (e) {
     s.setError("Tidy overlaps: " + String(e));
+    return 0;
   }
 }
 
