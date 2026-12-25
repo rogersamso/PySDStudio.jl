@@ -12,10 +12,10 @@ const VERSION_PLACES = [
     ("Project.toml", "version", r"^version\s*=\s*\"([^\"]*)\""m),
     ("ui/package.json", "version", r"^  \"version\":\s*\"([^\"]*)\""m),
     ("ui/package-lock.json", "version", r"^  \"version\":\s*\"([^\"]*)\""m),
-    ("ui/package-lock.json", "packages[\"\"].version", r"^    \"\": \{\n(?:      .*\n)*?      \"version\":\s*\"([^\"]*)\""m),
+    ("ui/package-lock.json", "packages[\"\"].version", r"^    \"\": \{\r?\n(?:      .*\r?\n)*?      \"version\":\s*\"([^\"]*)\""m),
     ("mcp/package.json", "version", r"^  \"version\":\s*\"([^\"]*)\""m),
     ("mcp/package-lock.json", "version", r"^  \"version\":\s*\"([^\"]*)\""m),
-    ("mcp/package-lock.json", "packages[\"\"].version", r"^    \"\": \{\n(?:      .*\n)*?      \"version\":\s*\"([^\"]*)\""m),
+    ("mcp/package-lock.json", "packages[\"\"].version", r"^    \"\": \{\r?\n(?:      .*\r?\n)*?      \"version\":\s*\"([^\"]*)\""m),
     ("mcp/src/tools.ts", "VERSION", r"^export const VERSION = \"([^\"]*)\""m),
 ]
 

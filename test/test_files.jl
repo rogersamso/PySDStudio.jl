@@ -231,7 +231,8 @@ const TEACUP_JL = read(joinpath(DSL, "teacup", "teacup.jl"), String)
         # the round trip: the zip uploads back and opens as the same model
         back = P.upload!(s, "teacup.zip", P.project_zip(q))
         @test P.open_upload!(s, back["batch"])["doc"]["variables"] == q["doc"]["variables"]
-        @test P._common_dir("/a/b/c", ["/a/b/c/x", "/a/y/z"]) == "/a"
+        a = abspath(joinpath("/", "a"))                         # "/a", or "D:\\a" on Windows
+        @test P._common_dir(joinpath(a, "b", "c"), [joinpath(a, "b", "c", "x"), joinpath(a, "y", "z")]) == a
     end
 
     @testset "HTTP: token, upload, open, download" begin

@@ -14,6 +14,12 @@ using TOML
                 mkpath(dirname(joinpath(dir, file)))
                 cp(joinpath(REPO, file), joinpath(dir, file); force = true)
             end
+            # a Windows checkout has CRLF line endings: the versions are found all the same
+            for (file, _, _) in V.VERSION_PLACES
+                f = joinpath(dir, file)
+                write(f, replace(read(f, String), "\r\n" => "\n", "\n" => "\r\n"))
+            end
+            @test V.check_versions(dir) == String[]
             V.set_version!(dir, "0.2.0")
             @test V.check_versions(dir) == String[] && V.check_versions(dir; expect = "0.2.0") == String[]
             @test all(x -> x[3] == "0.2.0", V.read_versions(dir))
