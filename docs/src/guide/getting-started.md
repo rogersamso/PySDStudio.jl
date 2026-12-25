@@ -197,8 +197,8 @@ The editor works on a tablet in the browser. On a touch screen the toolbar
 shows a short name under each button (there are no tooltips without a
 mouse) and the buttons are larger. On a screen narrower than about 1300
 pixels the side panel starts hidden, and when the toolbar doesn't fit (a
-tablet held upright) you swipe it sideways to reach the last buttons; the
-results panel has its own Run button; use **Focus map** and **Full screen**
+tablet held upright) you swipe it sideways to reach the last buttons, while
+Run stays pinned at its right end (the results panel has its own Run button too); use **Focus map** and **Full screen**
 in the toolbar to give the map the whole screen (see
 [The map](map.md#Give-the-map-more-room)). In the file dialogs, one tap goes into
 a folder or opens a file. If the tablet loses the connection for a moment

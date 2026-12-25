@@ -142,6 +142,8 @@ input[type=checkbox] { accent-color: var(--accent); margin: 0; }
 .tb-btn.attn { color: var(--accent); }
 .tb-label { font-size: 12px; }
 .tb-run:empty { display: none; }
+/* Run stays in sight when the toolbar is too wide for the screen (a tablet): pinned to its right edge */
+.tb-run { position: sticky; right: 0; background: var(--panel); z-index: 1; box-shadow: -8px 0 8px -6px rgba(0,0,0,0.15); }
 .tb-label.tb-touch { display: none; }
 
 /* touch screens: no hover tooltips, fingers not cursors. Labels under the icons and

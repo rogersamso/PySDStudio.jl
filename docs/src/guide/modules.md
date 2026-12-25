@@ -151,7 +151,7 @@ then in the lens window:
 |---|---|
 | What drives this? | the variables it depends on, two steps back |
 | What does this affect? | the variables that depend on it, two steps forward |
-| Loops through this | a list of the feedback loops through it (up to 60), each marked R (reinforcing), B (balancing) or ? (unknown); click one to show it |
+| Loops through this | a list of the feedback loops through it (up to 60), each marked R (reinforcing), B (balancing) or ? (unknown); click one to show it. A lookup on the way counts as + when its points only rise, − when they only fall, and ? otherwise |
 | Path to… + Go | the paths from it to the variable you type |
 
 Under **Filter** you can instead show all the variables of some kinds, of a

@@ -96,8 +96,8 @@ then open `http://127.0.0.1:8765/#token=<token>` in the tablet's browser.
 The token is the one the terminal printed (also in
 `~/.pysdstudio/server.json` on the laptop). Both screens show the same model
 and every edit appears on both. On the tablet the toolbar shows labels under
-the icons and doesn't fit: swipe it sideways for the last buttons (Code,
-Run), or use the Run button of the results panel. At 1280 pixels wide the
+the icons and doesn't fit: swipe it sideways for the last buttons (Code);
+Run stays pinned at its right end. At 1280 pixels wide the
 side panel starts hidden: tap **‹ Panel** at the right edge of the map for
 the Inspector. In the file dialogs one tap on a file opens it (no
 double tap).
@@ -218,8 +218,9 @@ step works the same.
 - **Lenses** (top right of the map) → **What drives this?** (about 1.2 s):
   the variables hiring depends on, two steps back, laid out on their own.
   Then **Loops through this**: three feedback loops through hiring; click
-  one to show it. Their sign shows as "?" because they go through a lookup
-  (effect of pressure on hiring), whose slope the editor doesn't know.
+  one to show it, each marked R (reinforcing) or B (balancing). They go
+  through a lookup (effect of pressure on hiring); its points rise, so it
+  passes the sign on unchanged.
   **Show on map** goes back. Close the lens window (×).
 - *Say:* "Lenses never move the map; you can save them, and string views
   into a story to present a model."

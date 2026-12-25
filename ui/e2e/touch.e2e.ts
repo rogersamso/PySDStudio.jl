@@ -61,6 +61,13 @@ describe("touch", () => {
       expect(m.w).toBe(800);
       expect(m.h).toBe(1280);
       expect(m.bar).toBeGreaterThan(800);                       // more buttons than fit: they scroll
+      // Run stays on screen, pinned to the toolbar's right edge, before and after scrolling the toolbar
+      const run = tall.locator(".tb-run [data-testid=run-button]");
+      const inSight = async () => { const r = (await run.boundingBox())!; return r.x >= 0 && r.x + r.width <= 800; };
+      expect(await inSight()).toBe(true);
+      await tall.locator(".toolbar").evaluate((e) => { e.scrollLeft = e.scrollWidth; });
+      expect(await inSight()).toBe(true);
+      await tall.locator(".toolbar").evaluate((e) => { e.scrollLeft = 0; });
       // the time cursor stays clear of the buttons at the bottom left
       await tall.getByTestId("run-button").last().tap();
       const bar = tall.locator(".sf-timebar");

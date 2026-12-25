@@ -5,6 +5,7 @@
 // (flow → stock, + for an inflow, − for an outflow). A stock → flow edge comes from the flow's
 // dependencies, as in the document.
 import type { LensQuery, Variable, VarKind } from "../doc/types";
+import { parseLookup } from "../panels/lib/lookup";
 
 export type Sign = "+" | "-" | "?";
 
@@ -29,6 +30,7 @@ export function buildGraph(vars: Iterable<Variable>): Graph {
     out.get(a)!.add(b); inn.get(b)!.add(a);
     sign.set(ek(a, b), s);
   };
+  const fns = lookupSigns(list);
   for (const v of list) {
     const inflows = new Set(v.inflows ?? []), outflows = new Set(v.outflows ?? []);
     for (const f of inflows) add(f, v.id, "+");
@@ -36,10 +38,32 @@ export function buildGraph(vars: Iterable<Variable>): Graph {
     const expr = mainExpression(v);
     for (const d of v.deps ?? []) {
       if (inflows.has(d) || outflows.has(d)) continue;
-      add(d, v.id, expr ? exprSign(expr, d) : "?");
+      add(d, v.id, expr ? exprSign(expr, d, fns) : "?");
     }
   }
   return { nodes: [...ids], out, inn, sign };
+}
+
+/** A lookup's direction: "+" when its y never falls (and rises somewhere), "-" when it never
+ *  rises (and falls somewhere), "?" when it goes both ways or is flat. */
+export function lookupSign(points: [number, number][]): Sign {
+  const pts = [...points].sort((a, b) => a[0] - b[0]);
+  let up = false, down = false;
+  for (let i = 1; i < pts.length; i++) {
+    if (pts[i][1] > pts[i - 1][1]) up = true;
+    else if (pts[i][1] < pts[i - 1][1]) down = true;
+  }
+  return up && !down ? "+" : down && !up ? "-" : "?";
+}
+
+/** The direction of every lookup (a variable whose value is a piecewise_linear table), by name. */
+export function lookupSigns(vars: Iterable<Variable>): Map<string, Sign> {
+  const out = new Map<string, Sign>();
+  for (const v of vars) {
+    const pts = parseLookup(v.value ?? v.equation ?? "");
+    if (pts && pts.length > 1) out.set(v.id, lookupSign(pts));
+  }
+  return out;
 }
 
 /** The expression that gives a variable's value over time (not its initial value). */
@@ -252,8 +276,9 @@ function tokens(src: string): Tok[] | null {
   return out;
 }
 
-/** Sign of the influence of `x` in `src` (see above). */
-export function exprSign(src: string, x: string): Sign {
+/** Sign of the influence of `x` in `src` (see above). `fns` gives the direction of lookups
+ *  called as functions in it: lookup(x) keeps the sign of x when it rises, flips it when it falls. */
+export function exprSign(src: string, x: string, fns?: Map<string, Sign>): Sign {
   const ts = tokens(src);
   if (!ts) return "?";
   let p = 0;
@@ -329,6 +354,8 @@ export function exprSign(src: string, x: string): Sign {
         const a = args();
         if (t.v === x) return "+";                         // x(t - τ; init): a delayed value of x
         if (t.v === "ifelse") return a.length === 3 && a[0] === "0" ? comb(a[1], a[2]) : a.every((z) => z === "0") ? "0" : "?";
+        const dir = fns?.get(t.v);
+        if (dir && a.length === 1) return a[0] === "0" ? "0" : dir === "+" ? a[0] : dir === "-" ? neg(a[0]) : "?";
         if (INCREASING.has(t.v)) return a.reduce<S>((acc, z, i) => (i === 0 || t.v === "max" || t.v === "min" || t.v === "sum_over" ? comb(acc, z) : z === "0" ? acc : "?"), "0");
         if (a.every((z) => z === "0")) return "0";
         return "?";

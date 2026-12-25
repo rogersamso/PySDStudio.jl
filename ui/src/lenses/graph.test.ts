@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Project, Variable } from "../doc/types";
 import {
-  allCycles, buildGraph, exprSign, filterVariables, lensMembers, loopPolarity, loopsThrough, neighbourhood,
+  allCycles, buildGraph, exprSign, filterVariables, lensMembers, lookupSign, lookupSigns, loopPolarity, loopsThrough, neighbourhood,
   shortestPath, simplePaths, sccs,
 } from "./graph";
 
@@ -155,5 +155,40 @@ describe("lens queries", () => {
     expect(filterVariables(p.doc.variables, { text: "temp" }).sort()).toEqual(["room_temperature", "teacup_temperature"]);
     expect(filterVariables(p.doc.variables, { dims: ["cup"] })).toEqual(["cup_volume"]);
     expect(filterVariables(p.doc.variables, { unit: "°F" }).sort()).toEqual(["room_temperature", "teacup_temperature"]);
+  });
+});
+
+describe("lookups in link signs", () => {
+  it("a lookup's direction comes from its points, in x order", () => {
+    expect(lookupSign([[0, 0], [1, 2], [2, 2], [3, 5]])).toBe("+");
+    expect(lookupSign([[2, 0], [0, 3], [1, 1]])).toBe("-");          // sorted by x first
+    expect(lookupSign([[0, 0], [1, 2], [2, 1]])).toBe("?");          // up and down
+    expect(lookupSign([[0, 1], [1, 1]])).toBe("?");                  // flat
+  });
+
+  it("lookup(x) keeps x's sign when it rises and flips it when it falls; other lookups stay unknown", () => {
+    const fns = lookupSigns([
+      v("up", "parameter", { value: "piecewise_linear(-1 => 0, 0 => 2.5, 1 => 20, 3 => 25)" }),
+      v("down", "lookup", { value: "piecewise_linear(0 => 1, 1 => 0.5)" }),
+      v("hump", "lookup", { value: "piecewise_linear(0 => 0, 1 => 1, 2 => 0)" }),
+      v("one", "lookup", { value: "piecewise_linear(0 => 1)" }),
+      v("plain", "parameter", { value: "3" }),
+    ]);
+    expect([...fns.keys()].sort()).toEqual(["down", "hump", "up"]);
+    expect(exprSign("up(x)", "x", fns)).toBe("+");
+    expect(exprSign("up(-x)", "x", fns)).toBe("-");
+    expect(exprSign("down(x)", "x", fns)).toBe("-");
+    expect(exprSign("2 * down(x / y)", "y", fns)).toBe("+");
+    expect(exprSign("hump(x)", "x", fns)).toBe("?");
+    expect(exprSign("up(x)", "x")).toBe("?");                       // no lookups known
+    expect(exprSign("up(y) + x", "x", fns)).toBe("+");
+  });
+
+  it("workforce: the hiring loops get a sign through the effect of pressure on hiring", () => {
+    const p = fixture("workforce-import.project.json");
+    const g = buildGraph(p.doc.variables);
+    const loops = loopsThrough(g, "hiring");
+    expect(loops.length).toBeGreaterThan(0);
+    expect(loops.map((l) => loopPolarity(g, l))).not.toContain("?");
   });
 });
