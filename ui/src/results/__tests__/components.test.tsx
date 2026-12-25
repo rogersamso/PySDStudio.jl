@@ -83,6 +83,9 @@ describe("RunButton", () => {
     rerender(<RunButton />);
     expect(screen.getByTestId("run-error").textContent).toContain("Run 1 failed");
     expect(screen.getByTestId("run-error").textContent).toContain("x undefined");
+    rerender(<RunButton showError={false} />);                 // the toolbar's, while the results panel shows it
+    expect(screen.queryByTestId("run-error")).toBeNull();
+    rerender(<RunButton />);
     fireEvent.click(screen.getByLabelText("close"));
     expect(screen.queryByTestId("run-error")).toBeNull();
   });

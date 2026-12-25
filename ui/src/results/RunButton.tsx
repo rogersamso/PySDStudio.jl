@@ -9,7 +9,9 @@ import { runButtonState, useResults } from "./state";
 
 const keyOwners: object[] = [];
 
-export function RunButton({ compact = false }: { compact?: boolean }) {
+/** `showError`: whether this button shows a failed run's message (the toolbar's only does while the
+ *  results panel, which has its own, is hidden: one message per failure). */
+export function RunButton({ compact = false, showError = true }: { compact?: boolean; showError?: boolean }) {
   const runs = useProject((s) => s.runs);
   const hasProject = useProject((s) => !!s.project);
   const myRuns = useResults((s) => s.myRuns);
@@ -37,7 +39,7 @@ export function RunButton({ compact = false }: { compact?: boolean }) {
         {busy ? <span className="run-spinner" aria-label="running" /> : <span className="run-icon" aria-hidden>▶</span>}
         {!compact && <span>{busy ? "Running…" : "Run"}</span>}
       </button>
-      {error && (
+      {error && showError && (
         <div className="run-error" role="alert" data-testid="run-error">
           <div className="run-error-head">
             <strong>{error.name} failed</strong>

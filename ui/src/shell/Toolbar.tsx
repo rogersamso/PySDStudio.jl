@@ -103,7 +103,7 @@ export function Toolbar() {
         )}
         <Btn title="Show the generated DSL code" active={codeOpen} onClick={toggleCode} label="Code"><Icon.Code /></Btn>
       </div>
-      <div className="tb-group tb-run">{RunButton && <RunButton />}</div>
+      <div className="tb-group tb-run"><RunButton showError={focus} /></div>
       {dialog && <FileDialog mode={dialog} onClose={() => setDialog(null)} />}
       {codeOpen && <CodeView onClose={toggleCode} />}
     </div>
