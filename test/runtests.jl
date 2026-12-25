@@ -15,10 +15,11 @@ const DSL = joinpath(FIXTURES, "dsl")
     include("test_modules.jl")
     include("test_errors.jl")
     for f in sort(readdir(@__DIR__))
-        # tests of the other parts: test_import*.jl, test_runs*.jl, test_sketch*.jl
+        # tests of the other parts: test_import*.jl, test_runs*.jl, test_sketch*.jl, test_pymodel*.jl
         # (only .jl files: a coverage run leaves test_*.jl.<pid>.cov files beside them)
         endswith(f, ".jl") &&
-            (startswith(f, "test_import") || startswith(f, "test_runs") || startswith(f, "test_sketch")) &&
+            (startswith(f, "test_import") || startswith(f, "test_runs") || startswith(f, "test_sketch") ||
+             startswith(f, "test_pymodel")) &&
             include(f)
     end
     # the corpus round trip needs Python PySD with the Julia translator (PYSDSTUDIO_PYTHON)

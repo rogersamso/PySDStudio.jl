@@ -76,16 +76,20 @@ function submit_run(s; name = nothing, params = Dict{String,Any}(), inputs = Dic
         isempty(bad) || throw(ApiError(400, "time: unknown settings $(join(bad, ", "))"))
         merge!(project["doc"]["time"], time)
     end
+    py = is_python(project)
+    py && !isempty(inputs) && throw(ApiError(400, "inputs: a Python PySD model reads its own data files"))
     ins = _runs_run_inputs(project, inputs)
     st = runstore(s)
     rec = lock(st.lock) do
         st.counter += 1
         id = "r$(st.counter)-" * randstring('a':'z', 4)
-        r = Dict{String,Any}("id" => id, "name" => something(name, "Run $(st.counter)"), "status" => "queued",
+        r = Dict{String,Any}("id" => id, "name" => something(name, py ? "Run $(st.counter) (Python)" : "Run $(st.counter)"),
+                             "status" => "queued", "backend" => py ? "python" : "julia",
                              "createdAt" => Dates.format(Dates.now(Dates.UTC), dateformat"yyyy-mm-ddTHH:MM:SS") * "Z",
                              "params" => params)
         push!(st.records, r)
-        st.jobs[id] = () -> _runs_execute(s, st, id, project, params, ins)
+        st.jobs[id] = py ? () -> _runs_execute_python(s, st, id, project, params, time) :
+                           () -> _runs_execute(s, st, id, project, params, ins)
         _runs_public(r)
     end
     emit!(s, "run", Dict("type" => "run", "run" => rec))
@@ -152,6 +156,25 @@ function _runs_execute(s, st::RunStore, id, project, params, ins)
         msg = sprint(showerror, e)
         length(msg) > 4000 && (msg = msg[1:prevind(msg, 4000)] * " …")
         _runs_set_status!(s, st, id, "error"; error = msg, seconds = round(time() - t0; digits = 3))
+    end
+    _runs_trim!(st)
+end
+
+# a run of a Python model, with Python PySD (pymodel.jl)
+function _runs_execute_python(s, st::RunStore, id, project, params, time)
+    _runs_set_status!(s, st, id, "running")
+    t0 = Base.time()
+    try
+        r = run_python(project, params, time)
+        secs = round(Base.time() - t0; digits = 3)
+        lock(st.lock) do
+            _runs_record(st, id) === nothing || (st.results[id] = r)
+        end
+        _runs_set_status!(s, st, id, "done"; seconds = secs, times = length(r.time), elements = result_elements(r))
+    catch e
+        msg = e isa PythonModelError ? e.msg * (e.details === nothing ? "" : "\n" * string(e.details)) : sprint(showerror, e)
+        length(msg) > 4000 && (msg = msg[1:prevind(msg, 4000)] * " …")
+        _runs_set_status!(s, st, id, "error"; error = msg, seconds = round(Base.time() - t0; digits = 3))
     end
     _runs_trim!(st)
 end

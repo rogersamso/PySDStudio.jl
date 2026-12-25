@@ -1,0 +1,32 @@
+{
+    "climate": {
+        "carbon_cycle": [
+            "rate_1",
+            "stock_1"
+        ],
+        "temperature": [
+            "rate_2",
+            "stock_2"
+        ]
+    },
+    "energy": {
+        "demand": [
+            "rate_5",
+            "stock_5"
+        ],
+        "supply": {
+            "coal": [
+                "rate_3",
+                "stock_3"
+            ],
+            "gas": [
+                "rate_4",
+                "stock_4"
+            ]
+        }
+    },
+    "intro": [
+        "rate_6",
+        "stock_6"
+    ]
+}

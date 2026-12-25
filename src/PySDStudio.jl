@@ -24,6 +24,7 @@ include("functions.jl")    # function catalogue for autocompletion
 include("import.jl")       # .mdl/XMILE → project via PySD's translator
 include("sketch.jl")       # MDL sketch / XMILE views → layout
 include("runs.jl")         # runs queue, results, export
+include("pymodel.jl")      # Python PySD models (.py): read-only, run with Python PySD
 # HTTP
 include("server.jl")       # routes, auth, SSE, static UI; studio()
 

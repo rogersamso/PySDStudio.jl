@@ -121,6 +121,7 @@ function apply_ops!(s::Session, ops::AbstractVector; by::AbstractString = "?")
     ops = Any[plain(op) for op in ops]
     result = lock(s.lock) do
         before = s.project
+        check_editable(before, ops)        # a Python model: only layout, lenses, stories
         work = snapshot(before)
         st = _BatchState()
         results = Any[]

@@ -1,0 +1,216 @@
+{
+    "name": "teacup",
+    "format": "pysdstudio/1",
+    "backend": "python",
+    "doc": {
+        "units": [
+        ],
+        "numerics": "python",
+        "variables": [
+            {
+                "limits": [
+                    0,
+                    null
+                ],
+                "name": "characteristic_time",
+                "id": "characteristic_time",
+                "value": "10",
+                "description": "How long will it take the teacup to cool 1/e of the way to equilibrium?",
+                "deps": [
+                ],
+                "extra": {
+                    "python": {
+                        "subtype": "Normal",
+                        "type": "Constant"
+                    }
+                },
+                "kind": "parameter",
+                "component": "teacup_view",
+                "dims": [
+                ],
+                "unit": "Minutes",
+                "title": "Characteristic Time"
+            },
+            {
+                "name": "heat_loss_to_room",
+                "id": "heat_loss_to_room",
+                "description": "This is the rate at which heat flows from the cup into the room. We can ignore it at this point.",
+                "deps": [
+                    "characteristic_time",
+                    "room_temperature",
+                    "teacup_temperature"
+                ],
+                "extra": {
+                    "python": {
+                        "subtype": "Normal",
+                        "type": "Auxiliary"
+                    }
+                },
+                "equation": "(teacup_temperature - room_temperature) / characteristic_time",
+                "kind": "flow",
+                "component": "teacup_view",
+                "dims": [
+                ],
+                "unit": "Degrees Fahrenheit/Minute",
+                "title": "Heat Loss to Room"
+            },
+            {
+                "limits": [
+                    -459.67,
+                    null
+                ],
+                "name": "room_temperature",
+                "id": "room_temperature",
+                "value": "70",
+                "description": "Put in a check to ensure the room temperature is not driven below absolute zero.",
+                "deps": [
+                ],
+                "extra": {
+                    "python": {
+                        "subtype": "Normal",
+                        "type": "Constant"
+                    }
+                },
+                "kind": "parameter",
+                "component": "teacup_view",
+                "dims": [
+                ],
+                "unit": "Degrees Fahrenheit",
+                "title": "Room Temperature"
+            },
+            {
+                "limits": [
+                    32,
+                    212
+                ],
+                "name": "teacup_temperature",
+                "id": "teacup_temperature",
+                "description": "The model is only valid for the liquid phase of tea. While the tea could theoretically freeze or boil off, we would want an error to be thrown in these cases so that the modeler can identify the issue and decide whether to expand the model. Of course, this refers to standard sea-level conditions...",
+                "deps": [
+                    "heat_loss_to_room"
+                ],
+                "extra": {
+                    "python": {
+                        "subtype": "Integ",
+                        "object": "Integ",
+                        "type": "Stateful"
+                    }
+                },
+                "inflows": [
+                ],
+                "initialValue": "180",
+                "kind": "stock",
+                "outflows": [
+                    "heat_loss_to_room"
+                ],
+                "component": "teacup_view",
+                "dims": [
+                ],
+                "unit": "Degrees Fahrenheit",
+                "title": "Teacup Temperature"
+            }
+        ],
+        "time": {
+            "saveat": 0.125,
+            "stop": 30,
+            "start": 0,
+            "unit": "Minute",
+            "dt": 0.125
+        },
+        "dimensions": [
+        ],
+        "code": [
+        ],
+        "components": [
+            {
+                "name": null,
+                "id": "teacup_view",
+                "file": "teacup.py",
+                "title": "teacup",
+                "metadata": {
+                }
+            }
+        ],
+        "inputs": [
+        ]
+    },
+    "layout": {
+        "nodes": {
+            "room_temperature": {
+                "x": 242,
+                "region": "teacup_view",
+                "y": 212
+            },
+            "characteristic_time": {
+                "x": 181,
+                "region": "teacup_view",
+                "y": 82
+            },
+            "teacup_temperature": {
+                "w": 80,
+                "x": 80,
+                "region": "teacup_view",
+                "h": 40,
+                "y": 143
+            },
+            "heat_loss_to_room": {
+                "x": 181,
+                "labelPos": "bottom",
+                "region": "teacup_view",
+                "y": 143
+            }
+        },
+        "format": "pysdstudio-layout/1",
+        "links": {
+            "room_temperature->heat_loss_to_room": {
+                "bend": 0.146
+            },
+            "teacup_temperature->heat_loss_to_room": {
+                "bend": -1
+            }
+        },
+        "stories": [
+        ],
+        "lenses": [
+        ],
+        "flows": {
+            "heat_loss_to_room": {
+                "points": [
+                    {
+                        "x": 120,
+                        "y": 143
+                    },
+                    {
+                        "x": 252,
+                        "y": 143
+                    }
+                ]
+            }
+        },
+        "clouds": {
+            "heat_loss_to_room:sink": {
+                "x": 252,
+                "y": 143
+            }
+        },
+        "regions": {
+            "teacup_view": {
+                "w": 322,
+                "x": 0,
+                "title": "View 1",
+                "h": 264,
+                "y": 0
+            }
+        }
+    },
+    "dirty": false,
+    "version": 0,
+    "path": "/models/teacup",
+    "python": {
+        "source": "/models/teacup/teacup.mdl",
+        "notes": [
+        ],
+        "file": "/models/teacup/teacup.py",
+        "pysdVersion": "3.15.0"
+    }
+}

@@ -126,13 +126,24 @@ route!("POST", "/api/project/open") do req, params, s
     path = expanduser(path)
     ispath(path) || throw(ApiError(404, "no such file or folder: $path"))
     p = try
-        read_project(path)
+        open_project(path)
     catch e
         e isa ApiError && rethrow()
+        e isa PythonModelError && throw(ApiError(422, e.msg, e.details))
         throw(ApiError(400, "can't open $path: " * first(sprint(showerror, e), 2000)))
     end
     set_project!(s, p; by = client_id(req))
 end
+
+"""
+    open_project(path) -> Dict
+
+Read the project at `path`: a PySD.jl project (folder or main `.jl`,
+[`read_project`](@ref)) or a model translated by Python PySD (a `.py` file,
+[`read_python_project`](@ref), read-only).
+"""
+open_project(path::AbstractString) =
+    isfile(path) && lowercase(splitext(path)[2]) == ".py" ? read_python_project(path) : read_project(path)
 
 route!("POST", "/api/project/save") do req, params, s
     b = json_body(req)
@@ -140,7 +151,8 @@ route!("POST", "/api/project/save") do req, params, s
 end
 
 route!("GET", "/api/project/code") do req, params, s
-    Dict("files" => generate_code(lock(() -> s.project, s.lock)))
+    p = lock(() -> s.project, s.lock)
+    Dict("files" => is_python(p) ? python_code(p) : generate_code(p))
 end
 
 route!("POST", "/api/ops") do req, params, s
@@ -153,6 +165,8 @@ end
 route!("POST", "/api/fragment") do req, params, s
     ids = get(json_body(req), "ids", nothing)
     ids isa AbstractVector || throw(ApiError(400, "give ids: the variables to copy (\"region:<key>\" for a whole region)"))
+    is_python(lock(() -> s.project, s.lock)) &&
+        throw(ApiError(409, "can't copy from a Python PySD model: its equations are Python code. Convert it to PySD.jl first"))
     lock(() -> fragment(s.project, collect(Any, ids)), s.lock)
 end
 
@@ -224,6 +238,7 @@ under a new name into the project's own folder removes the old main file and
 layout there, so the folder holds one model.
 """
 function save_project!(s::Session, path = nothing; name = nothing, by::AbstractString = "?")
+    is_python(lock(() -> s.project, s.lock)) && return save_python_layout!(s, path; name, by)
     res = lock(s.lock) do
         p = s.project
         dir = path === nothing ? p["path"] : expanduser(String(path))
@@ -346,7 +361,7 @@ function studio(; port::Integer = 8765, open::Bool = true, path = nothing, host:
     s = session()
     s.token = token
     if path !== nothing
-        set_project!(s, read_project(expanduser(path)))
+        set_project!(s, open_project(expanduser(path)))
     end
     stop_studio(s)
     server = HTTP.serve!(req -> handle(s, req), host, port; listenany = port == 0)
