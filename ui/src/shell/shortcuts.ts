@@ -9,12 +9,14 @@
 //   /                     window event "pysdstudio:search" (for whoever offers search)
 //   Ctrl/Cmd+Shift+F      focus mode: the map fills the window (shell/layout.ts)
 //
-// Delete/Backspace act only outside the side panel, toolbar and results.
+// Delete/Backspace act only on the map and in the lens's diagram: not in the side panel,
+// toolbar, results, nor on the lens window's own buttons and lists (a focused button there
+// would delete the selection by surprise). Ctrl+D likewise, except from the toolbar.
 // Shortcuts other than Ctrl+S are ignored while typing (inputs, textareas, selects,
 // contenteditable, an editable CodeMirror), so text editing keeps its own undo and Backspace.
 // Dialogs: a MODAL one (aria-modal="true": the file dialogs) blocks everything but Ctrl+S;
 // a non-modal window (role=dialog without aria-modal: the lens window, search) gets the
-// full set, like the map.
+// full set, like the map: the lens shows the same variables, so its keys mean the same.
 // The canvas should NOT bind these keys itself: it relies on this handler (tool changes go
 // through useTool, deletion through the store selection). Extra global shortcuts can be added
 // with addShortcut().
@@ -67,7 +69,7 @@ export function actionFor(e: KeyLike): Action | null {
     if (key === "z") return e.shiftKey ? "redo" : "undo";
     if (key === "y") return "redo";
     if (key === "f" && e.shiftKey) return "focus";
-    if (key === "d" && !e.shiftKey) return (e.target as HTMLElement | null)?.closest?.(".app-side, .app-results") ? null : "duplicate";
+    if (key === "d" && !e.shiftKey) return (e.target as HTMLElement | null)?.closest?.(`.app-side, .app-results, ${LENS_CONTROLS}`) ? null : "duplicate";
     return null;
   }
   if (e.altKey) return null;
@@ -78,10 +80,13 @@ export function actionFor(e: KeyLike): Action | null {
   return null;
 }
 
-/** In the panels and the toolbar, Delete and Duplicate mean nothing (they'd surprise on a focused button). */
+/** The lens window's header, sidebar and footer: buttons and lists, not its diagram. */
+const LENS_CONTROLS = ".sf-lens-head, .sf-lens-side, .sf-lens-foot";
+
+/** In the panels, the toolbar and the lens's controls, Delete means nothing (it'd surprise on a focused button). */
 function mapKey(e: KeyLike): boolean {
   const el = e.target as HTMLElement | null;
-  return !el?.closest?.(".app-side, .app-toolbar, .app-results");
+  return !el?.closest?.(`.app-side, .app-toolbar, .app-results, ${LENS_CONTROLS}`);
 }
 
 type Extra = { match: (e: KeyboardEvent) => boolean; run: (e: KeyboardEvent) => void };

@@ -10,11 +10,11 @@ On a Mac, use Cmd (⌘) wherever this page says Ctrl.
 | Ctrl+Z | Undo | Not while typing in a field or an equation: there it undoes the typing. |
 | Ctrl+Shift+Z or Ctrl+Y | Redo | As for undo. |
 | Ctrl+Enter | Run the model | Inside an equation or a code block: saves it, then runs. |
-| Delete or Backspace | Delete the selection | Variables (with their pipes, clouds and links) and empty regions. Not while the keyboard is in the side panel, the toolbar or the results panel. |
+| Delete or Backspace | Delete the selection | Variables (with their pipes, clouds and links) and empty regions. Not while the keyboard is in the side panel, the toolbar, the results panel or on a button or list of the lens window. |
 | Ctrl+C | Copy the selection | To the clipboard, as text another model can paste. Not while typing, nor when text on the page is selected (then the text is copied). |
 | Ctrl+X | Cut the selection | Copy, then delete. |
 | Ctrl+V | Paste | At the mouse pointer over the map (else in the middle of the view); the pasted things are selected. |
-| Ctrl+D | Duplicate the selection | A copy next to it; the clipboard is left alone. |
+| Ctrl+D | Duplicate the selection | A copy next to it; the clipboard is left alone. Not in the side or results panel, nor on the lens window's buttons. |
 | / | Find a variable | Opens the search box on the map. |
 | Ctrl+Shift+F | Focus map | Hides the side and results panels so the map fills the window; again to bring them back. |
 
@@ -63,7 +63,9 @@ In the code blocks of the Code tab, Enter starts a new line and
 **Ctrl+Enter** saves the block and runs the model.
 
 The shortcuts of the "Everywhere" and "Drawing tools" tables work in the
-lens window too. While the Open, Import, Save as or New dialog is open,
+lens window too, with the same meaning as on the map (the lens shows the
+same variables): Delete there deletes the selected variables from the
+model, not only from the lens. While the Open, Import, Save as or New dialog is open,
 only Ctrl+S and the dialog's own keys work.
 
 ## Fields of the side panel

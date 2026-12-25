@@ -72,5 +72,17 @@ describe("shortcuts guard", () => {
     expect(actionFor({ key: "y", ctrlKey: true, target: lens })).toBe("redo");
     expect(actionFor({ key: "s", metaKey: true, target: lens })).toBe("save");
     expect(actionFor({ key: "/", target: lens })).toBe("search");
+    expect(actionFor({ key: "d", ctrlKey: true, target: lens })).toBe("duplicate");
+  });
+  it("in the lens window, Delete and Ctrl+D act from its diagram, not from its buttons and lists", () => {
+    for (const part of ["sf-lens-head", "sf-lens-side", "sf-lens-foot"]) {
+      const btn = el(`<div class="sf-lens-window" role="dialog"><div class="${part}"><button>b</button></div></div>`, "button");
+      expect(actionFor({ key: "Delete", target: btn })).toBeNull();
+      expect(actionFor({ key: "Backspace", target: btn })).toBeNull();
+      expect(actionFor({ key: "d", ctrlKey: true, target: btn })).toBeNull();
+      // the other keys mean the same there as on the map
+      expect(actionFor({ key: "s", target: btn })).toEqual({ tool: "stock" });
+      expect(actionFor({ key: "z", ctrlKey: true, target: btn })).toBe("undo");
+    }
   });
 });
