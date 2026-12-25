@@ -27,6 +27,16 @@ describe("results reducer", () => {
     expect(s.kept).toEqual(["r2", "r3"]);
   });
 
+  it("another model: run names, compared runs, picks and sliders go; the panel's layout stays", () => {
+    const s = apply({ type: "setView", view: "table" }, { type: "started", id: "r1", bySlider: true }, { type: "rename", id: "r1", name: "a" },
+      { type: "toggleCompare", id: "r1" }, { type: "slider", id: "k", value: 2 }, { type: "pick", ids: ["x"] },
+      { type: "setElements", key: "x|0", elements: ["A"] }, { type: "dismissError", id: "r1" }, { type: "modelChanged" });
+    expect([s.localNames, s.compare, s.sliderValues, s.picked, s.elements, s.kept, s.myRuns, s.sliderRun, s.dismissedError])
+      .toEqual([{}, [], {}, [], {}, [], [], null, null]);
+    expect(s.followSelection).toBe(true);                              // the picks went: the plot follows the map again
+    expect(s.view).toBe("table");
+  });
+
   it("a Run-button run doesn't change the slider run", () => {
     const s = apply({ type: "started", id: "r1", bySlider: true }, { type: "started", id: "r2", bySlider: false });
     expect(s.sliderRun).toBe("r1");

@@ -14,6 +14,9 @@ export interface ProjectState {
   error: string | null;
   /** when the open project was last saved (ms), by any client; null = not since it was opened */
   savedAt: number | null;
+  /** how many times a project was loaded (open, import, new, another client's open): what belongs
+   *  to the previous model (check result, compared runs, time cursor) is dropped when it changes */
+  loads: number;
 
   load: (p: Project) => void;
   /** send operations; resolves with the engine's answer, or null when it refused them (error set) */
@@ -100,8 +103,9 @@ export const useProject = create<ProjectState>((set, get) => ({
   activeRun: null,
   error: null,
   savedAt: null,
+  loads: 0,
 
-  load: (p) => set({ project: p, vars: index(p), selection: [], savedAt: null }),
+  load: (p) => set((s) => ({ project: p, vars: index(p), selection: [], savedAt: null, loads: s.loads + 1 })),
 
   send: async (ops) => {
     let done!: () => void;
