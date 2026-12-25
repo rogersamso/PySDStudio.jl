@@ -315,6 +315,8 @@ describe("MapCanvas rename, menus, keys, search", () => {
     await vi.waitFor(() => expect(calls.length).toBe(1));
     expect(Object.keys((calls[0][0] as Extract<Op, { op: "layout" }>).set.nodes!)).toEqual(["cup_volume"]);
     await screen.findByText("Moved 1 symbol apart");
+    fireEvent.click(getByText("Tidy up"));                             // the message no longer applies
+    expect(screen.queryByText("Moved 1 symbol apart")).toBeNull();
   });
 
   it("a region's menu: Tidy overlaps", async () => {

@@ -569,6 +569,7 @@ function MapInner() {
   }, [updateVisibleRegions]);
 
   const tidy = () => {
+    setHint(null);                    // an earlier "Moved n symbols apart" no longer describes the map
     const p = useProject.getState().project;
     if (p) tidyUp(p, useProject.getState().vars, useProject.getState().selection, builder.current);
   };
