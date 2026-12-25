@@ -196,6 +196,26 @@ describe("demo flow", () => {
     await run();
   });
 
+  it("6b. another model opened: a message about the map of the previous one goes", async () => {
+    await node("hiring").click();
+    await page.getByRole("button", { name: "Tidy overlaps" }).click();
+    await page.locator(".sf-map-hint").waitFor();
+    page.once("dialog", (d) => void d.accept());                     // "continue without saving?"
+    await page.getByTitle(/^Open…/).click();
+    const open = page.getByRole("dialog", { name: "Open a model" });
+    const folder = open.getByLabel("Folder", { exact: true });
+    await folder.fill(`${env().home}/models/arrays`);
+    await folder.press("Enter");
+    await open.getByRole("button", { name: /Open this folder/ }).click();
+    await open.waitFor({ state: "detached" });
+    await page.locator(".tb-project", { hasText: "arrays" }).waitFor();
+    expect(await page.locator(".sf-map-hint").count()).toBe(0);
+    await resetEngine("workforce-import");                              // back to the import for the lens
+    await page.locator(".tb-project", { hasText: /workforce/ }).waitFor();
+    await node("hiring").waitFor();
+    await run();
+  });
+
   it("7. a lens: what drives a variable", async () => {
     await node("hiring").click();
     await page.getByRole("button", { name: /^Lenses/ }).click();

@@ -160,6 +160,9 @@ function MapInner() {
     hintTimer.current = setTimeout(() => setHint((h) => (h === msg ? null : h)), 6000);
   }, []);
   useEffect(() => () => { if (hintTimer.current) clearTimeout(hintTimer.current); }, []);
+  // a message about the previous model ("moved 8 symbols apart") goes when another one is loaded
+  const loads = useProject((s) => s.loads);
+  useEffect(() => setHint(null), [loads]);
   const closeMenu = useCallback(() => setMenu(null), []);
   // what a copy or paste did (canvas state: the actions run outside the map)
   useEffect(() => useCanvas.subscribe((st, prev) => { if (st.notice && st.notice !== prev.notice) say(st.notice.text); }), [say]);

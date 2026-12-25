@@ -336,6 +336,7 @@ describe("MapCanvas rename, menus, keys, search", () => {
     // cup volume dropped on cooling effect: they move apart, in one step
     const p = useProject.getState().project!;
     act(() => useProject.getState().load({ ...p, layout: { ...p.layout, nodes: { ...p.layout.nodes, cup_volume: { x: 180, y: 384 } } } }));
+    expect(screen.queryByText("No overlaps here")).toBeNull();          // a model loaded: the old message goes
     act(() => useProject.getState().select(["cup_volume"]));
     fireEvent.click(getByText("Tidy overlaps"));
     await vi.waitFor(() => expect(calls.length).toBe(1));
