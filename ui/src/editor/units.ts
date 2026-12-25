@@ -7,7 +7,9 @@ export interface UnitInfo { symbol: string; label: string }
 export const COMMON_UNITS: UnitInfo[] = [
   // time
   ["s", "second"], ["minute", "minute"], ["hr", "hour"], ["d", "day"], ["wk", "week"], ["yr", "year (Julian)"],
-  ["ms", "millisecond"],
+  ["ms", "millisecond"], ["month", "month (a twelfth of a year)"],
+  // things system dynamics counts (PySD.jl's own units)
+  ["people", "people"], ["dollar", "dollar"],
   // length, area, volume
   ["m", "metre"], ["km", "kilometre"], ["cm", "centimetre"], ["mm", "millimetre"], ["m^2", "square metre"],
   ["ha", "hectare"], ["km^2", "square kilometre"], ["m^3", "cubic metre"], ["L", "litre"], ["ml", "millilitre"],

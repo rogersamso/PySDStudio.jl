@@ -71,7 +71,7 @@ function build_model_dir(project::AbstractDict; session::Session = session())
         m = try
             _build(joinpath(dir, "$(project["name"]).jl"))
         catch e
-            throw(BuildError(_error_text(e), files))
+            throw(BuildError(_unit_hint(_error_text(e), project["doc"]), files))
         end
         lock(() -> (session.cache[key] = (m, dir)), session.lock)
         return (m, dir, h)
@@ -89,6 +89,19 @@ end
 
 _unwrap(e) = e isa LoadError ? _unwrap(e.error) : e
 _error_text(e) = (x = _unwrap(e); x isa ErrorException ? x.msg : sprint(showerror, x))
+
+# Unitful's "Symbol person could not be found in unit modules Module[…]" in plain words, naming the
+# variables whose unit uses it (in backticks, so the diagnostic lands on them)
+function _unit_hint(msg::AbstractString, doc)
+    m = match(r"Symbol (\S+) could not be found in unit modules", msg)
+    m === nothing && return msg
+    u = m.captures[1]
+    word = Regex("(?<![\\p{L}\\p{N}_])" * "\\Q" * u * "\\E" * "(?![\\p{L}\\p{N}_])")
+    users = [v["name"] for v in doc["variables"] if occursin(word, string(get(v, "unit", "")))]
+    where = isempty(users) ? "" : " (the unit of " * join(("`$n`" for n in users), ", ") * ")"
+    return "unknown unit `$u`$where: neither Unitful nor PySD.jl defines it. Use a unit they know, " *
+           "such as people, dollar, month or 1/yr, or define it in the Units tab."
+end
 
 # ---------------------------------------------------------------------------
 # diagnostics

@@ -16,6 +16,8 @@ describe("unit completion", () => {
     expect(r.indexOf("m")).toBeLessThan(r.indexOf("km"));
     expect(completeUnit("year").map((u) => u.symbol)).toContain("yr");    // by label
     expect(completeUnit("°").map((u) => u.symbol).slice(0, 3)).toEqual(["°C", "°F", "°"]);
+    // PySD.jl's own units, which system dynamics models use a lot
+    for (const u of ["people", "dollar", "month"]) expect(completeUnit(u)[0].symbol).toBe(u);
   });
 });
 
