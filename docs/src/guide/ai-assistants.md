@@ -48,11 +48,14 @@ appear on the map, and the run lands in the results panel. From there you
 can carry on by hand, or ask for changes ("make the foxes' death rate a
 lookup of the number of rabbits").
 
-![A predator–prey model built with the MCP server’s tools (new_model, set_time, add_stock, add_flow, add_variable, check_model, run_model), after Tidy up](../assets/guide/mcp-built.png)
+![A predator–prey model built with the MCP server’s tools (new_model, set_time, add_stock, add_flow, add_variable, check_model, run_model)](../assets/guide/mcp-built.png)
 
-The editor places the new variables automatically, and the result can be
-crowded: select the region (click its title) and click **Tidy up**, as in
-the picture above, or move things by hand.
+The editor places the new variables automatically: a new model's stocks and
+flows in rows with the other variables around them, and a variable added to
+a model that is already drawn next to the variables it is linked to, without
+moving anything else. To lay a region out again, select it (click its title)
+and choose **Auto layout** → Region (see [The map](map.md#Auto-layout)), or
+move things by hand.
 
 Remember that an assistant works on the open model: save your work before
 asking it to start a new model or open another one.

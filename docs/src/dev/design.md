@@ -435,8 +435,10 @@ they are live and undoable:
   `set_dimension`, `set_time`, `set_input`, `apply_ops` (raw batch), `undo`
 - project: `new_model`, `open_model`, `import_model`, `save_model`
 - run: `run_model` (waits, returns summary: final values, min/max of key vars)
-- layout: new variables without a position are auto-placed by the UI (ELK,
-  near their dependencies), so tools don't need coordinates.
+- layout: new variables without a position are auto-placed by the UI (a new
+  region with the two-phase layout, a variable in a drawn region next to its
+  neighbours, nothing else moving; [Automatic layout](layout.md)), so tools
+  don't need coordinates.
 
 ## 8. Releases
 
@@ -460,7 +462,9 @@ they are live and undoable:
   the author's layout kept); a two-step automatic layout for models without a
   sketch (layered stock-and-flow chains, then constrained stress placement of
   auxiliaries around them); incremental placement of new variables next to
-  their neighbours (nothing else moves).
+  their neighbours (nothing else moves); Auto layout of the whole map, a
+  region or the selection on request (undoable). Done: see
+  [Automatic layout](layout.md) for the method and its measured quality.
 - **R2:** sensitivity (one at a time, ForwardDiff derivatives, many runs,
   Morris/Sobol via GlobalSensitivity.jl), NaN-derivative finder, Monte Carlo
   (Measurements), XMILE export.

@@ -139,12 +139,53 @@ a cloud or a region's title.
   to that component.
 - A region grows when you drop a variable at its edge.
 
-**Tidy up** (bottom left of the map) lays things out again: select a region
-(click its title), or at least two variables, and click it.
+### Auto layout
+
+The editor lays out a model that has no positions yet by itself: a model
+written in code, opened without its layout file, or variables an AI
+assistant adds. It does so in two steps:
+
+1. the **stocks and flows** first: each chain of stocks runs from left to
+   right, with its flows in between and its stocks level, clouds at the open
+   ends;
+2. then the **other variables** (auxiliaries, parameters, lookups, data)
+   around them, each near the variables it is linked to, so the arrows stay
+   short, and none on top of another or across a pipe.
+
+Each component is laid out inside its own region, and the regions inside
+their modules. This automatic placement is not an edit: it doesn't mark
+the model as changed, and Ctrl+Z doesn't undo it.
+
+![A model without positions, laid out by the editor](../assets/guide/auto-layout-new-model.png)
+
+When a variable arrives without a position (an AI assistant adds one, for
+example), only that variable is placed: next to the variables it is linked to, moved just
+enough not to overlap anything. Nothing else on the map moves.
+
+To lay out again what is already on the map, click **Auto layout** (bottom
+left of the map) and choose:
+
+| Choice | Lays out | Shown when |
+|---|---|---|
+| Whole map | every region, and the regions packed again inside their modules | always |
+| Region: *name* | the selected region (click its title first) | a region is selected |
+| Selection (*n* variables) | the selected variables, where they are; the others stay and the selected ones move off them | two or more variables are selected |
+
+A region's menu (right-click or long-press its title) has **Auto layout**
+too. The map says how many variables it laid out, and one Ctrl+Z puts them
+all back where they were.
+
+![An imported diagram as drawn](../assets/guide/auto-layout-before.png)
+
+![The same model after Auto layout → Whole map](../assets/guide/auto-layout-after.png)
+
+Auto layout draws the diagram again from its structure, so it doesn't keep
+your arrangement; to keep it and only move overlapping symbols apart, use
+Tidy overlaps.
 
 ### Tidy overlaps
 
-**Tidy overlaps** (next to Tidy up, and in a region's menu) moves
+**Tidy overlaps** (next to Auto layout, and in a region's menu) moves
 overlapping symbols apart, as little as it can, so that the drawing stays
 the one you know: each symbol only moves as far as it must, and what was
 left of, above or next to what stays so. Select a region to tidy all of it,
@@ -294,7 +335,7 @@ The map works with fingers alone (a tablet with no keyboard and no mouse):
 | Drag (Select tool) | Move what is under the finger; on empty space, pan the map |
 | Two fingers | Pinch to zoom, move them together to pan, with any tool |
 | Long-press a variable | Its menu: Rename, Add to selection / Remove from selection, Delete; for a valve, Slide along its pipe |
-| Long-press a region's title or card | Select region, Zoom to it, Tidy up, Tidy overlaps |
+| Long-press a region's title or card | Select region, Zoom to it, Auto layout, Tidy overlaps |
 | Long-press empty space, then drag | Draw a selection box (the box starts once the hint "Drag to draw a selection box" shows) |
 | Tap (Stock, Auxiliary, Parameter, Lookup, Initial, Data tool) | Add one there |
 | Drag (Flow, Link or Region tool) | Draw, as with the mouse |
@@ -311,8 +352,11 @@ never gets in the way of drawing.
 - Regions can't be resized by hand (they grow when you drop a variable at
   their edge) or renamed on the map (use the Comps tab).
 - Variables are added one at a time with the mouse.
-- Variables an AI assistant adds are placed automatically and can still
-  overlap: Tidy overlaps (or Tidy up) fixes that. An import done by an AI
-  assistant isn't tidied by itself.
+- An import done by an AI assistant isn't tidied by itself: use Tidy
+  overlaps.
+- In a very large component (more than about 750 variables besides its
+  stocks and flows), the second step of the automatic layout places each
+  variable near its neighbours without the finer spacing, so links can be
+  longer there.
 - A stock moved by Tidy overlaps can leave a small bend in a pipe drawn in
   the imported diagram; drag the valve to straighten it.
