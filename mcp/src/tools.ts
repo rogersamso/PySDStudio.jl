@@ -8,7 +8,7 @@ import {
   checkName, diagnosticsText, downsampleIndices, fmtNum, modelSummary, nameAdvice, patchSummary, stats, statsLines,
   variableDetail,
 } from "./format.js";
-import type { Component, FunctionInfo, Op, OpsAnswer, Project, RunInfo, RunRecord, Series, Variable } from "./types.js";
+import type { Component, Fragment, FunctionInfo, Op, OpsAnswer, PasteResult, Project, RunInfo, RunRecord, Series, Variable } from "./types.js";
 
 export const VERSION = "0.1.0";
 
@@ -36,7 +36,8 @@ it lives in a named (namespaced) component; refer to other variables by id in eq
 Typical workflow: get_model → set_time if needed → add_stock / add_variable (parameters) / add_flow (with from/to)
 → check_model → run_model (returns initial/final/min/max of the stocks) → get_results for series → save_model.
 You may add variables in any order; names not defined yet are reported as warnings so you can add them next.
-New variables are placed on the canvas automatically; you never need coordinates.`;
+New variables are placed on the canvas automatically; you never need coordinates.
+To reuse part of a model: duplicate_variables, or copy_variables then paste_fragment (also into another model).`;
 
 type Result = CallToolResult;
 const text = (s: string): Result => ({ content: [{ type: "text", text: s }] });
@@ -500,6 +501,68 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
     "[{\"op\":\"updateVariable\",\"id\":\"x\",\"set\":{\"unit\":\"kg\"}}]. Prefer the specific tools.",
     { ops: z.array(z.object({ op: z.string() }).passthrough()).min(1) },
     async ({ ops }) => edit(ops as Op[]), { destructiveHint: true });
+
+  // ---------------------------------------------------------------- copy and paste
+
+  /** The ids for /api/fragment: variables, and "region:<id>" for components copied whole. */
+  function fragmentIds(p: Project, ids: string[] = [], components: string[] = []): string[] {
+    for (const id of ids) needVar(p, id);
+    for (const c of components) {
+      if (!p.doc.components.some((x) => x.id === c)) throw new EngineError(`No component "${c}". Components: ${p.doc.components.map((x) => x.id).join(", ")}.`, 400);
+    }
+    if (!ids.length && !components.length) throw new EngineError("Give ids (variables) or components to copy.", 400);
+    return [...ids, ...components.map((c) => `region:${c}`)];
+  }
+
+  async function pasted(fragment: Fragment, component?: string): Promise<Result> {
+    const r = await engine.post<OpsAnswer>("/api/ops", { ops: [{ op: "paste", fragment, ...(component ? { component } : {}) }] });
+    const res = r.results?.[0] as PasteResult | undefined;
+    const lines = [patchSummary(r.patch, r.version)];
+    if (res) {
+      lines.push(`Added: ${res.ids.join(", ") || "nothing"}${res.components.length ? ` (new components: ${res.components.join(", ")})` : ""}.`);
+      const ren = Object.entries(res.renamed);
+      if (ren.length) lines.push(`Renamed (names were taken): ${ren.map(([a, b]) => `${a} → ${b}`).join(", ")}.`);
+      for (const n of res.notes) lines.push(`${n.severity}: ${n.message}`);
+    }
+    return text(lines.join("\n"));
+  }
+
+  const idsSchema = z.array(z.string()).optional().describe("Variable ids to copy.");
+  const compsSchema = z.array(z.string()).optional().describe("Component ids to copy whole (they are pasted as new components).");
+
+  tool("copy_variables",
+    "Copy variables (and/or whole components) as a model fragment: JSON with their equations, units, dimensions and layout. " +
+    "Paste it with paste_fragment, into this model or another one (open_model it first). Flows whose stock isn't copied " +
+    "get clouds; stocks keep only the flows copied with them.",
+    { ids: idsSchema, components: compsSchema },
+    async ({ ids, components }) => {
+      const f = await engine.post<Fragment>("/api/fragment", { ids: fragmentIds(await project(), ids, components) });
+      return text(`Fragment with ${f.variables.length} variables${f.components.length ? ` and ${f.components.length} components` : ""} ` +
+        `(pass it to paste_fragment as is):\n${JSON.stringify(f)}`);
+    }, { readOnlyHint: true });
+
+  tool("paste_fragment",
+    "Paste a model fragment (from copy_variables, or the app's Copy: the clipboard text) into the open model. Names that are " +
+    "taken get the next free one (population → population_2) and references inside the fragment follow; names it uses " +
+    "that this model lacks are reported. Dimensions and custom units it needs are added. One undo step.",
+    {
+      fragment: z.union([z.string(), z.object({ format: z.string() }).passthrough()]).describe("The fragment (JSON text or object)."),
+      component: componentSchema,
+    },
+    async ({ fragment, component }) => {
+      let f: Fragment;
+      try { f = (typeof fragment === "string" ? JSON.parse(fragment) : fragment) as Fragment; }
+      catch { return fail("fragment is not JSON: pass the text copy_variables gave."); }
+      return pasted(f, component);
+    });
+
+  tool("duplicate_variables",
+    "Duplicate variables (and/or whole components) in the open model, next to the originals: copy_variables + paste_fragment.",
+    { ids: idsSchema, components: compsSchema, component: componentSchema },
+    async ({ ids, components, component }) => {
+      const f = await engine.post<Fragment>("/api/fragment", { ids: fragmentIds(await project(), ids, components) });
+      return pasted(f, component);
+    });
 
   tool("undo", "Undo the last edit (yours or the user's: there is one undo history).", {},
     async () => { const r = await engine.post<{ version: number }>("/api/undo"); return text(`Undone (version ${r.version}).`); });

@@ -3,6 +3,8 @@
 //   Ctrl/Cmd+S            save (also while typing: commits the field first)
 //   Ctrl/Cmd+Z            undo           Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y   redo
 //   Delete / Backspace    delete the selected variables (deleteVariable)
+//   Ctrl/Cmd+C, X, V      copy, cut, paste on the map: the browser's clipboard events (canvas/copyPaste.ts)
+//   Ctrl/Cmd+D            duplicate the selection
 //   V or Esc select · S stock · F flow · A auxiliary · P parameter · K lookup · L link · R region
 //   /                     window event "pysdstudio:search" (for whoever offers search)
 //   Ctrl/Cmd+Shift+F      focus mode: the map fills the window (shell/layout.ts)
@@ -19,6 +21,7 @@
 import { useTool, type Tool } from "../canvas/tools";
 import { save, undo, redo, deleteSelection } from "./actions";
 import { useLayout } from "./layout";
+import { duplicateSelection, installClipboard } from "../canvas/copyPaste";
 
 export interface KeyLike {
   key: string; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean; altKey?: boolean;
@@ -52,7 +55,7 @@ export const TOOL_KEYS: Record<string, Tool> = {
   l: "link", r: "region",
 };
 
-export type Action = "save" | "undo" | "redo" | "delete" | "search" | "focus" | { tool: Tool };
+export type Action = "save" | "undo" | "redo" | "delete" | "duplicate" | "search" | "focus" | { tool: Tool };
 
 /** What a key press means, or null. Pure: tested without a DOM. */
 export function actionFor(e: KeyLike): Action | null {
@@ -64,18 +67,21 @@ export function actionFor(e: KeyLike): Action | null {
     if (key === "z") return e.shiftKey ? "redo" : "undo";
     if (key === "y") return "redo";
     if (key === "f" && e.shiftKey) return "focus";
+    if (key === "d" && !e.shiftKey) return (e.target as HTMLElement | null)?.closest?.(".app-side, .app-results") ? null : "duplicate";
     return null;
   }
   if (e.altKey) return null;
-  if (key === "Delete" || key === "Backspace") {
-    // in the panels and the toolbar, Delete means nothing (it would surprise on a focused button)
-    const el = e.target as HTMLElement | null;
-    return el?.closest?.(".app-side, .app-toolbar, .app-results") ? null : "delete";
-  }
+  if (key === "Delete" || key === "Backspace") return mapKey(e) ? "delete" : null;
   if (key === "Escape") return { tool: "select" };
   if (key === "/") return "search";
   if (!e.shiftKey && TOOL_KEYS[key]) return { tool: TOOL_KEYS[key] };
   return null;
+}
+
+/** In the panels and the toolbar, Delete and Duplicate mean nothing (they'd surprise on a focused button). */
+function mapKey(e: KeyLike): boolean {
+  const el = e.target as HTMLElement | null;
+  return !el?.closest?.(".app-side, .app-toolbar, .app-results");
 }
 
 type Extra = { match: (e: KeyboardEvent) => boolean; run: (e: KeyboardEvent) => void };
@@ -92,6 +98,7 @@ export function run(a: Action) {
   else if (a === "undo") void undo();
   else if (a === "redo") void redo();
   else if (a === "delete") void deleteSelection();
+  else if (a === "duplicate") void duplicateSelection();
   else if (a === "search") window.dispatchEvent(new CustomEvent("pysdstudio:search"));
   else if (a === "focus") useLayout.getState().toggleFocus();
   else useTool.getState().setTool(a.tool);
@@ -107,5 +114,6 @@ export function installShortcuts(): () => void {
     run(a);
   };
   window.addEventListener("keydown", onKey);
-  return () => window.removeEventListener("keydown", onKey);
+  const clipboard = installClipboard();
+  return () => { window.removeEventListener("keydown", onKey); clipboard(); };
 }

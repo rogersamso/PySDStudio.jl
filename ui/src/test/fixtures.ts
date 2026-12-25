@@ -30,7 +30,7 @@ export function v(id: string): Variable {
 /** Replace the store's `send` with a spy (the operations a component sends). */
 export function spySend() {
   const calls: import("../doc/types").Op[][] = [];
-  const send = async (ops: import("../doc/types").Op[]) => { calls.push(ops); };
+  const send = async (ops: import("../doc/types").Op[]) => { calls.push(ops); return null; };
   useProject.setState({ send });
   return calls;
 }

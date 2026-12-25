@@ -22,10 +22,12 @@ export function deleteOps(ids: string[]): Op[] {
   const flows: Record<string, null> = {}, clouds: Record<string, null> = {}, links: Record<string, null> = {};
   const regions: Record<string, null> = {};
   const gone = new Set<string>();
+  const deleting = new Set(ids);
   for (const id of ids) {
     if (id.startsWith("region:")) {
       const key = id.slice(7);
-      const members = p.doc.variables.filter((v) => (p.layout.nodes[v.id]?.region ?? v.component) === key);
+      // (its variables deleted in the same batch, as Cut does, don't count)
+      const members = p.doc.variables.filter((v) => (p.layout.nodes[v.id]?.region ?? v.component) === key && !deleting.has(v.id));
       if (members.length) { s.setError(`Region "${key}" still has ${members.length} variables: move or delete them first`); continue; }
       if (p.doc.components.some((c) => c.id === key)) ops.push({ op: "deleteComponent", id: key });
       else regions[key] = null;

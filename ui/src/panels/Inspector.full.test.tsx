@@ -71,6 +71,7 @@ describe("Inspector header and properties", () => {
     const send = vi.fn(async (ops: Op[]) => {
       const op = ops[0] as { op: string; newName: string };
       if (op.op === "renameVariable") patch("average_income", { id: op.newName, name: op.newName } as Partial<Variable>);
+      return null;
     });
     useProject.setState({ send });
     render(<Inspector />);

@@ -107,7 +107,9 @@ end
 
 Apply a batch of operations atomically: validate and apply each on a
 snapshot, recompute deps, bump the version, mark the project dirty, push undo
-and emit an `ops` event. Returns `{version, applied, patch}`. Throws
+and emit an `ops` event. Returns `{version, applied, patch}`, plus `results`
+(one entry per operation, `nothing` for most) when an operation answers
+something (`paste`: the ids it added, its renames and notes). Throws
 [`ApiError`](@ref) (and changes nothing) when an operation is invalid.
 
 A batch made only of automatic layout operations (`{op: "layout", auto: true}`:
@@ -121,10 +123,13 @@ function apply_ops!(s::Session, ops::AbstractVector; by::AbstractString = "?")
         before = s.project
         work = snapshot(before)
         st = _BatchState()
+        results = Any[]
         for (k, op) in enumerate(ops)
             op isa AbstractDict || _bad("operation $k is not an object")
+            st.result = nothing
             try
                 apply_op!(work, op, st)
+                push!(results, st.result)
             catch e
                 e isa ApiError && throw(ApiError(e.status, "operation $k ($(get(op, "op", "?"))): $(e.msg)", e.details))
                 e isa KeyError && throw(ApiError(400, "operation $k ($(get(op, "op", "?"))): missing field $(e.key)"))
@@ -145,7 +150,9 @@ function apply_ops!(s::Session, ops::AbstractVector; by::AbstractString = "?")
             length(s.undo) > 500 && popfirst!(s.undo)
             empty!(s.redo)
         end
-        Dict{String,Any}("version" => work["version"], "applied" => ops, "patch" => patch)
+        out = Dict{String,Any}("version" => work["version"], "applied" => ops, "patch" => patch)
+        any(!isnothing, results) && (out["results"] = results)
+        out
     end
     emit!(s, "ops", Dict("ops" => ops, "version" => result["version"], "by" => by, "patch" => result["patch"]))
     return result
@@ -185,8 +192,9 @@ mutable struct _BatchState
     all::Bool
     vars::Set{String}
     stocks::Set{String}
+    result::Any          # what the current operation answers (`paste`: what it added), or nothing
 end
-_BatchState() = _BatchState(false, Set{String}(), Set{String}())
+_BatchState() = _BatchState(false, Set{String}(), Set{String}(), nothing)
 
 function _refresh!(doc, st::_BatchState)
     if st.all

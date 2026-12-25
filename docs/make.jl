@@ -43,6 +43,7 @@ makedocs(;
         "Developers" => [
             "Design" => "dev/design.md",
             "UI development" => "dev/ui.md",
+            "Automatic layout" => "dev/layout.md",
             "Tests and coverage" => "dev/testing.md",
             "Corpus round trip" => "dev/corpus.md",
             "Demo script" => "dev/demo.md",

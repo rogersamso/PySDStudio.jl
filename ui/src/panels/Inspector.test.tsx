@@ -20,7 +20,7 @@ describe("Inspector delete", () => {
     useProject.getState().load(p);
     const ids = ["heat_loss_to_room", "room_temperature"];
     useProject.getState().select(ids);
-    const send = vi.fn((_ops: Op[]) => Promise.resolve());
+    const send = vi.fn((_ops: Op[]) => Promise.resolve(null));
     useProject.setState({ send });
     render(<Inspector />);
     fireEvent.click(screen.getByText(/Delete all/));
@@ -39,7 +39,7 @@ describe("Inspector delete", () => {
   it("the bin of a single flow also removes its pipe and clouds", () => {
     useProject.getState().load(fixture("teacup.project.json"));
     useProject.getState().select(["heat_loss_to_room"]);
-    const send = vi.fn((_ops: Op[]) => Promise.resolve());
+    const send = vi.fn((_ops: Op[]) => Promise.resolve(null));
     useProject.setState({ send });
     render(<Inspector />);
     fireEvent.click(screen.getByTitle("Delete variable"));

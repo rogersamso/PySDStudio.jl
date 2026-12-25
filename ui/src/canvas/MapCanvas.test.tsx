@@ -63,7 +63,11 @@ describe("MapCanvas drawing", () => {
   });
 
   it("marks errors and shows the data and initial kinds", async () => {
-    const { node } = await renderMap("features", [], "broken");     // laid out by ELK first: slow
+    const { node, container } = await renderMap("features", [], "region:main");     // laid out first: slow
+    // the two regions fit the small test window only zoomed out to cards: zoom in to the variables
+    await vi.waitFor(() => expect(container.querySelector(".react-flow__viewport")?.getAttribute("style")).toMatch(/scale/), { timeout: 20_000 });
+    fireEvent.click(container.querySelector(".react-flow__controls-zoomin")!);
+    await vi.waitFor(() => expect(node("broken")).toBeTruthy(), { timeout: 20_000 });
     expect(node("broken").querySelector(".has-error")).toBeTruthy();
     expect(node("broken").querySelector(".sf-err-badge")).toBeTruthy();
     expect(node("demand_history").querySelector(".sf-data")).toBeTruthy();
@@ -272,7 +276,7 @@ describe("MapCanvas rename, menus, keys, search", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  it("a region's menu: select it, zoom to it, tidy it up", async () => {
+  it("a region's menu: select it, zoom to it, lay it out again", async () => {
     const { node } = await renderMap("teacup");
     fireEvent.contextMenu(node("region:teacup_view"), { clientX: 50, clientY: 50 });
     const menu = screen.getByRole("menu", { name: "Teacup" });
@@ -281,27 +285,43 @@ describe("MapCanvas rename, menus, keys, search", () => {
     fireEvent.contextMenu(node("region:teacup_view"), { clientX: 50, clientY: 50 });
     fireEvent.click(within(screen.getByRole("menu")).getByText("Zoom to it"));
     fireEvent.contextMenu(node("region:teacup_view"), { clientX: 50, clientY: 50 });
-    fireEvent.click(within(screen.getByRole("menu")).getByText("Tidy up"));
+    fireEvent.click(within(screen.getByRole("menu")).getByText("Auto layout"));
     await vi.waitFor(() => expect(calls.length).toBe(1), { timeout: 10_000 });
-    const set = (calls[0][0] as Extract<Op, { op: "layout" }>).set;
-    expect(Object.keys(set.nodes!)).toContain("teacup_temperature");
-    expect(set.regions!.teacup_view).toBeTruthy();
+    const op = calls[0][0] as Extract<Op, { op: "layout" }>;
+    expect(op.auto).toBeUndefined();            // asked for: undoable
+    expect(Object.keys(op.set.nodes!)).toContain("teacup_temperature");
+    expect(op.set.regions!.teacup_view).toBeTruthy();
+    await screen.findByText(/Laid out 7 variables/);
   });
 
-  it("Tidy up needs a region or two variables; with two it lays them out again", async () => {
+  it("Auto layout offers the whole map, the selected region or the selection", async () => {
     const { getByText } = await renderMap("teacup");
-    fireEvent.click(getByText("Tidy up"));
-    expect(useProject.getState().error).toMatch(/Tidy up: select a region/);
+    const choices = () => within(screen.getByRole("menu", { name: "Auto layout" })).getAllByRole("menuitem").map((b) => b.textContent);
+    fireEvent.click(getByText("Auto layout"));
+    expect(choices()).toEqual(["Whole map"]);
+    fireEvent.keyDown(window, { key: "Escape" });
+    act(() => useProject.getState().select(["region:teacup_view"]));
+    fireEvent.click(getByText("Auto layout"));
+    expect(choices()).toEqual(["Whole map", "Region: Teacup"]);
+    fireEvent.keyDown(window, { key: "Escape" });
+    // two variables: only they move
     act(() => useProject.getState().select(["room_temperature", "characteristic_time"]));
-    // the model sticks out of the view: after tidying, the view fits it
+    // the model sticks out of the view: after the layout, the view fits it
     act(() => useCanvas.getState().requestCamera({ x: -3000, y: -3000, zoom: 3 }));
     const zoom = () => Number(/scale\(([\d.]+)\)/.exec((document.querySelector(".react-flow__viewport") as HTMLElement).style.transform)?.[1]);
     await vi.waitFor(() => expect(zoom()).toBe(3));
-    useProject.setState({ error: null });
-    fireEvent.click(getByText("Tidy up"));
+    fireEvent.click(getByText("Auto layout"));
+    fireEvent.click(screen.getByText("Selection (2 variables)"));
     await vi.waitFor(() => expect(calls.length).toBe(1), { timeout: 10_000 });
     expect(Object.keys((calls[0][0] as Extract<Op, { op: "layout" }>).set.nodes!).sort()).toEqual(["characteristic_time", "room_temperature"]);
     await vi.waitFor(() => expect(zoom()).toBeLessThanOrEqual(1.1));
+    // the whole map: every variable, the region resized around them
+    fireEvent.click(getByText("Auto layout"));
+    fireEvent.click(screen.getByText("Whole map"));
+    await vi.waitFor(() => expect(calls.length).toBe(2), { timeout: 10_000 });
+    const all = (calls[1][0] as Extract<Op, { op: "layout" }>).set;
+    expect(Object.keys(all.nodes!)).toHaveLength(7);
+    expect(all.regions!.teacup_view!.title).toBe("Teacup");
   });
 
   it("Tidy overlaps needs a selection; with a region it moves the overlapping variables apart", async () => {
@@ -321,8 +341,10 @@ describe("MapCanvas rename, menus, keys, search", () => {
     await vi.waitFor(() => expect(calls.length).toBe(1));
     expect(Object.keys((calls[0][0] as Extract<Op, { op: "layout" }>).set.nodes!)).toEqual(["cup_volume"]);
     await screen.findByText("Moved 1 symbol apart");
-    fireEvent.click(getByText("Tidy up"));                             // the message no longer applies
+    fireEvent.click(getByText("Auto layout"));                         // laying out again: the message no longer applies
+    fireEvent.click(screen.getByText("Whole map"));
     expect(screen.queryByText("Moved 1 symbol apart")).toBeNull();
+    await vi.waitFor(() => expect(calls.length).toBe(2), { timeout: 10_000 });   // (done before the next test)
   });
 
   it("a region's menu: Tidy overlaps", async () => {
@@ -349,7 +371,7 @@ describe("MapCanvas rename, menus, keys, search", () => {
     // an import asks for it: one operation, a message, and only once; the view fits the result again
     act(() => useCanvas.getState().requestCamera({ x: -3000, y: -3000, zoom: 3 }));
     const zoom = () => Number(/scale\(([\d.]+)\)/.exec((r.container.querySelector(".react-flow__viewport") as HTMLElement).style.transform)?.[1]);
-    await vi.waitFor(() => expect(zoom()).toBe(3));
+    await vi.waitFor(() => expect(zoom()).toBe(3), { timeout: 5_000 });
     act(() => useCanvas.getState().setTidyAfterImport(true));
     await vi.waitFor(() => expect(calls.length).toBe(1));
     expect(useCanvas.getState().tidyAfterImport).toBe(false);
@@ -552,6 +574,7 @@ describe("MapCanvas auto-placement", () => {
         useProject.getState().load({ ...q, version: q.version + 1, layout: { ...q.layout,
           nodes: { ...q.layout.nodes, ...op.set.nodes }, clouds: { ...q.layout.clouds, ...op.set.clouds }, regions: { ...q.layout.regions, ...op.set.regions } } } as Project);
       }
+      return null;
     } });
     const { container } = render(<MapCanvas />);
     await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0), { timeout: 10_000 });

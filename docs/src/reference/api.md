@@ -24,4 +24,14 @@ A project is a `Dict` in the document format of the [design](../dev/design.md)
 
 ```@docs
 group_by_title_prefix!
+fragment
+```
+
+A fragment is pasted with the `paste` operation (design, sections 3.5 and 4):
+
+```julia
+using PySDStudio
+s = PySDStudio.session()
+f = fragment(s.project, ["population", "births"])
+PySDStudio.apply_ops!(s, [Dict("op" => "paste", "fragment" => f, "at" => Dict("x" => 400, "y" => 300))])
 ```

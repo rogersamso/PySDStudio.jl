@@ -5,7 +5,9 @@
 import type { Op, Point, Project, Variable } from "../doc/types";
 import { useProject } from "../store/project";
 import { defaultCloud, REGION_PAD, REGION_TITLE, varRect } from "./build";
-import { bounds, CLOUD, labelWidth } from "./geometry";
+import { bounds, CLOUD, extraWidth } from "./geometry";
+
+export { extraWidth };
 import { cloudKey, flowEnds, regionOf } from "./model";
 import { displacement, OVERLAP_GAP, overlappingPairs, removeOverlaps, type OBox, type OPoint } from "./overlaps";
 
@@ -15,21 +17,6 @@ type LayoutSet = Extract<Op, { op: "layout" }>["set"];
 export type OverlapScope = { all: true } | { region: string } | { ids: string[] };
 
 const CLOUD_PREFIX = "cloud:";
-const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/;
-
-/** Extra width of a pill that shows more than its name (nodes.tsx): a numeric parameter's value
- *  and unit, the dimensions tag, the badges of memory operators (smaller type than the name). */
-export function extraWidth(v: Variable): number {
-  if (v.kind === "stock") return 0;                  // inside the tank
-  let w = 0;
-  const value = v.kind === "parameter" ? v.value?.trim() : undefined;
-  if (value && NUMBER.test(value)) w += labelWidth(value + (v.unit ? " " + v.unit : "")) * 0.85 + 6;
-  if (v.dims.length) w += labelWidth(v.dims.join("×")) * 0.8 + 14;
-  const ops = Array.isArray(v.extra?.operators) ? v.extra.operators.filter((o) => typeof o === "string") : [];
-  for (const o of ops) w += labelWidth(o) * 0.75 + 14;
-  return Math.round(w);
-}
-
 /** The boxes of a project's placed variables and clouds, grouped by region. Out of `scope`: left
  *  out when in another region, fixed (an obstacle) in the regions of the chosen variables. */
 export function overlapBoxes(p: Project, vars: Map<string, Variable>, scope: OverlapScope): OBox[] {

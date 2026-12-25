@@ -19,6 +19,7 @@ The tools it gets:
 |---|---|
 | read | `get_model`, `get_variable`, `list_dimensions`, `list_functions`, `get_code`, `check_model`, `list_runs`, `get_results` |
 | edit | `add_stock`, `add_flow`, `add_variable`, `update_variable`, `rename_variable`, `delete_variable`, `connect_flow`, `add_component`, `set_dimension`, `set_time`, `set_input`, `add_unit`, `apply_ops`, `undo`, `redo` |
+| copy | `copy_variables` (variables or whole components as a model fragment: the same JSON the map's Copy puts on the clipboard), `paste_fragment` (into the open model, renaming what clashes), `duplicate_variables` |
 | project | `new_model`, `open_model`, `import_model`, `save_model` (with `name`, it saves the model under a new name) |
 | run | `run_model` (with parameter values for that run only, if you like) |
 
@@ -48,16 +49,19 @@ appear on the map, and the run lands in the results panel. From there you
 can carry on by hand, or ask for changes ("make the foxes' death rate a
 lookup of the number of rabbits").
 
-![A predator–prey model built with the MCP server’s tools (new_model, set_time, add_stock, add_flow, add_variable, check_model, run_model), after Tidy up](../assets/guide/mcp-built.png)
+![A predator–prey model built with the MCP server’s tools (new_model, set_time, add_stock, add_flow, add_variable, check_model, run_model)](../assets/guide/mcp-built.png)
 
 Units that Unitful and PySD.jl don't have (here `animal`) have to be
 declared before the model builds; the assistant does that with `add_unit`
 (the Units tab, by hand). If it forgets, the run fails with "unknown unit
 `animal` … define it in the Units tab", and it can fix it.
 
-The editor places the new variables automatically, and the result can be
-crowded: select the region (click its title) and click **Tidy up**, as in
-the picture above, or move things by hand.
+The editor places the new variables automatically: a new model's stocks and
+flows in rows with the other variables around them, and a variable added to
+a model that is already drawn next to the variables it is linked to, without
+moving anything else. To lay a region out again, select it (click its title)
+and choose **Auto layout** → Region (see [The map](map.md#Auto-layout)), or
+move things by hand.
 
 Remember that an assistant works on the open model: save your work before
 asking it to start a new model or open another one.

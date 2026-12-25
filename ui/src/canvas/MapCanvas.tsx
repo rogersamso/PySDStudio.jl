@@ -13,13 +13,13 @@ import { editKey, useCanvas } from "./state";
 import { nodeTypes, type MapNode } from "./nodes";
 import { edgeTypes, type MapEdge } from "./edges";
 import { SceneBuilder, computeScene, type RegionBox } from "./build";
-import { autoName, cloudKey, cloudNodeId as cloudNodeIdOf, newVariable, regionNodeId } from "./model";
+import { autoName, cloudKey, cloudNodeId as cloudNodeIdOf, newVariable, regionNodeId, regionTitle } from "./model";
 import { CLOUD, clearOf, clipToRect, freshRoute, nearestOnPolyline, nodeSize, pipeRoute, type Rect } from "./geometry";
 import { planModules, planPlacement, unplaced } from "./autolayout";
 import { SearchBox } from "./SearchBox";
 import { Navigator } from "./Navigator";
 import { useCanvasKeys } from "./keys";
-import { tidyUp } from "./tidy";
+import { autoLayoutScope, layoutScopeOf, type LayoutScope } from "./tidy";
 import { scopeOf, tidyOverlaps, type OverlapScope } from "./tidyOverlaps";
 import { perf } from "./perf";
 import { descendants, FULL_ZOOM, isModule } from "./hierarchy";
@@ -34,6 +34,7 @@ import { deleteOps } from "./keys";
 import { swallowClickAfterLift, useTouchGestures, type LongPressHit } from "./useTouch";
 import { boxSelection, nodesInBox, toggleInSelection, type Pt } from "./touch";
 import { NodeMenu, type MenuItem, type MenuState } from "./NodeMenu";
+import { copySelection, cutSelection, duplicateSelection, pasteClipboard, registerMap } from "./copyPaste";
 
 const DEBUG = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
 
@@ -158,6 +159,8 @@ function MapInner() {
   }, []);
   useEffect(() => () => { if (hintTimer.current) clearTimeout(hintTimer.current); }, []);
   const closeMenu = useCallback(() => setMenu(null), []);
+  // what a copy or paste did (canvas state: the actions run outside the map)
+  useEffect(() => useCanvas.subscribe((st, prev) => { if (st.notice && st.notice !== prev.notice) say(st.notice.text); }), [say]);
 
   const selSet = useMemo(() => new Set(selection), [selection]);
   // regions near the viewport: only their contents go to React Flow (fluid with thousands of variables)
@@ -212,12 +215,18 @@ function MapInner() {
     const seq = cameraSeq.current;
     setVisibleRegions(null);
     const touched = viewTouched.current;
-    const fit = () => void rf.fitView({ padding: FIT_PADDING, duration: 0, maxZoom: 1.1 }).then(updateVisibleRegions);
+    const fit = () => rf.fitView({ padding: FIT_PADDING, duration: 0, maxZoom: 1.1 }).then(() => { updateVisibleRegions(); return rf.getViewport(); });
+    const same = (a: { x: number; y: number; zoom: number }, b: { x: number; y: number; zoom: number }) =>
+      a.x === b.x && a.y === b.y && a.zoom === b.zoom;
     requestAnimationFrame(() => setTimeout(() => {
       if (seq !== cameraSeq.current) return;
-      fit();
-      // again once regions have taken the size of what was just placed in them (unless the user moved the map)
-      setTimeout(() => { if (seq === cameraSeq.current && viewTouched.current === touched) fit(); }, 250);
+      void fit().then((after) => {
+        // again once regions have taken the size of what was just placed in them, unless anything moved
+        // the map meanwhile (the user, a double-click zoom, a camera request)
+        setTimeout(() => {
+          if (seq === cameraSeq.current && viewTouched.current === touched && same(rf.getViewport(), after)) void fit();
+        }, 250);
+      });
     }, 30));
   }, [rf, updateVisibleRegions]);
   useEffect(() => {
@@ -230,13 +239,12 @@ function MapInner() {
     fitAll();
   }, [project, nodes.length, fitAll]);
 
-  // Tidy up; a tidied region is often larger: when the model then sticks out of the view, fit it
-  const tidyAndFit = useCallback((selection: string[]) => {
+  // Auto layout; a laid-out region is often larger: when the model then sticks out of the view, fit it
+  const layoutAndFit = useCallback((scope: LayoutScope) => {
     setHint(null);                    // an earlier "Moved n symbols apart" no longer describes the map
-    const s = useProject.getState();
-    if (s.project) void tidyUp(s.project, s.vars, selection, builder.current)
-      .then((done) => { if (done) setTimeout(() => { if (!inView.current) fitAll(); }, 100); });
-  }, [fitAll]);
+    void autoLayoutSaying(scope, builder.current, say)
+      .then((n) => { if (n) setTimeout(() => { if (!inView.current) fitAll(); }, 100); });
+  }, [fitAll, say]);
 
   // ---- auto-placement of variables with no position -------------------------------
   const placing = useRef(false);
@@ -529,14 +537,17 @@ function MapInner() {
       title = n.data.title;
       items.push({ label: "Select region", onSelect: () => useProject.getState().select([nodeId]) });
       items.push({ label: "Zoom to it", onSelect: () => rf.fitBounds({ x: n.position.x, y: n.position.y, width: n.width ?? 400, height: n.height ?? 300 }, { padding: "4%", duration: 500 }) });
-      items.push({ label: "Tidy up", hint: "Lay out the region again", onSelect: () => {
+      items.push({ label: "Auto layout", hint: "Lay out the region again: stocks and flows in rows, the other variables around them", onSelect: () => {
         useProject.getState().select([nodeId]);
-        tidyAndFit([nodeId]);
+        layoutAndFit({ region: n.data.key });
       } });
       items.push({ label: "Tidy overlaps", hint: "Move overlapping variables apart, as little as possible", onSelect: () => {
         useProject.getState().select([nodeId]);
         void tidyOverlapsSaying({ region: n.data.key }, say);
       } });
+      items.push({ label: "Copy region", hint: "The region and everything in it", onSelect: () => void copySelection([nodeId]) });
+      items.push({ label: "Duplicate region", onSelect: () => void duplicateSelection([nodeId]) });
+      items.push({ label: "Paste here", onSelect: () => void pasteClipboard(rf.screenToFlowPosition({ x: client.x, y: client.y })) });
     } else {
       const v = useProject.getState().vars.get(nodeId);
       if (!v) return;
@@ -550,11 +561,18 @@ function MapInner() {
         onSelect: () => { useProject.getState().select([nodeId]); slideArmed.current = nodeId; setHint("Drag the valve: it slides along its pipe"); },
       });
       const many = inSel && snapshot.length > 1;
+      // copy, cut, duplicate: the selection when the node is in it, else the node alone
+      const which = many ? snapshot : [nodeId];
+      const sel = () => { if (!many) useProject.getState().select([nodeId]); };
+      const n2 = many ? ` ${snapshot.length} selected` : "";
+      items.push({ label: `Copy${n2}`, onSelect: () => { sel(); void copySelection(which); } });
+      items.push({ label: `Cut${n2}`, onSelect: () => void cutSelection(which) });
+      items.push({ label: `Duplicate${n2}`, onSelect: () => void duplicateSelection(which) });
       items.push({ label: many ? `Delete ${snapshot.length} selected` : "Delete", danger: true,
         onSelect: () => { const ops = deleteOps(many ? snapshot : [nodeId]); if (ops.length) useProject.getState().send(ops); } });
     }
     setMenu({ at, title, items });
-  }, [storeApi, rf, tidyAndFit]);
+  }, [storeApi, rf, layoutAndFit]);
 
   const startBox = (hit: LongPressHit) => {
     const start = flowPos({ clientX: hit.client.x, clientY: hit.client.y });
@@ -614,6 +632,42 @@ function MapInner() {
 
   useCanvasKeys(builder);
 
+  // copy and paste: where a paste goes (the pointer over the map, else the centre of the view) and
+  // the component there
+  const pointer = useRef<Pt | null>(null);
+  useEffect(() => registerMap({
+    anchor: (where) => {
+      const el = wrapper.current;
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const q = pointer.current;
+      const inside = where === "pointer" && q && q.x >= r.left && q.x <= r.right && q.y >= r.top && q.y <= r.bottom;
+      const c = inside ? q : { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      return rf.screenToFlowPosition(c);
+    },
+    target: (at) => {
+      const p = useProject.getState().project;
+      const sc = builder.current.scene;
+      if (!p) return {};
+      const { component, region } = componentAt(p, sc?.regionBoxes.values() ?? [], at, sc?.regionOfVar ?? new Map());
+      return { ...(component ? { component: component.id } : {}), ...(region ? { region } : {}) };
+    },
+  }), [rf]);
+  const onPointerMove = (e: React.PointerEvent) => { pointer.current = { x: e.clientX, y: e.clientY }; };
+  const onPointerLeave = () => { pointer.current = null; };
+
+  // right-click on the empty map: paste there
+  const onPaneContextMenu = useCallback((e: React.MouseEvent | MouseEvent) => {
+    e.preventDefault();
+    const el = wrapper.current;
+    if (!el || performance.now() - touch.lastTouch() < 1500) return;
+    const r = el.getBoundingClientRect();
+    const at = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+    const items: MenuItem[] = [{ label: "Paste here", onSelect: () => void pasteClipboard(at) }];
+    if (useProject.getState().selection.length) items.push({ label: "Duplicate selection", onSelect: () => void duplicateSelection() });
+    setMenu({ at: { x: e.clientX - r.left + 8, y: e.clientY - r.top + 8 }, title: "Map", items });
+  }, [rf, touch]);
+
   // keep the inverse zoom in a CSS variable: collapsed cards scale their text with it
   const onMove = useCallback((_: unknown, vp: { zoom: number }) => {
     if (!DEBUG.has("noinv")) wrapper.current?.style.setProperty("--inv-zoom", String(1 / vp.zoom));
@@ -621,7 +675,18 @@ function MapInner() {
     updateVisibleRegions();
   }, [updateVisibleRegions]);
 
-  const tidy = () => tidyAndFit(useProject.getState().selection);
+  // the Auto layout button: a menu of what it can lay out (whole map, the selected region, the selection)
+  const autoMenu = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const el = wrapper.current;
+    if (!el) return;
+    const s = useProject.getState();
+    const r = el.getBoundingClientRect(), b = e.currentTarget.getBoundingClientRect();
+    const scope = layoutScopeOf(s.selection, s.vars);
+    const items: MenuItem[] = [{ label: "Whole map", hint: "Every region laid out again, regions packed in a grid", onSelect: () => layoutAndFit({ all: true }) }];
+    if (scope && "region" in scope) items.push({ label: `Region: ${regionTitle(s.project!, scope.region)}`, onSelect: () => layoutAndFit(scope) });
+    if (scope && "ids" in scope) items.push({ label: `Selection (${scope.ids.length} variables)`, onSelect: () => layoutAndFit(scope) });
+    setMenu({ at: { x: b.left - r.left, y: b.top - r.top - 8 }, title: "Auto layout", items });
+  };
   const tidyApart = () => {
     const s = useProject.getState();
     const scope = scopeOf(s.selection, s.vars);
@@ -635,6 +700,8 @@ function MapInner() {
       ref={wrapper}
       className={`sf-map tool-${tool}${detail ? " zoom-detail" : ""}${motion ? "" : " no-motion"}`}
       onPointerDownCapture={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerLeave={onPointerLeave}
       style={{ ["--inv-zoom" as string]: 1 }}
     >
       <ReactFlow<MapNode, MapEdge>
@@ -652,7 +719,7 @@ function MapInner() {
         onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onNodeContextMenu={onNodeContextMenu}
-        onPaneContextMenu={(e) => e.preventDefault()}
+        onPaneContextMenu={onPaneContextMenu}
         onMove={onMove}
         onMoveEnd={onMoveEnd}
         nodeOrigin={[0.5, 0.5]}
@@ -688,7 +755,7 @@ function MapInner() {
       <div className="sf-map-actions">
         <button className={"sf-motion" + (motion ? "" : " off")} onClick={() => useCanvas.getState().setMotion(!motion)}
           title={motion ? "Flows are animated: click to stop" : "Animate the flows"} aria-pressed={motion}>≋</button>
-        <button onClick={tidy} title="Lay out the selection, or the selected region, again">Tidy up</button>
+        <button onClick={autoMenu} aria-haspopup="menu" title="Lay out the whole map, the selected region or the selection again (Ctrl+Z undoes)">Auto layout</button>
         <button onClick={tidyApart} title="Move the overlapping variables of the selection, or of the selected region, apart: as little as possible, keeping the layout">Tidy overlaps</button>
       </div>
       {runData && runData.time.length > 1 && !collapsed && <TimeBar time={runData.time} />}
@@ -754,6 +821,20 @@ function dropPlaced(ids: string[]) {
   let changed = false;
   for (const id of ids) if (id in cur) { delete cur[id]; changed = true; }
   if (changed) useCanvas.getState().setPlaced(cur);
+}
+
+/** Auto layout of `scope` (undoable), then say what happened over the map. */
+async function autoLayoutSaying(scope: LayoutScope, b: SceneBuilder, say: (msg: string) => void): Promise<number> {
+  const s = useProject.getState();
+  if (!s.project || !b.scene) return 0;
+  try {
+    const n = await autoLayoutScope(s.project, s.vars, scope, b.scene);
+    say(n ? `Laid out ${n} ${n === 1 ? "variable" : "variables"} (Ctrl+Z puts them back)` : "Nothing to lay out here: select a region or at least two variables");
+    return n;
+  } catch (e) {
+    s.setError("Auto layout: " + String(e));
+    return 0;
+  }
 }
 
 /** Tidy overlaps in `scope`, then say what happened over the map. Resolves to how many symbols moved. */

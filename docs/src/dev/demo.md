@@ -26,8 +26,9 @@ questions or a slow moment.
 3. Tidy the demo models once and save them, so they look good from the
    first second. Their saved layouts come from the `.mdl` sketches, where
    names overlap on the map:
-   - **teacup**: click the region title "View 1", then **Tidy up**, then Save
-     (Ctrl+S). The valve no longer covers the tank's value.
+   - **teacup**: click the region title "View 1", then **Auto layout** →
+     Region (bottom left of the map), then Save (Ctrl+S). The valve no longer
+     covers the tank's value.
    - **SIR** and **workforce**: click the region title, then **Tidy
      overlaps**, then Save.
 
@@ -150,8 +151,10 @@ run compiles the model" and wait; the next ones are instant.
 - **Flow** tool (F), drag from empty space on the left onto the stock, type
   `births`, Enter: a cloud on the left. Again from the stock to empty space
   on the right: `deaths`.
-- **Parameter** tool (P), click under the births valve: `birth_rate`. Again
-  under deaths: `lifetime`.
+- **Parameter** tool (P), click under the births valve: `birth_rate`. Then
+  select it and press **Ctrl+D** (Duplicate): a copy appears next to it;
+  double-click the copy, rename it `lifetime` and drag it under deaths.
+  (*Say:* "copy and paste work too, also between models: Ctrl+C, Ctrl+V".)
 - **Link** tool (L), drag from `birth_rate` to `births`: the equation of
   births becomes `0 + birth_rate`.
 - Equations, each in the Inspector (click the variable on the map first):
@@ -233,7 +236,8 @@ MCP server. In it, ask:
 > years.
 
 The variables appear on the map as the assistant adds them, and its run
-lands in the results panel. Select the region and **Tidy up**. Ctrl+Z
+lands in the results panel. Select the region and **Auto layout** → Region.
+Ctrl+Z
 undoes its edits like yours.
 
 **Fallback:** skip it and show the picture in
@@ -271,7 +275,7 @@ Between rehearsals, or after the demo:
 - Importing needs Python PySD with the Julia translator; the translation
   takes 15 to 25 seconds.
 - **Tidy overlaps** can leave a pipe with a detour around its stock (teacup
-  shows it); **Tidy up** gives a cleaner drawing of a small model.
+  shows it); **Auto layout** gives a cleaner drawing of a small model.
 - Unknown names in an equation are warnings, not errors (they could be Julia
   values from a code block), so the map shows them dashed rather than red
   until a run fails.

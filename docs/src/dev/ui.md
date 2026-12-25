@@ -8,10 +8,11 @@ the built UI from `ui/dist`. You need Node only to work on the UI itself.
 ## Stack
 
 - **TypeScript + React 19**, bundled by **Vite**
-- **@xyflow/react** (React Flow) for the map, **elkjs** for automatic layout
-  (new models, imports without a sketch, lenses), **WebCoLa**'s VPSC solver
-  for removing overlaps with the least movement (only its `rectangle` and
-  `vpsc` modules, run in a web worker)
+- **@xyflow/react** (React Flow) for the map; **elkjs** and **WebCoLa** for
+  automatic layout: ELK's layered algorithm for stocks and flows (and for
+  lenses), WebCoLa's constrained stress majorization for the variables
+  around them, its VPSC solver for removing overlaps with the least movement
+  (all in web workers; see [Automatic layout](layout.md))
 - **CodeMirror 6** for the equation editor (Julia highlighting, completion,
   Unicode input, live name check)
 - **uPlot** for the results plots
@@ -153,12 +154,15 @@ both are stopped when the tests end. The journeys: a new model with a stock and
 a flow drawn on the map, equations typed in the inspector, a run, its plot and
 its long CSV export; Open (a model without positions stays clean), Save as and
 Import through the file dialogs; the Initial and Data tools; Tidy overlaps (an
-imported diagram tidied once, undo, a selection); a touch screen smoke
+imported diagram tidied once, undo, a selection); automatic layout (a model
+without positions laid out and still clean, Auto layout of the whole map and
+its undo, a variable added without a position placed next to its
+neighbours); a touch screen smoke
 test (labels under the toolbar icons, tap to select, long-press for a node's
 menu, the overview map, a tablet held upright); and the **demo flow**
 (`demo-flow.e2e.ts`), the steps of the [demo script](demo.md) one after the
 other, so a change that would break the demo fails here. `E2E_SHOTS` names a folder for the screenshots some journeys take
-(default `ui/test-results`); the guide's Tidy overlaps pictures come from there. The mock engine opens a project folder or a model file through the
+(default `ui/test-results`); the guide's Tidy overlaps and Auto layout pictures come from there. The mock engine opens a project folder or a model file through the
 `.project.json` file next to it, which is how these models are "read" and
 "translated" without Julia.
 
@@ -181,7 +185,7 @@ in CI, so that users need Julia only.
 | `api/` | the HTTP client for the engine and the event stream (`client.ts`) |
 | `doc/` | the document and operation types: the contract with the engine |
 | `store/` | the UI's copy of the open project; edits go out as operations, come back as patches |
-| `canvas/` | the map: notation (nodes, pipes, links), regions and modules with semantic zoom, tools, auto-layout (ELK) and tidy-up, overlap removal (WebCoLa's VPSC, in a worker: `overlaps.ts`, `tidyOverlaps.ts`), the minimap, navigator, search, the run view (filled stocks, flow ribbons, time slider) |
+| `canvas/` | the map: notation (nodes, pipes, links), regions and modules with semantic zoom, tools, automatic layout (two-phase: `twoPhase.ts` in `layout.worker.ts`, driven by `autolayout.ts`; Auto layout on request: `tidy.ts`; measures: `layoutMetrics.ts`), overlap removal (WebCoLa's VPSC, in a worker: `overlaps.ts`, `tidyOverlaps.ts`), the minimap, navigator, search, the run view (filled stocks, flow ribbons, time slider) |
 | `lenses/` | lenses (a query's subgraph in a floating panel, with its own layout) and stories |
 | `editor/` | the CodeMirror equation editor: Julia mode, completion, Unicode helpers, units |
 | `panels/` | the side panel: inspector, model settings, dimensions, inputs (Excel), units, components, code blocks, diagnostics, lookup and array editors; `panels/lib/` has their pure helpers |

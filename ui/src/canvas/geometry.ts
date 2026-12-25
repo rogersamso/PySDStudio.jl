@@ -25,6 +25,21 @@ export function nodeSize(v: Variable, saved?: { w?: number; h?: number }): { w: 
   }
 }
 
+const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/;
+
+/** Extra width of a pill that shows more than its name (nodes.tsx): a numeric parameter's value
+ *  and unit, the dimensions tag, the badges of memory operators (smaller type than the name). */
+export function extraWidth(v: Variable): number {
+  if (v.kind === "stock") return 0;                  // inside the tank
+  let w = 0;
+  const value = v.kind === "parameter" ? v.value?.trim() : undefined;
+  if (value && NUMBER.test(value)) w += labelWidth(value + (v.unit ? " " + v.unit : "")) * 0.85 + 6;
+  if (v.dims.length) w += labelWidth(v.dims.join("×")) * 0.8 + 14;
+  const ops = Array.isArray(v.extra?.operators) ? v.extra.operators.filter((o) => typeof o === "string") : [];
+  for (const o of ops) w += labelWidth(o) * 0.75 + 14;
+  return Math.round(w);
+}
+
 /** Extra room a node needs around its box for its label (flows draw their name below the valve). */
 export function layoutSize(v: Variable): { w: number; h: number } {
   const s = nodeSize(v);

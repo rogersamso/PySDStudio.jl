@@ -32,6 +32,9 @@ export interface CanvasState {
   /** set by an import: once the map is placed, remove its diagram's overlaps (one undoable step) */
   tidyAfterImport: boolean;
   setTidyAfterImport: (b: boolean) => void;
+  /** a short message shown over the map for a few seconds (what a paste did) */
+  notice: { text: string; seq: number } | null;
+  say: (text: string) => void;
 }
 
 let seq = 0;
@@ -59,4 +62,6 @@ export const useCanvas = create<CanvasState>((set) => ({
   setSearchOpen: (searchOpen) => set({ searchOpen }),
   tidyAfterImport: false,
   setTidyAfterImport: (tidyAfterImport) => set({ tidyAfterImport }),
+  notice: null,
+  say: (text) => set({ notice: { text, seq: ++seq } }),
 }));

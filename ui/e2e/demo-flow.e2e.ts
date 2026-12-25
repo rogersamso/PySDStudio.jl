@@ -1,6 +1,6 @@
 // The demo of docs/src/dev/demo.md, step by step on the mock engine, so a change that breaks a step
 // shows in CI: teacup (run, time cursor, slider, code, a typo and its fix), a model drawn from
-// scratch, an .mdl import tidied, a lens, export, save and reopen, focus mode, the theme, the
+// scratch (with a Duplicate), an .mdl import tidied, a lens, export, save and reopen, focus mode, the theme, the
 // overview map. The mock stands in for the engine: no Julia, no Python.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
@@ -123,9 +123,14 @@ describe("demo flow", () => {
     await page.getByTitle("Parameter (P)").click();
     await page.mouse.click(s.x - 150, s.y + 120);
     await nameIt("birth_rate");
-    await page.getByTitle("Parameter (P)").click();
-    await page.mouse.click(s.x + 150, s.y + 120);
+    // the second parameter: Duplicate (Ctrl+D) the first, rename the copy, drag it under deaths
+    await node("birth_rate").click();
+    await page.keyboard.press("ControlOrMeta+d");
+    await node("birth_rate_2").waitFor();
+    await expect.poll(() => node("birth_rate_2").getAttribute("class")).toContain("selected");
+    await page.keyboard.press("F2");
     await nameIt("lifetime");
+    await drag(await center("lifetime"), { x: s.x + 150, y: s.y + 120 });
     // the Link tool writes the dependency into the equation
     await page.getByTitle("Link (L)").click();
     await drag(await center("birth_rate"), await center("births"));
@@ -228,8 +233,12 @@ describe("demo flow", () => {
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
     while ((await theme.innerText()) !== "theme: light") await theme.click();
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("light");
+    // Auto layout → Whole map, then the view fits the model: all in view, so no overview
+    await page.getByRole("button", { name: "Auto layout" }).click();
+    await page.getByRole("menuitem", { name: /Whole map/ }).click();
+    await page.locator(".sf-map-hint", { hasText: /Laid out \d+ variables/ }).waitFor();
     await page.getByTitle("fit view").click();
-    await expect.poll(() => page.locator(".react-flow__minimap").count()).toBe(0);     // all in view: no overview
+    await expect.poll(() => page.locator(".react-flow__minimap").count()).toBe(0);
     for (let i = 0; i < 4; i++) await page.getByTitle("zoom in").click();
     await page.locator(".react-flow__minimap").waitFor();
   });

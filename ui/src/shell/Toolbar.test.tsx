@@ -9,6 +9,9 @@ import { seed } from "../test/fixtures";
 import { Toolbar } from "./Toolbar";
 import { useUi } from "./ui";
 import { useLayout } from "./layout";
+import { useCanvas } from "../canvas/state";
+import { parseFragment, recalled, remember } from "../canvas/clipboard";
+import type { Op } from "../doc/types";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -122,5 +125,30 @@ describe("Toolbar", () => {
     expect(useTool.getState().tool).toBe("stock");
     fireEvent.keyDown(window, { key: "Escape" });
     expect(useTool.getState().tool).toBe("select");
+  });
+
+  it("Cut, Copy, Paste and Duplicate: on the selection, disabled without one (Paste needs a project)", async () => {
+    seed("teacup");
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    const calls: Op[][] = [];
+    useProject.setState({ send: vi.fn(async (ops: Op[]) => { calls.push(ops); return { version: 1, applied: ops, patch: {},
+      results: ops.map((o) => (o.op === "paste" ? { ids: ["x"], components: [], renamed: {}, notes: [] } : null)) }; }) });
+    render(<Toolbar />);
+    for (const t of [/^Cut/, /^Copy/, /^Duplicate/]) expect(screen.getByTitle(t)).toHaveProperty("disabled", true);
+    expect(screen.getByTitle(/^Paste/)).toHaveProperty("disabled", false);
+    act(() => useProject.getState().select(["room_temperature"]));
+    fireEvent.click(screen.getByTitle(/^Copy/));
+    await vi.waitFor(() => expect(parseFragment(recalled())!.variables[0].id).toBe("room_temperature"));
+    fireEvent.click(screen.getByTitle(/^Duplicate/));
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    act(() => useProject.getState().select(["characteristic_time"]));
+    fireEvent.click(screen.getByTitle(/^Cut/));
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1][0]).toEqual({ op: "deleteVariable", id: "characteristic_time" });
+    remember(JSON.stringify(parseFragment(recalled())));
+    fireEvent.click(screen.getByTitle(/^Paste/));
+    await vi.waitFor(() => expect(calls).toHaveLength(3));
+    expect(calls[2][0].op).toBe("paste");
+    expect(useCanvas.getState().notice?.text).toMatch(/Pasted 1 variable/);
   });
 });
