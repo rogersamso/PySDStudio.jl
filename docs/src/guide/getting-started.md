@@ -18,6 +18,11 @@ and a status bar at the very bottom that shows whether the engine is
 connected, the document version, whether there are unsaved changes, and
 the number of errors and warnings.
 
+The editor is light or dark as your computer is. The **theme** button in
+the status bar switches between that ("theme: auto"), light and dark; the
+browser remembers the choice. A light theme usually reads better on a
+projector.
+
 ## Install
 
 You need **Julia 1.11 or later**.

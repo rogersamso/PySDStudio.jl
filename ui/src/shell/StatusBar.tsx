@@ -7,6 +7,7 @@ import { Icon } from "./icons";
 import { useTool } from "../canvas/tools";
 import { countDiagnostics } from "../panels/lib/util";
 import { AUTOSAVE_SECONDS, formatAgo, setAutosave } from "./autosave";
+import { followSystemTheme, nextChoice, useTheme } from "./theme";
 
 
 export function StatusBar() {
@@ -19,6 +20,8 @@ export function StatusBar() {
   const tool = useTool((s) => s.tool);
   const savedAt = useProject((s) => s.savedAt);
   const autosave = useUi((s) => s.autosave);
+  const theme = useTheme((s) => s.choice);
+  useEffect(() => followSystemTheme(), []);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {                    // keep "saved 10 s ago" current
     if (savedAt == null) return;
@@ -59,6 +62,10 @@ export function StatusBar() {
       {selection.length > 1 && <span className="muted">{selection.length} selected</span>}
       {tool !== "select" && <span className="muted">tool: {tool} (Esc to select)</span>}
       <span className="muted">{vars.size} variables</span>
+      <button className="sb-theme" onClick={() => useTheme.getState().setChoice(nextChoice(theme))}
+        title={`Theme: ${theme === "auto" ? "as the computer (light or dark)" : theme}. Click for ${nextChoice(theme) === "auto" ? "the computer's" : nextChoice(theme)}.`}>
+        theme: {theme}
+      </button>
       <button className={"sb-diag" + (errors ? " has-err" : warnings ? " has-warn" : "")} onClick={() => setSideTab("diagnostics")}
         title="Show diagnostics">
         <Icon.Error size={13} />{errors}<Icon.Warning size={13} />{warnings}
