@@ -257,6 +257,61 @@ never a namespace: all the sets of an unnamed model share one namespace.
   regions with ports on their edge (inputs left, outputs right); their
   connections are links between ports.
 
+### 3.5 Model fragments (copy and paste)
+
+Copy puts a **fragment** on the clipboard, as JSON text; the `paste`
+operation (§4) adds one to a model. The same JSON travels between browser
+tabs, between models and through the MCP tools.
+
+```ts
+interface Fragment {
+  format: "pysdstudio-fragment/1";
+  model?: string;                 // the model copied from (information only)
+  variables: Variable[];          // source ids and components; no deps/diagnostics;
+                                  //   a stock lists only the flows copied with it
+  components: Component[];        // components copied whole (a selected region): pasted as new components
+  dimensions: Dimension[];        // every dimension the variables use, subrange parents first
+  units: CustomUnit[];            // custom units the variables' units name
+  layout: { nodes; flows; clouds; links; regions };   // keyed by source ids (as Layout)
+}
+```
+
+- Building one (`fragment(project, ids)` in the engine, `buildFragment` in
+  `ui/src/canvas/clipboard.ts`, the same rules): `ids` are variable ids and
+  `"region:<key>"` (a component region is copied as a component with all its
+  variables, a view region as its variables). A flow whose stock is not
+  copied gets a cloud where that stock was (`layout.clouds`); links are kept
+  when both ends are copied. The UI builds fragments itself because a
+  keyboard copy has to fill the clipboard synchronously, inside the `copy`
+  event.
+- **Pasting is model logic, so it is an engine operation** (`paste`, §4):
+  the UI, the MCP server and any other client get the same renaming,
+  reference rewriting and checks, in one undoable batch. The rules:
+  - names: a name taken in the target namespace (the variables of a named
+    component, or of all unnamed ones, plus dimension and input names) gets
+    the first free `<base>_<n>` (`population` → `population_2`,
+    `population_2` → `population_3`); names that are free stay. New
+    components get a free id, name and title ("Teacup" → "Teacup 2") and no
+    `file` (the default one).
+  - references inside the fragment follow the renames (plain names within a
+    source namespace; dotted `comp.x` wherever a named component's variable
+    got a new id). References to names outside the fragment are kept; those
+    the target doesn't have are reported (and get the usual parse warning).
+  - dimensions and custom units missing in the target are added; one that
+    exists with other elements (another definition) is kept and reported. A
+    variable whose dimension is neither in the fragment nor in the target
+    makes the paste fail (400), changing nothing.
+  - stocks keep only flows pasted with them (reported); layout: the
+    fragment's centre (of its nodes) lands on `at`, everything moved by the
+    same offset (default +40, +40); nodes take `region` when given.
+- The UI aims a paste at the pointer (keyboard), the centre of the view
+  (toolbar) or a clicked spot (menus), steps 30 px right and down for each
+  repeat at the same spot, targets the component under that point, and
+  selects what was pasted. Clipboard: Ctrl+C/X/V use the browser's
+  `copy`/`cut`/`paste` events (they work over plain http); buttons use the
+  Clipboard API, falling back to `execCommand("copy")` and to a copy the
+  app keeps in `localStorage` (shared by the tabs of one origin).
+
 ## 4. Operations
 
 Every change is one operation, or a batch applied atomically
@@ -291,8 +346,16 @@ type Op =
   | { op: "setCode"; block: CodeBlock } | { op: "deleteCode"; id: string }
   | { op: "layout"; set: Partial<Layout>; auto?: boolean }             // merge: nodes/flows/clouds/regions/links by key; null deletes a key
   | { op: "setLenses"; lenses: Lens[] } | { op: "setStories"; stories: Story[] }
-  | { op: "groupByTitlePrefix"; seps?: string[] };                    // §3.4: group = title prefix (default seps "-", ":", ".")
+  | { op: "groupByTitlePrefix"; seps?: string[] }                     // §3.4: group = title prefix (default seps "-", ":", ".")
+  | { op: "paste"; fragment: Fragment; component?: string; region?: string; at?: Point };   // §3.5
 ```
+
+An operation may answer something: the `/api/ops` answer then has
+`results`, one entry per operation (`null` for most). `paste` answers
+`{ids, components, renamed, notes}`: the new variable ids (fragment order),
+the new component ids, source id → new id for the variables that got
+another id, and notes `{severity: "warning"|"info", message}` (names not in
+the model, dimensions or units kept, flows left out).
 
 In `updateVariable.set` and `updateComponent.set`, a field set to `null`
 removes that optional field (limits, title, description, nonnegative, input,
@@ -332,7 +395,8 @@ and download links can't send headers). JSON in and out. Errors: `{error: string
 | POST `/api/project/import` | `{path, into?}` (.mdl/.xmile/.stmx; folder to write) | `Project` |
 | POST `/api/project/save` | `{path?, name?}` (`name`: Save as a new model name) | `{path, name, files: string[]}` |
 | GET `/api/project/code` | | `{files: {[relpath]: string}}` (what save would write) |
-| POST `/api/ops` | `{ops, baseVersion?}` | `{version, applied: Op[], patch}` |
+| POST `/api/ops` | `{ops, baseVersion?}` | `{version, applied: Op[], patch, results?}` (§4) |
+| POST `/api/fragment` | `{ids}` (variable ids, `"region:<key>"`) | `Fragment` (§3.5) |
 | POST `/api/undo`, `/api/redo` | | `{version}` |
 | GET `/api/events` | | SSE: `ops`, `project` (project replaced: `{version, name, path, by}`), `diagnostics`, `run` |
 | POST `/api/check` | `{units?: boolean}` | `{ok, diagnostics: {[id]: Diagnostic[]}, global: Diagnostic[]}` (builds the Model) |
@@ -405,7 +469,8 @@ layout there, so the folder keeps one model.
   elements, compare runs, sliders from `limits` for parameters, CSV/XLSX
   export. Hover a node → sparkline of the last run.
 - Keyboard: S stock, F flow, A auxiliary, P parameter, K lookup, I initial,
-  D data, L link, R region, Del, Ctrl+Z/Y,
+  D data, L link, R region, Del, Ctrl+Z/Y, Ctrl+C/X/V/D (copy, cut, paste,
+  duplicate: §3.5),
   Ctrl+S, / search, Ctrl+Enter run (in the equation editor: commit, then run).
   Ctrl+S works everywhere, also while typing; the other keys are left to text
   fields while typing. A modal dialog (`aria-modal="true"`: the file dialogs)
@@ -433,6 +498,9 @@ they are live and undoable:
   (auxiliary/parameter/lookup/initial/data), `update_variable`,
   `rename_variable`, `delete_variable`, `connect_flow`, `add_component`,
   `set_dimension`, `set_time`, `set_input`, `apply_ops` (raw batch), `undo`
+- copy: `copy_variables` (`/api/fragment`: the fragment as JSON text),
+  `paste_fragment` (the `paste` op; reports renames and notes),
+  `duplicate_variables` (both, in the open model)
 - project: `new_model`, `open_model`, `import_model`, `save_model`
 - run: `run_model` (waits, returns summary: final values, min/max of key vars)
 - layout: new variables without a position are auto-placed by the UI (ELK,
