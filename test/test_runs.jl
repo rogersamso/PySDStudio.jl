@@ -199,4 +199,10 @@ end
         wait_run(ch, id)
         S.clear_runs!(S.Session(S.empty_project("fresh")))              # a session without runs: nothing to do
     end
+
+    @testset "warm-up: a tiny model builds, checks, runs and reads back, outside the session" begin
+        before = deepcopy(s.project)
+        @test S.warmup() === nothing
+        @test s.project == before
+    end
 end

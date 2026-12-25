@@ -481,3 +481,30 @@ route!("GET", "/api/runs/:id/export") do req, params, s
     HTTP.Response(200, ["Content-Type" => ctype, "Cache-Control" => "no-store",
                         "Content-Disposition" => "attachment; filename=\"$fname.$format\""], body)
 end
+
+# ---------------------------------------------------------------------------
+# warm-up
+
+"""
+    warmup()
+
+Build, check, run and read back a tiny model in a throwaway session. `studio()` does it in the
+background when it starts (with threads), so the user's first run doesn't also pay for compiling
+the engine's and PySD.jl's code (about half a minute on a laptop).
+"""
+function warmup()
+    s = Session(empty_project("warmup"))
+    c = s.project["doc"]["components"][1]["id"]
+    var(id, kind; kw...) = Dict{String,Any}("id" => id, "name" => id, "component" => c, "kind" => kind,
+                                           "dims" => Any[], (String(k) => v for (k, v) in kw)...)
+    apply_ops!(s, Any[
+        Dict("op" => "addVariable", "variable" => var("stock", "stock"; unit = "people", initialValue = "100",
+                                                     inflows = Any[], outflows = Any["outflow"])),
+        Dict("op" => "addVariable", "variable" => var("outflow", "flow"; unit = "people/yr", equation = "stock * rate")),
+        Dict("op" => "addVariable", "variable" => var("rate", "parameter"; unit = "1/yr", value = "0.1")),
+    ])
+    check_project(s.project; session = s)
+    r = Base.invokelatest(run_model, build_model(s.project; session = s); params = (; rate = 0.2))
+    JSON3.write(run_series(r, ["stock", "outflow", "rate"]))
+    return nothing
+end
