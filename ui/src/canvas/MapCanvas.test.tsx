@@ -336,9 +336,12 @@ describe("MapCanvas rename, menus, keys, search", () => {
     fireEvent.click(getByText("Auto layout"));
     expect(within(screen.getByRole("menu", { name: "Auto layout" })).getAllByRole("menuitem").map((b) => b.textContent)).toContain("Module overview");
     fireEvent.click(screen.getByText("Module overview"));
-    await vi.waitFor(() => expect(calls.length).toBe(n + 1), { timeout: 10_000 });
-    const op = calls[n][0] as Extract<Op, { op: "layout" }>;
-    expect(op.auto).toBeUndefined();
+    // the user's step, not an automatic one (placing may still send its own, auto, layouts meanwhile)
+    type L = Extract<Op, { op: "layout" }>;
+    const mine = () => calls.slice(n).map((c) => c[0]).find((o): o is L => o.op === "layout" && !(o as L).auto && !!(o as L).set.regions);
+    await vi.waitFor(() => expect(mine()).toBeTruthy(), { timeout: 10_000 });
+    const op = mine()!;
+    expect(calls.slice(n).filter((c) => c[0].op === "layout" && !(c[0] as L).auto)).toHaveLength(1);
     expect(Object.keys(op.set.regions!).sort()).toEqual(["factory", "group:Supply chain", "retailer", "wholesaler"]);
     await screen.findByText(/Arranged 3 regions by their links/);
   });
