@@ -23,17 +23,18 @@ questions or a slow moment.
    `ENV["PYSDSTUDIO_PYTHON"]` points to a Python with PySD 3.15 or newer
    (or a checkout of PySD with the Julia translator, through
    `PYSDSTUDIO_PYTHONPATH`); see [Import and export](../guide/import-export.md).
-3. Tidy the demo models once and save them, so they look good from the
+3. Lay out the demo models once and save them, so they look good from the
    first second. Their saved layouts come from the `.mdl` sketches, where
-   names overlap on the map:
-   - **teacup**: click the region title "View 1", then **Auto layout** →
-     Region (bottom left of the map), then Save (Ctrl+S). The valve no longer
-     covers the tank's value.
-   - **SIR** and **workforce**: click the region title, then **Tidy
-     overlaps**, then Save.
+   names overlap on the map. For each of **teacup**, **SIR** and
+   **workforce**: open it, click the region title "View 1", then **Auto
+   layout** → Region (bottom left of the map), then Save (Ctrl+S). Stocks and
+   flows end up in a row, nothing overlaps and no pipe bends. (**Tidy
+   overlaps** keeps the sketch but leaves pipes that bend around a stock in
+   SIR and workforce, and the valve covering teacup's tank.)
 
    This changes only the `.studio.json` files (the drawing), never the
-   equations.
+   equations. Save also rewrites the comment line at the top of `dims.jl`
+   and `names.tsv` in the editor's words; the code is the same.
 4. Make the working copy the demo will use (the reset below makes it again):
 
    ```sh
@@ -57,17 +58,24 @@ Fifteen minutes before the start:
    ```
 
    With threads, `studio()` warms up in the background for about a minute:
-   it builds and runs a tiny model so that the first run of the demo takes
-   1 to 3 seconds instead of 25 to 35. Without `-t auto` it doesn't, and
-   every run freezes the editor while it lasts.
+   it builds and runs a tiny model so that the runs of the demo take well
+   under a second. Without `-t auto` it doesn't, and every run freezes the
+   editor while it lasts. (Rehearsal, 2026-12-25: the editor answers 20
+   seconds after `studio()`; a teacup run straight away took 11.5 s, after
+   the warm-up 0.1 to 0.3 s.)
 2. Run each model once (it compiles what the warm-up didn't): teacup (Run),
-   then Open… → `SIR/SIR_dsl` → Run, then `workforce/workforce_dsl` → Run,
-   then back to teacup. Opening another model clears the runs, so the demo
-   starts with an empty runs list.
+   then Open… → `SIR/SIR_dsl` → Run (about 3 s the first time), then
+   `workforce/workforce_dsl` → Run (about 7 s), then back to teacup. Opening
+   another model clears the runs, so the demo starts with an empty runs list.
+   Also import `SIR.mdl` once and throw it away (Reset step 2 removes it):
+   the first import starts Python and takes 12 to 18 s, the next ones about
+   1.5 s.
 3. Browser: one tab only, the editor's address from the terminal. Zoom
-   **125 %** (Ctrl and +) on a 1366 × 768 or 1920 × 1080 projector; the map
-   keeps more than half of the screen. **Full screen** (F11, or the toolbar's
-   Full screen button).
+   **125 %** (Ctrl and +) on a 1920 × 1080 projector, **100 %** on a
+   1366 × 768 one (at 125 % the map is only about 330 pixels high there,
+   workforce sticks out at the top and bottom, there is little room to draw
+   the population model, and the toolbar loses its two ends). **Full screen** (F11, or the
+   toolbar's Full screen button).
 4. Status bar: **theme: light** (reads better on a projector), **autosave
    off**. Focus mode off. Results panel open.
 5. Tablet: open a tunnel to the laptop and the same address on the tablet
@@ -88,7 +96,11 @@ then open `http://127.0.0.1:8765/#token=<token>` in the tablet's browser.
 The token is the one the terminal printed (also in
 `~/.pysdstudio/server.json` on the laptop). Both screens show the same model
 and every edit appears on both. On the tablet the toolbar shows labels under
-the icons; held upright, swipe the toolbar sideways for the last buttons.
+the icons and doesn't fit: swipe it sideways for the last buttons (Code,
+Run), or use the Run button of the results panel. At 1280 pixels wide the
+side panel starts hidden: tap **‹ Panel** at the right edge of the map for
+the Inspector. In the file dialogs one tap on a file opens it (no
+double tap).
 
 **Fallback:** if the tunnel doesn't come up, skip the tablet; nothing else
 depends on it.
@@ -111,7 +123,7 @@ Teacup is open, tidied, with no runs.
 
 ### 2. Run, look, play (teacup, 2 minutes)
 
-- Click **Run** (or Ctrl+Enter). The tank fills to the cup's temperature,
+- Click **Run** (or Ctrl+Enter); it takes well under a second. The tank fills to the cup's temperature,
   the flow ribbon's width shows the heat loss, and the plot shows the
   temperature falling to the room's.
 - Drag the **time cursor** at the bottom of the map from right to left: the
@@ -134,8 +146,9 @@ run compiles the model" and wait; the next ones are instant.
   (remove the last "e" of room) and press Enter. The unknown name is
   underlined, the Inspector lists the problem, and the flow gets a dashed
   outline on the map.
-- Click **Run**: a box over the results panel says the model doesn't build
-  and which name is missing.
+- Click **Run**: a red box at the bottom left of the map says the model
+  doesn't build and which name is missing, and the failed run is red in the
+  runs list.
 - Fix the typo, Enter, **Run**: fine again. Close the error box (×) if it
   is still there.
 - *Say:* "Problems show while you type, and the Problems tab lists them all.
@@ -152,7 +165,8 @@ run compiles the model" and wait; the next ones are instant.
   `births`, Enter: a cloud on the left. Again from the stock to empty space
   on the right: `deaths`.
 - **Parameter** tool (P), click under the births valve: `birth_rate`. Then
-  select it and press **Ctrl+D** (Duplicate): a copy appears next to it;
+  select it and press **Ctrl+D** (Duplicate): a copy appears next to it
+  ("Duplicated birth_rate → birth_rate_2" over the map);
   double-click the copy, rename it `lifetime` and drag it under deaths.
   (*Say:* "copy and paste work too, also between models: Ctrl+C, Ctrl+V".)
 - **Link** tool (L), drag from `birth_rate` to `births`: the equation of
@@ -176,13 +190,16 @@ people, dollar, month or 1/yr, or define it in the Units tab"; type
 ### 5. Import an .mdl model (SIR, 2 minutes)
 
 - **Import .mdl / XMILE…**, go to `~/PySDStudio-demo-live/SIR`, choose
-  `SIR.mdl`, **Import** (about 15 to 25 seconds: Python PySD translates it).
-  Continue without saving the population model.
+  `SIR.mdl`, **Import** (about 1.5 seconds when Python was started by the
+  import made before the demo, 12 to 18 seconds otherwise: Python PySD
+  translates it). Continue without saving the population model.
 - The map is laid out from the model's own sketch; a message says how many
   symbols were moved apart because names are larger on the map than in the
   sketch.
 - Press **Ctrl+Z**: the diagram exactly as drawn, names on top of each
-  other. **Ctrl+Shift+Z**: tidied again.
+  other. **Ctrl+Shift+Z**: tidied again. (The tidied SIR has its two flows
+  bending down below the stocks; Auto layout → Region straightens it, if
+  someone asks.)
 - **Run**. Click the **contact infectivity** parameter, give it limits `0`
   and `1` in the Inspector, then move its slider: the epidemic peak moves.
 - *Say:* "The import goes through PySD's translator to Julia. The model is
@@ -194,11 +211,15 @@ step works the same.
 
 ### 6. Understand a bigger model (workforce, 2 minutes)
 
-- Open… → `workforce/workforce_dsl` → **Open this folder**. **Run**.
+- Open… → `workforce/workforce_dsl` → **Open this folder**. **Run**. The
+  whole model is in view, its names small on a laptop screen: the search
+  below zooms in.
 - Press **/**, type `hiring`, Enter: the map flies to it and selects it.
-- **Lenses** (top right of the map) → **What drives this?**: the variables
-  hiring depends on, two steps back, laid out on their own. Then **Loops
-  through this**: the feedback loops through hiring; click one to show it.
+- **Lenses** (top right of the map) → **What drives this?** (about 1.2 s):
+  the variables hiring depends on, two steps back, laid out on their own.
+  Then **Loops through this**: three feedback loops through hiring; click
+  one to show it. Their sign shows as "?" because they go through a lookup
+  (effect of pressure on hiring), whose slope the editor doesn't know.
   **Show on map** goes back. Close the lens window (×).
 - *Say:* "Lenses never move the map; you can save them, and string views
   into a story to present a model."
@@ -268,14 +289,40 @@ Between rehearsals, or after the demo:
 4. In the browser: theme light, focus mode off, results panel open, zoom
    125 %. Reload the tab with the new address and token.
 
+## Timings (rehearsal, 2026-12-25)
+
+Measured on the laptop with the real engine (`julia -t auto`), after the
+warm-up and the runs of [On the day](#On-the-day):
+
+| step | time |
+|------|------|
+| Run (teacup, SIR, workforce, population) | 0.1 s (0.2 s for the first) |
+| Slider run, after letting go | about 0.6 s |
+| Import `SIR.mdl` | 12 to 18 s the first time, about 1.5 s after |
+| Open a model | about 1 s |
+| Lens "What drives this?" | about 1.2 s |
+| Open `supply_chain` | 2 to 3 s |
+| Run right after `studio()`, before the warm-up ends | 11.5 s |
+
+The walkthrough took the same steps at 1920 × 1080, 1366 × 768 (100 % and
+125 %), 1920 × 1080 at 125 % and on a 1280 × 800 touch screen.
+
 ## Known rough edges
 
 - The very first run after `studio()` without threads takes 25 to 35
   seconds (compilation). With `julia -t auto` the warm-up hides it.
-- Importing needs Python PySD with the Julia translator; the translation
-  takes 15 to 25 seconds.
-- **Tidy overlaps** can leave a pipe with a detour around its stock (teacup
-  shows it); **Auto layout** gives a cleaner drawing of a small model.
+- Importing needs Python PySD with the Julia translator; the first
+  translation takes about 18 seconds, later ones 2 to 3.
+- **Tidy overlaps** can leave a pipe with a detour around its stock (the
+  imported SIR shows it); **Auto layout** gives a cleaner drawing of a small
+  model.
+- The lens window draws a small neighbourhood (five variables) small in the
+  middle of its pane, and a loop as one long row whose names can't be read
+  at 1920 × 1080; say what the loop is rather than zooming into it.
+- A value wider than its tank ("0.947 people" in SIR's recovered, early on)
+  touches the tank's sides.
+- After undoing every change back to the model as opened, the status bar
+  still says "unsaved changes".
 - Unknown names in an equation are warnings, not errors (they could be Julia
   values from a code block), so the map shows them dashed rather than red
   until a run fails.

@@ -316,6 +316,9 @@ The Inspector also has a "Find a variable…" box when nothing is selected.
 - Use the mouse wheel to zoom, or pinch with two fingers.
 - The buttons at the bottom left zoom in, zoom out and **fit the view** to
   the whole model.
+- A model opens with the whole of it in view. A small model (no modules, up
+  to 80 variables) always opens close enough to show its variables rather
+  than a card, even if it then sticks out a little on a small screen.
 - The small overview map at the bottom right can be dragged and scrolled
   too. It outlines the modules and fills the components, and shows the
   variables in their kind's colour (stocks plum, flows peach, the pills in
@@ -386,7 +389,9 @@ in the results panel):
 ![Tanks and ribbons after a run, with the time cursor at 1.75 minutes](../assets/guide/run-look.png)
 
 The **time cursor** at the bottom of the map chooses the moment shown; it
-starts at the final time. For an array, the tank and ribbon show the sum of
+starts at the final time, and goes back to it when another model is opened
+(which also clears the runs, the compared runs, the slider settings and the
+last **Check model**). For an array, the tank and ribbon show the sum of
 its elements.
 
 ## On a touch screen
