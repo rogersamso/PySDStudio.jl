@@ -31,6 +31,7 @@ export async function openApp(options: BrowserContextOptions = {}): Promise<Page
   page.on("pageerror", (e) => { throw e; });
   await page.goto(env().app);
   await page.getByRole("toolbar", { name: "Main toolbar" }).waitFor();
+  await viewSettled(page);
   return page;
 }
 
@@ -51,4 +52,17 @@ export async function resetEngine(fixture = "teacup") {
 /** The engine's current project (straight from the mock). */
 export async function engineProject() {
   return (await fetch(`${env().engine}/api/project`)).json();
+}
+
+/** Wait until the map's view stops moving (it fits the model, then again once regions are measured),
+ *  so that a point taken from a node's box is still on the node when the test uses it. */
+export async function viewSettled(page: Page, quiet = 400, max = 3000) {
+  const t0 = Date.now();
+  let last = "", since = Date.now();
+  while (Date.now() - t0 < max) {
+    const now = await page.evaluate(() => document.querySelector(".react-flow__viewport")?.getAttribute("style") ?? "");
+    if (now !== last) { last = now; since = Date.now(); }
+    else if (Date.now() - since >= quiet) return;
+    await page.waitForTimeout(50);
+  }
 }

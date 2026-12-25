@@ -135,7 +135,7 @@ let last: { key: string; at: Point; n: number } | null = null;
  * `first`: the step of the first one (1 for Duplicate: never on top of the original).
  */
 export function nextSpot(key: string, at: Point, first = 0): Point {
-  const again = last && last.key === key && Math.hypot(last.at.x - at.x, last.at.y - at.y) < 2;
+  const again = last && last.key === key && Math.hypot(last.at.x - at.x, last.at.y - at.y) < 10;   // (a view refitted meanwhile moves the pointer a little)
   const n = again ? last!.n + 1 : first;
   last = { key, at, n };
   return { x: Math.round(at.x + n * PASTE_STEP), y: Math.round(at.y + n * PASTE_STEP) };

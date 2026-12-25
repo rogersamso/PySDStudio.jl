@@ -131,6 +131,11 @@ describe("nextSpot", () => {
     expect(nextSpot("c", at, 1)).toEqual({ x: 130, y: 130 });
     expect(nextSpot("c", at, 1)).toEqual({ x: 160, y: 160 });
   });
+  it("counts a spot a few pixels away (a view refitted between two pastes) as the same", () => {
+    expect(nextSpot("a", { x: 100, y: 100 })).toEqual({ x: 100, y: 100 });
+    expect(nextSpot("a", { x: 106, y: 105 })).toEqual({ x: 106 + PASTE_STEP, y: 105 + PASTE_STEP });
+    expect(nextSpot("a", { x: 130, y: 105 })).toEqual({ x: 130, y: 105 });   // farther: starts over
+  });
 });
 
 describe("the clipboard", () => {
