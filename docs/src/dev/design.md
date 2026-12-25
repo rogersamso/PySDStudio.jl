@@ -470,14 +470,18 @@ layout there, so the folder keeps one model.
   diagnostics list; DSL code view (read-only `GET /api/project/code`, synced).
 - **Results:** run button, runs list, plots (uPlot) of chosen variables and
   elements, compare runs, sliders from `limits` for parameters, CSV/XLSX
-  export. Hover a node → sparkline of the last run.
+  export. Planned: hover a node → sparkline of the last run (not built yet).
 - Keyboard: S stock, F flow, A auxiliary, P parameter, K lookup, I initial,
   D data, L link, R region, Del, Ctrl+Z/Y, Ctrl+C/X/V/D (copy, cut, paste,
   duplicate: §3.5),
-  Ctrl+S, / search, Ctrl+Enter run (in the equation editor: commit, then run).
+  Ctrl+S, / search, Ctrl+Enter run (in the equation editor or a field: commit,
+  then run; `startRun` waits for operations in flight).
   Ctrl+S works everywhere, also while typing; the other keys are left to text
   fields while typing. A modal dialog (`aria-modal="true"`: the file dialogs)
-  blocks all but Ctrl+S; a non-modal window (the lens window) gets every key.
+  blocks all but Ctrl+S (Ctrl+Enter too); a non-modal window (the lens window)
+  gets every key, with the map's meaning, except that Delete and Ctrl+D do
+  nothing from its header, sidebar and footer (buttons, lists), as in the side
+  panel.
 - Unsaved changes: the browser warns before leaving the page; autosave is
   opt-in (off by default, remembered by the browser), saves 10 s after the last
   change, and never writes a project that has no folder yet.
