@@ -7,7 +7,7 @@ import type { Project, Variable } from "../doc/types";
 import { fixture } from "../test/fixtures";
 import { buildHierarchy, type Hierarchy } from "./hierarchy";
 import { computeScene } from "./build";
-import { arrangeBoxes, arrangeNested, chooseArrangement, liftEdges, overviewMetrics, regionEdges, type OBox } from "./overviewLayout";
+import { arrangeBoxes, arrangeNested, chooseArrangement, liftEdges, overviewMetrics, regionEdges, wrapLayers, type OBox } from "./overviewLayout";
 import { planAutoLayout, planOverview } from "./tidy";
 import { planPlacement } from "./autolayout";
 
@@ -69,11 +69,26 @@ describe("arrangeBoxes", () => {
     const one = await arrangeBoxes(elk, [boxes[0]], [], 10);
     expect([one.at.get("a"), one.w, one.h]).toEqual([{ x: 0, y: 0 }, 300, 200]);
   });
-  it("a long chain of layers wraps into rows", async () => {
+  it("a long chain of layers wraps into rows, read like text", async () => {
     const many = Array.from({ length: 12 }, (_, i) => ({ key: `n${String(i).padStart(2, "0")}`, w: 300, h: 200 }));
     const chain = many.slice(1).map((b, i) => ({ from: many[i].key, to: b.key, count: 1 }));
     const r = await arrangeBoxes(elk, many, chain, 100);
-    expect(r.w).toBeLessThanOrEqual(3 * r.h * 1.5);
+    expect(r.w / r.h).toBeLessThan(3);
+    expect(r.w / r.h).toBeGreaterThan(0.8);
+    // each box after the one before it: further right in its row, or in a row further down
+    for (let i = 1; i < many.length; i++) {
+      const a = r.at.get(many[i - 1].key)!, b = r.at.get(many[i].key)!;
+      expect(b.y > a.y || (b.y === a.y && b.x > a.x)).toBe(true);
+    }
+  });
+  it("wrapLayers: layers kept together, stacked in their order", () => {
+    const boxes = [{ key: "a", w: 100, h: 50 }, { key: "b", w: 100, h: 50 }, { key: "c", w: 100, h: 50 }, { key: "d", w: 100, h: 50 }];
+    // two layers of one box, then one layer of two
+    const at = new Map([["a", { x: 0, y: 0 }], ["b", { x: 200, y: 0 }], ["c", { x: 400, y: 80 }], ["d", { x: 400, y: 0 }]]);
+    const r = wrapLayers(at, boxes, 20);
+    expect(r.at.get("d")!.x).toBe(r.at.get("c")!.x);
+    expect(r.at.get("d")!.y).toBeLessThan(r.at.get("c")!.y);
+    expect(r.w).toBeGreaterThan(0);
   });
 });
 

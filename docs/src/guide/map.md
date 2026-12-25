@@ -153,8 +153,10 @@ assistant adds. It does so in two steps:
    short, and none on top of another or across a pipe.
 
 Each component is laid out inside its own region, and the regions inside
-their modules. This automatic placement is not an edit: it doesn't mark
-the model as changed, and Ctrl+Z doesn't undo it.
+their modules, arranged by the links between them (see
+[the module overview](modules.md#The-module-overview)). This automatic
+placement is not an edit: it doesn't mark the model as changed, and Ctrl+Z
+doesn't undo it.
 
 ![A model without positions, laid out by the editor](../assets/guide/auto-layout-new-model.png)
 
@@ -167,13 +169,14 @@ left of the map) and choose:
 
 | Choice | Lays out | Shown when |
 |---|---|---|
-| Whole map | every region, and the regions packed again inside their modules | always |
+| Whole map | every region, and the regions and modules arranged again by the links between them | always |
+| Module overview | only the arrangement of the regions and modules; what is inside each region moves with it, unchanged | the model has two regions or more |
 | Region: *name* | the selected region (click its title first) | a region is selected |
 | Selection (*n* variables) | the selected variables, where they are; the others stay and the selected ones move off them | two or more variables are selected |
 
 A region's menu (right-click or long-press its title) has **Auto layout**
-too. The map says how many variables it laid out, and one Ctrl+Z puts them
-all back where they were. When the result no longer fits on the screen, the
+too. The map says how many variables (or, for the module overview, regions)
+it laid out, and one Ctrl+Z puts them all back where they were. When the result no longer fits on the screen, the
 view zooms out to show all of it.
 
 ![An imported diagram as drawn](../assets/guide/auto-layout-before.png)

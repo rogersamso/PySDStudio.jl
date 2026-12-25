@@ -115,6 +115,41 @@ menu: right-click it, or long-press it on a touch screen). You can drag cards to
 the map; everything inside moves with them. The time cursor is hidden while
 the map shows cards.
 
+Between the cards and the full detail (from about 45 % to 70 % zoom), the
+variables are drawn but the links between regions would be a tangle of
+thin lines across the map. There, the links between two modules (or two
+regions of the same module) are drawn as **one thick line with the number
+of links** it stands for, the thicker the more links, with an arrowhead at
+each end that links go to. Select a variable to see its own links one by
+one; zoom in further and every link is drawn again.
+
+![Intermediate zoom: the links between modules bundled into one thick line per pair](../assets/guide/modules-bundles.png)
+
+## The module overview
+
+When a model with modules (or several regions) is opened without positions
+for its regions, for example a model written in code or opened without its
+`.studio.json`, the editor arranges the regions and modules by the links
+between them:
+
+- **in layers**, when many of them are linked: the modules that feed others
+  are on the left, the ones they feed to their right (of two modules that
+  feed each other, the one that sends more links goes first). A long chain
+  wraps into rows, so the overview stays about as wide as a screen;
+- **packed** close together, when few of them are linked (then their order
+  doesn't tell much and a compact map is easier to read).
+
+This is decided for each module's contents separately, and for the top
+level. The first picture under "Zoom in to open modules" above shows a
+large model arranged this way.
+
+A layout you saved is never rearranged by itself. To arrange the regions
+and modules again, choose **Auto layout → Module overview** (bottom left of
+the map): regions and modules move as blocks, everything inside a region
+moves with it unchanged, and one Ctrl+Z puts them back. **Auto layout →
+Whole map** also lays out every region's contents again, then arranges them
+the same way.
+
 ## The module navigator
 
 When the model has modules or several regions, a **☰ Modules** button sits
@@ -139,7 +174,8 @@ map: stocks and flows first, in straight pipes, then the other variables
 near the ones they are linked to, none on top of another. When a lens has
 no stock, the variable it is about goes in the middle with its causes and
 effects around it. A small lens is also drawn the older way (in columns)
-and keeps whichever drawing has fewer crossing arrows. The layout runs in
+and keeps whichever drawing has fewer crossing arrows. A feedback loop is
+drawn as a circle instead (see "Loop lenses" below). The layout runs in
 the background, so a large lens never freezes the window.
 
 ![A lens: what drives heat_loss_to_room](../assets/guide/lens.png)
@@ -151,7 +187,7 @@ then in the lens window:
 |---|---|
 | What drives this? | the variables it depends on, two steps back |
 | What does this affect? | the variables that depend on it, two steps forward |
-| Loops through this | a list of the feedback loops through it (up to 60), each marked R (reinforcing), B (balancing) or ? (unknown); click one to show it. A lookup on the way counts as + when its points only rise, − when they only fall, and ? otherwise |
+| Loops through this | a list of the feedback loops through it (up to 60), each marked R (reinforcing), B (balancing) or ? (unknown); click one to show it (see "Loop lenses" below). A lookup on the way counts as + when its points only rise, − when they only fall, and ? otherwise |
 | Path to… + Go | the paths from it to the variable you type |
 
 Under **Filter** you can instead show all the variables of some kinds, of a
@@ -161,6 +197,28 @@ most 600 variables.
 
 For "what drives" and "what affects" lenses, the ↑ and ↓ buttons in the
 lens header change how many steps back and forward it goes.
+
+### Loop lenses
+
+A feedback loop is drawn the way system dynamics textbooks draw one: its
+variables in order **round a circle**, clockwise, starting at the top with
+the variable you asked about; the arrows follow the circle; in the middle,
+**R** (reinforcing), **B** (balancing) or **?** (polarity unknown) inside an
+arrow that turns the way the loop runs.
+
+- A stock and its flow that follow each other on the loop stay a straight
+  pipe across the circle, with the cloud (or the other stock) at its open
+  end; a variable between them on the loop sits just beside the pipe, and a
+  flow going back between the same two stocks runs beside the other one.
+- Variables that only touch the loop (the far end of a pipe, for instance)
+  go outside the circle, next to what they touch.
+- Tick **Other loops through *name*** in the lens header to add the other
+  loops through that variable (the shortest six): the loop you chose stays
+  the circle and the others run round it, outside.
+
+![A loop lens: the loop through hiring as a circle, R in the middle](../assets/guide/loop-lens.png)
+
+![The same loop with the other loops through hiring around it](../assets/guide/loop-lens-others.png)
 
 Inside a lens:
 

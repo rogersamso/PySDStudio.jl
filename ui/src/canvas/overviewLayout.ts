@@ -61,8 +61,8 @@ export function chooseArrangement(n: number, edges: OEdge[]): Arrangement {
 
 const NO_PAD = "[top=0,left=0,bottom=0,right=0]";
 /** A layered arrangement of more than WRAP_MIN boxes, WRAP_RATIO times wider than tall or more, is
- *  wrapped into rows. */
-export const WRAP_RATIO = 3, WRAP_MIN = 3;
+ *  wrapped into rows (wrapLayers). */
+export const WRAP_RATIO = 2, WRAP_MIN = 3;
 
 /**
  * Top-left positions for boxes of the given sizes, `gap` apart, and the size of the whole: layered
@@ -95,12 +95,7 @@ export async function arrangeBoxes(elk: ELK, boxes: { key: string; w: number; h:
   } else {
     root = { id: "root", children, layoutOptions: { "elk.algorithm": "rectpacking", "elk.padding": NO_PAD, "elk.spacing.nodeNode": String(gap), "elk.aspectRatio": "1.6" } };
   }
-  let g = await elk.layout(root);
-  // a long chain of layers, much wider than tall, wraps into rows (so the overview fits a screen)
-  if (how === "layered" && boxes.length > WRAP_MIN && (g.width ?? 0) > WRAP_RATIO * (g.height ?? 1)) {
-    g = await elk.layout({ ...root, children: boxes.map((b) => ({ id: b.key, width: b.w, height: b.h })),
-      layoutOptions: { ...root.layoutOptions, "elk.layered.wrapping.strategy": "MULTI_EDGE", "elk.aspectRatio": "1.6" } });
-  }
+  const g = await elk.layout(root);
   const at = new Map<string, Point>();
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const c of g.children ?? []) {
@@ -109,7 +104,65 @@ export async function arrangeBoxes(elk: ELK, boxes: { key: string; w: number; h:
     x1 = Math.max(x1, (c.x ?? 0) + (c.width ?? 0)); y1 = Math.max(y1, (c.y ?? 0) + (c.height ?? 0));
   }
   for (const q of at.values()) { q.x = Math.round(q.x - x0); q.y = Math.round(q.y - y0); }
-  return { at, w: Math.round(x1 - x0), h: Math.round(y1 - y0), how };
+  const out = { at, w: Math.round(x1 - x0), h: Math.round(y1 - y0), how };
+  // a long chain of layers, much wider than tall, wraps into rows (so the overview fits a screen)
+  return how === "layered" && boxes.length > WRAP_MIN && out.w > WRAP_RATIO * out.h ? { ...wrapLayers(out.at, boxes, gap), how } : out;
+}
+
+/**
+ * Layers (the columns of a layered arrangement, left to right) cut into rows read like text: the
+ * first layers in the top row, the next below, each layer's boxes stacked in their order. The
+ * number of rows is the one that brings the whole closest to 1.6 times as wide as tall.
+ */
+export function wrapLayers(at: Map<string, Point>, boxes: { key: string; w: number; h: number }[], gap: number): { at: Map<string, Point>; w: number; h: number } {
+  const size = new Map(boxes.map((b) => [b.key, b]));
+  // layers: boxes whose left edges are within a gap of each other, left to right
+  const byX = [...at].sort((a, b) => a[1].x - b[1].x || a[1].y - b[1].y);
+  const layers: string[][] = [];
+  let lastX = -Infinity;
+  for (const [k, q] of byX) {
+    if (q.x - lastX > gap / 2) layers.push([]);
+    layers[layers.length - 1].push(k);
+    lastX = q.x;
+  }
+  for (const l of layers) l.sort((a, b) => at.get(a)!.y - at.get(b)!.y);
+  const lw = layers.map((l) => Math.max(...l.map((k) => size.get(k)!.w)));
+  const lh = layers.map((l) => l.reduce((s, k) => s + size.get(k)!.h, 0) + gap * (l.length - 1));
+  /** rows of consecutive layers, each about `width` wide */
+  const cut = (width: number) => {
+    const rows: number[][] = [[]];
+    let x = 0;
+    layers.forEach((_, i) => {
+      if (rows[rows.length - 1].length && x + lw[i] > width) { rows.push([]); x = 0; }
+      rows[rows.length - 1].push(i);
+      x += lw[i] + gap;
+    });
+    return rows;
+  };
+  const measure = (rows: number[][]) => ({
+    w: Math.max(...rows.map((r) => r.reduce((s, i) => s + lw[i], 0) + gap * (r.length - 1))),
+    h: rows.reduce((s, r) => s + Math.max(...r.map((i) => lh[i])), 0) + gap * (rows.length - 1),
+  });
+  const total = lw.reduce((s, w) => s + w, 0) + gap * (layers.length - 1);
+  let best: number[][] = [layers.map((_, i) => i)], bestCost = Infinity;
+  for (let k = 1; k <= layers.length; k++) {
+    const rows = cut(Math.max(...lw, total / k));
+    const m = measure(rows);
+    const cost = Math.abs(Math.log(m.w / m.h / 1.6));
+    if (cost < bestCost - 1e-9) { best = rows; bestCost = cost; }
+  }
+  const out = new Map<string, Point>();
+  let y = 0;
+  for (const r of best) {
+    let x = 0;
+    for (const i of r) {
+      let yy = y;
+      for (const k of layers[i]) { out.set(k, { x, y: yy }); yy += size.get(k)!.h + gap; }
+      x += lw[i] + gap;
+    }
+    y += Math.max(...r.map((i) => lh[i])) + gap;
+  }
+  return { at: out, ...measure(best) };
 }
 
 export interface Nested { w: number; h: number; place: (x: number, y: number) => void; /** how each module (and "" the top) was arranged */ how: Map<string, Arrangement> }

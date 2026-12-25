@@ -11,7 +11,9 @@ overlaps draw, and how good the result is. The user's side is in
 | A region with nothing placed (a DSL model built in code, a model opened without its `.studio.json`, a new component an assistant made) | two-phase layout of the region, regions packed in their modules (`planPlacement`, `autolayout.ts`) | `layout` with `auto: true` |
 | New variables in a region that has positions (an MCP tool, another client's edit, an engine patch) | incremental placement (`placeNear`, `autolayout.ts`) | `layout` with `auto: true` |
 | The user chooses Auto layout → whole map, a region or the selection | two-phase layout of that scope (`tidy.ts`) | `layout`, undoable |
-| A lens opens, or its structure changes | two-phase layout with the lens options (`lensLayout.ts`) | none: positions live in the lens only |
+| A lens opens, or its structure changes | two-phase layout with the lens options, or a loop's circle (`lensLayout.ts`, `loopLayout.ts`) | none: positions live in the lens only |
+| A model with regions none of which has a position (fresh case of the first row) | the regions and modules arranged by their links (`arrangeNested`, `overviewLayout.ts`) | part of the same `layout` with `auto: true` |
+| The user chooses Auto layout → Module overview | the same arrangement of the regions as drawn; their contents move with them (`planOverview`, `tidy.ts`) | `layout`, undoable |
 | The user chooses Tidy overlaps, or an import has overlaps | VPSC overlap removal with pipe ties (`tidyOverlaps.ts`) | `layout`, undoable |
 
 An `auto` operation leaves the project's `dirty` flag and the undo history
@@ -77,8 +79,102 @@ workers, with two options (`LOptions`):
   (`graphMetrics`), shorter links on a tie. A loop of two chains, for
   example, crosses less drawn in one row than as two stacked chains.
 
-A loop lens is drawn like any other; a circular drawing of loops is
-planned (R2), not built.
+A loop lens (`LOptions.loop`, the loop's variables in order) is drawn as a
+circle instead, by `loopLayout.ts` (dispatched in the worker by
+`layoutJob.ts`):
+
+1. **Runs.** The loop is cut into runs: consecutive variables that a pipe
+   joins (a stock and its flow) form one run, every other variable is a run
+   of its own; the first run starts where the loop isn't joined by a pipe.
+   Two runs with one variable between them whose ends a pipe joins (a stock,
+   what drives its outflow, the outflow) become one run with that variable
+   as a *bump* (`joinRuns`). A flow at the end of a run that runs between
+   two stocks of it which another flow already joins (a flow back) is set
+   *parallel* to that flow. The clouds (or stocks off the loop) at the open
+   ends of a run's first and last flows continue the run.
+2. **The circle.** Each run gets an arc as long as it is along the circle
+   plus 46 px; the radius is the sum over 2π (at least 110 px, and at least
+   half the longest run). Runs go clockwise (screen coordinates) from the
+   top: the longest chain is centred at the top, or with no chain the first
+   variable. A run lies flat where the circle runs across and upright at the
+   sides (orientation and angles are settled together in a few rounds). A
+   single variable sits on the circle; a chain is a chord, its ends on the
+   circle, its pipes straight; a bump sits just outside the chain over its
+   gap, a parallel flow inside it, level with both stocks.
+3. **The middle.** A square in the middle (the polarity mark's room, as
+   large as the ring allows) is an obstacle while VPSC removes overlaps
+   along the ring (straight pipe legs tied, as in Tidy overlaps).
+4. **Neighbours.** Every other variable of the lens (other loops through the
+   same variable, the far ends of pipes) goes outside: one ring of 100 px
+   further out per step away from the loop (breadth first), at the circular
+   mean of the angles of what it touches, smoothed over 30 rounds so a path
+   between two loop variables spreads between them. A valve off the loop
+   whose stock is on the circle goes straight out from that stock (along x
+   or y, whichever points away from the middle), a second one the same way
+   beside it, its cloud further out; any other valve gets its clouds level
+   with it. VPSC then removes overlaps, the circle fixed.
+5. **Bends.** Each information link between consecutive loop variables gets
+   the bend (`linkGeometry`'s) whose curve has the sagitta of the circle's
+   arc over that chord, bulging outwards (at most 0.9); a stock's link to
+   its own flow arcs clear of the pipe (0.8, outwards), a link to or from a
+   bump or parallel flow nearly straight (0.2). On a loop that is a single
+   chain the closing arrow arcs over the chain and the mark sits under it.
+
+The lens draws the mark (R, B or ?, `loopPolarity`) at the circle's centre
+in its viewport (`LoopMark.tsx`) and uses the returned bends for the loop's
+links. "Other loops through *x*" (`LensQuery` `others`) adds the shortest
+six other loops through the loop's first variable, stopping past 60
+variables (`OTHER_LOOPS`, `OTHER_LOOPS_MAX_VARS`).
+
+## The module overview (`ui/src/canvas/overviewLayout.ts`)
+
+Regions (components and views) and modules are arranged by the links
+between them: every dependency and pipe between variables of two regions
+counts once (`regionEdges`). Modules are arranged inside out
+(`arrangeNested`): a module's children (regions and submodules) are
+arranged by the links lifted to them (`liftEdges`: a link between two
+regions counts for the two children of the module that hold them), the
+module's size is theirs plus its padding and title band; the top level
+likewise. For each set of siblings, `chooseArrangement` picks:
+
+- **layered** when the linked pairs number at least half the siblings
+  (rounded up, less one): ELK layered, left to right, with one edge per
+  linked pair in the direction with more links (so what feeds the other is
+  on its left; a tie goes by name), network simplex placement, the
+  components' order breaking ties. When more than three boxes end up twice
+  as wide as tall or more, the layers (ELK's columns) are cut into rows read
+  like text (`wrapLayers`): the first layers in the top row, the next ones
+  below, the number of rows the one that brings the whole closest to 1.6
+  times as wide as tall;
+- **packed** otherwise: ELK's rectangle packing (aspect ratio 1.6). With few
+  links an arrangement by links would only spread the boxes out.
+
+The gaps are those the grid used: 160 px inside a module, 320 px at the top
+level. It runs in ELK's web workers (`getElk`).
+
+It is used when a model is opened with no region placed (`planPlacement`,
+inside the same automatic `layout` as the variables), by Auto layout →
+Whole map (`planAutoLayout` `{all: true}`, after laying out each region),
+and by Auto layout → Module overview (`planOverview`, scope
+`{overview: true}`), which takes the regions as drawn and moves each with
+everything in it (variables, clouds, saved pipe bends), its size kept. A
+saved layout is never rearranged otherwise. (`planPlacement`'s option
+`overview: "grid"` keeps the old rows of `packNested`, for comparison.)
+
+### Bundled links
+
+At intermediate zoom (`FULL_ZOOM` 0.45 to `BUNDLE_ZOOM` 0.7, every region
+open) `SceneBuilder.build` with `bundle` replaces the information links
+between regions by one `agg` edge per unordered pair (`bundle:<a>-><b>`):
+the two sides are the ends' ancestors just under the innermost module that
+holds both (`bundleEnds`; two regions of one module, two submodules of one
+module, or two top-level modules), `count` links in all and `back` of them
+the other way (`bundleCounts`). Every link counts, whether its regions are
+in view or not; the links of selected variables stay drawn one by one.
+The card links (zoomed out) are one per pair the same way. Both are drawn
+as thick as `aggWidth(count)` (2 px + 2.2 px × log₂ count, on screen) with
+the count in the middle and an arrowhead at each end that links go to;
+`?nobundle` in the address turns bundling off.
 
 ## Tidy overlaps and pipes
 
@@ -108,7 +204,10 @@ free spot. A new flow with an open end gets its clouds beside the valve.
 
 `ui/src/canvas/layoutMetrics.ts` measures a drawing: overlapping boxes (as
 drawn, so names count: they are inside the boxes), crossing lines
-(information links and pipe legs, as straight lines), the total length of
+(information links and pipe legs, as straight lines, or a bent link along
+its curve in eight pieces when the bends are given), lines drawn over
+another variable's box (*lines over names*, once per line and box), the
+total length of
 the information links, level stocks (pairs of stocks joined by a flow with
 the same centre height), pipe *detours* (pipes, routed as the map routes
 them, at least 20 px longer than the shortest orthogonal line between
@@ -194,6 +293,67 @@ middle where a neighbourhood has no stock (*workforce-import*); where the
 focus is a flow its chain decides, as before. A lens takes about 1.5 to 2.5
 times as long as with the layered layout (small ones are drawn twice),
 typically 50 to 150 ms in Node, in a worker in the browser.
+
+### Loop lenses
+
+The second part of `lensQuality.test.ts` takes up to eight distinct loops
+of three variables or more of each fixture, and the first three again with
+the other loops through their first variable, and lays each out as the
+loop lens did before (the two-phase layout above, `compare` included) and
+as a circle. Links are measured as drawn: with the bends the lens gives
+them (the circle's, else the map's default bends). It checks no overlaps,
+a round drawing (mean aspect at most 2, and no worse than before), at most
+12 more crossings on a model, and fewer crossings and fewer lines over
+names in all. `LAYOUT_REPORT=1 npx vitest run src/canvas/lensQuality.test.ts`
+prints (before → **circle**; aspect: the drawing's long side over its short
+side):
+
+| loops of | lenses | boxes | overlaps | crossings | lines over names | level stocks | pipe detours | aspect, mean (worst) |
+|---|---|---|---|---|---|---|---|---|
+| workforce-import | 3 | 29 | 0 → **0** | 1 → **0** | 11 → **2** | 1/1 → **1/1** | 0 → **0** | 4.73 (7.75) → **1.60 (1.73)** |
+| workforce-import + other loops | 3 | 39 | 0 → **0** | 1 → **2** | 6 → **5** | 3/3 → **1/3** | 0 → **0** | 2.13 (2.28) → **1.36 (1.41)** |
+| components | 6 | 84 | 0 → **0** | 11 → **0** | 11 → **6** | 0/0 → **0/0** | 0 → **0** | 1.97 (2.76) → **1.30 (1.40)** |
+| components + other loops | 3 | 78 | 0 → **0** | 34 → **2** | 23 → **12** | 0/0 → **0/0** | 0 → **2** | 2.39 (4.98) → **1.44 (1.85)** |
+| synthetic-2000 | 8 | 78 | 0 → **0** | 1 → **4** | 18 → **16** | 15/15 → **10/15** | 0 → **4** | 5.97 (10.56) → **1.39 (1.77)** |
+| synthetic-2000 + other loops | 3 | 51 | 0 → **0** | 13 → **25** | 32 → **21** | 15/15 → **11/15** | 0 → **3** | 3.41 (3.45) → **1.45 (1.74)** |
+
+The long rows are gone (mean aspect 2 to 6 → 1.3 to 1.6), crossings fall
+from 61 to 33 in all and lines over names from 101 to 62. The cost is on
+*synthetic-2000*, whose loops run through stocks joined by flows both ways
+(a stock-and-flow network, which the old drawing laid out as straight rows
+of chains): a circle can't keep all of those pipes straight and level, so
+it has more crossings with the other loops (13 → 25), fewer level stocks
+and a few pipe detours. A circle takes a few milliseconds (no ELK).
+
+### Module overview
+
+`overviewQuality.test.ts` opens each fixture without positions
+(`planPlacement`) with the old rows of regions (`overview: "grid"`,
+`packNested`) and with the arrangement by links, and measures every
+module's children and the top level (`overviewMetrics`): overlapping
+boxes, crossing links (one straight line per linked pair, centre to
+centre), links against the reading order (into a box above the source's
+row, or in its row and further left), the links' length (times their
+count) and the drawing's shape. It checks no overlaps, no more links going
+backwards and at most two more crossings. `LAYOUT_REPORT=1 npx vitest run
+src/canvas/overviewQuality.test.ts` prints (rows → **by links**):
+
+| model | boxes | links | overlaps | crossings | links going backwards | link length × count (px) | long side / short side | size (1000 px) |
+|---|---|---|---|---|---|---|---|---|
+| components | 3 | 4 | 0 → **0** | 0 → **0** | 2 → **2** | 4122 → **4064** | 1.67 → **1.67** | 2 × 1 → **2 × 1** |
+| modules-2000 | 108 | 237 | 0 → **0** | 29 → **31** | 124 → **68** | 745352 → **891363** | 1.68 → **2.04** | 25 × 15 → **33 × 16** |
+| synthetic-2000 | 15 | 77 | 0 → **0** | 244 → **178** | 39 → **23** | 673813 → **525276** | 1.98 → **1.26** | 21 × 11 → **16 × 13** |
+
+(*Boxes* counts each module's children and the top-level boxes; *synthetic-2000*
+has no modules, so its 15 regions are one level.) Links going backwards
+fall by 40 to 45 % where there are enough of them to arrange
+(*components*' three regions feed each other in a circle: any order has
+two going back). On *synthetic-2000*, whose regions are densely linked,
+crossings fall by a quarter and the links get shorter; on *modules-2000*,
+whose modules are few links apart, the layers spread it out: links are
+longer, the map about a third wider, and crossings about the same. The
+time is that of laying out every region (the arrangement itself is a
+small part of it).
 
 ### Tidy overlaps
 

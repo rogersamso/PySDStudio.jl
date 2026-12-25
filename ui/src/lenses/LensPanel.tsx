@@ -275,7 +275,7 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
   }, [members, vars]);
   const [positions, setPositions] = useState<Map<string, Point> | null>(null);
   // a loop lens: the circle (its middle gets the polarity mark) and the bends that keep the arrows on it
-  const [circle, setCircle] = useState<{ at: Point; bends: Record<string, number> } | null>(null);
+  const [circle, setCircle] = useState<{ at: Point; r: number; bends: Record<string, number> } | null>(null);
   const [tooMany, setTooMany] = useState(false);
   const loopKey = members.loop?.join(" ") ?? "";
   useEffect(() => {
@@ -286,7 +286,7 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
     lensLayout(ids, useProject.getState().vars, members.focus, members.loop).then((r) => {
       if (!live) return;
       setPositions(r.positions);
-      setCircle(r.circle ? { at: { x: r.circle.x, y: r.circle.y }, bends: r.bends ?? {} } : null);
+      setCircle(r.circle ? { at: { x: r.circle.x, y: r.circle.y }, r: r.circle.r, bends: r.bends ?? {} } : null);
     });
     return () => { live = false; };
   }, [structure, loopKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -423,7 +423,7 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
         proOptions={{ hideAttribution: true }}
       >
         <Background gap={24} size={1} />
-        {circle && polarity && <LoopMark at={circle.at} pol={polarity} />}
+        {circle && polarity && <LoopMark at={circle.at} pol={polarity} size={Math.round(Math.max(56, Math.min(150, circle.r * 0.55)))} />}
       </ReactFlow>
       {menu && <NodeMenu menu={menu} onClose={closeMenu} />}
       <div className="sf-lens-foot">
