@@ -37,6 +37,9 @@ started from Julia with `studio()`.
   values with sliders, and replay the last run on the map. Export results to
   CSV or XLSX.
 - Import `.mdl` and XMILE models with their diagram layout.
+- Export a model to XMILE 1.0 (Export → XMILE…, or the MCP tool
+  `export_xmile`) for other system dynamics tools and Python PySD, with its
+  diagram. What XMILE can't say is listed, and marked in the file.
 - Models are saved as plain PySD.jl code. An unchanged model saves to the same
   bytes, so project folders work well with git.
 - Undo and redo every edit, also the edits of an AI assistant. Undoing back to
