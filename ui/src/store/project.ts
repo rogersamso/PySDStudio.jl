@@ -2,7 +2,7 @@
 // operations (send), and come back as patches (from the reply or the event stream).
 import { create } from "zustand";
 import { api, subscribe } from "../api/client";
-import type { Op, Patch, Project, RunRecord, ServerEvent, Variable } from "../doc/types";
+import type { Op, OpsAnswer, Patch, Project, RunRecord, ServerEvent, Variable } from "../doc/types";
 
 export interface ProjectState {
   project: Project | null;
@@ -16,7 +16,8 @@ export interface ProjectState {
   savedAt: number | null;
 
   load: (p: Project) => void;
-  send: (ops: Op[]) => Promise<void>;
+  /** send operations; resolves with the engine's answer, or null when it refused them (error set) */
+  send: (ops: Op[]) => Promise<OpsAnswer | null>;
   select: (ids: string[]) => void;
   setError: (e: string | null) => void;
   setActiveRun: (id: string | null) => void;
@@ -113,8 +114,10 @@ export const useProject = create<ProjectState>((set, get) => ({
         const np = applyPatch(p, r.patch, r.version);
         set({ project: np, vars: index(np) });
       }
+      return r;
     } catch (e) {
       set({ error: (e as Error).message });
+      return null;
     } finally {
       inflight.delete(pending);
       done();
