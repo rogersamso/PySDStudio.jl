@@ -521,4 +521,20 @@ describe("MapCanvas auto-placement", () => {
     expect(op.auto).toBe(true);                       // computed positions: not an edit
     expect(Object.keys(op.set.nodes!)).toEqual(["new_aux"]);
   });
+
+  it("a model opened without positions is fitted once it is laid out", async () => {
+    const p = seed("components");
+    const bare = { ...p, layout: { ...p.layout, nodes: {}, flows: {}, clouds: {}, links: {}, regions: {} } } as Project;
+    act(() => useProject.getState().load(bare));
+    calls = spySend();
+    const { container } = render(<MapCanvas />);
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0), { timeout: 10_000 });
+    const placed = (calls[0][0] as Extract<Op, { op: "layout" }>).set.nodes!;
+    const onScreen = () => {
+      const m = /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([\d.]+)\)/.exec((container.querySelector(".react-flow__viewport") as HTMLElement).style.transform);
+      const [tx, ty, z] = [Number(m![1]), Number(m![2]), Number(m![3])];
+      return Object.values(placed).every((q) => q.x * z + tx >= 0 && q.x * z + tx <= 800 && q.y * z + ty >= 0 && q.y * z + ty <= 600);
+    };
+    await vi.waitFor(() => expect(onScreen()).toBe(true), { timeout: 5_000 });
+  });
 });

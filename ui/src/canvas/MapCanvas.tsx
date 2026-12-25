@@ -194,15 +194,23 @@ function MapInner() {
 
   useEffect(() => { updateVisibleRegions(); }, [project, updateVisibleRegions]);
 
-  // fit the view once per loaded project
+  // fit the view once per loaded project; a project still being laid out (no positions yet) is fitted
+  // again when its placement lands, unless the user moved the map meanwhile
   const fitted = useRef<Project | null>(null);
+  const refitAfterPlacing = useRef(false);
+  const viewTouched = useRef(false);
+  const fitAll = useCallback(() => {
+    requestAnimationFrame(() => rf.fitView({ padding: 0.12, duration: 0, maxZoom: 1.1 }).then(updateVisibleRegions));
+  }, [rf, updateVisibleRegions]);
   useEffect(() => {
     if (!project || !nodes.length) return;
     const f = fitted.current;
     if (f && f.name === project.name && f.path === project.path && project.version >= f.version) return;
     fitted.current = project;
-    requestAnimationFrame(() => rf.fitView({ padding: 0.12, duration: 0, maxZoom: 1.1 }).then(updateVisibleRegions));
-  }, [project, nodes.length, rf, updateVisibleRegions]);
+    viewTouched.current = false;
+    refitAfterPlacing.current = unplaced(project, useCanvas.getState().placed).length > 0;
+    fitAll();
+  }, [project, nodes.length, fitAll]);
 
   // ---- auto-placement of variables with no position -------------------------------
   const placing = useRef(false);
@@ -220,6 +228,10 @@ function MapInner() {
       for (const [k, q] of Object.entries(plan.clouds)) local["cloud:" + k] = q;
       useCanvas.getState().setPlaced(local);
       placing.current = false;
+      if (refitAfterPlacing.current) {
+        refitAfterPlacing.current = false;
+        if (!viewTouched.current) setTimeout(fitAll, 60);   // once the placed nodes are drawn and measured
+      }
       // persist once: the visible client writes, after a random delay so two tabs don't both write
       if (document.visibilityState !== "visible") return;
       await new Promise((r) => setTimeout(r, 80 + Math.random() * 500));
@@ -239,7 +251,7 @@ function MapInner() {
       await useProject.getState().send([{ op: "layout", auto: true, set: { nodes: nodesSet, clouds, regions } }]);
       dropPlaced([...Object.keys(nodesSet), ...Object.keys(clouds).map((k) => "cloud:" + k)]);
     })().catch((e) => { placing.current = false; useProject.getState().setError(String(e)); });
-  }, [project, vars, placed]);
+  }, [project, vars, placed, fitAll]);
 
   // ---- an import's diagram: remove its overlaps once, when every variable has a position ----------
   const tidyAfterImport = useCanvas((s) => s.tidyAfterImport);
@@ -557,7 +569,8 @@ function MapInner() {
   useEffect(() => {
     if (camera) rf.setViewport({ x: camera.x, y: camera.y, zoom: camera.zoom }, { duration: 700 });
   }, [camera, rf]);
-  const onMoveEnd = useCallback((_: unknown, vp: { x: number; y: number; zoom: number }) => {
+  const onMoveEnd = useCallback((e: unknown, vp: { x: number; y: number; zoom: number }) => {
+    if (e) viewTouched.current = true;          // the user's own pan or zoom (a fit or a fly has no event)
     useCanvas.setState({ viewport: { x: vp.x, y: vp.y, zoom: vp.zoom } });
     updateVisibleRegions();
   }, [updateVisibleRegions]);
