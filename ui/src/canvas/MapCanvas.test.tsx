@@ -538,8 +538,11 @@ describe("MapCanvas modules and navigator", () => {
 
   it("a card counts one of a kind in the singular", async () => {
     const { container } = await renderMap("teacup");
-    act(() => useCanvas.getState().requestCamera({ x: 0, y: 0, zoom: 0.05 }));
-    await vi.waitFor(() => expect(container.querySelector(".sf-island-card")).toBeTruthy(), { timeout: 10_000 });
+    // asked again until it holds: the opening fit (a frame and a timer later) may still move the camera
+    await vi.waitFor(() => {
+      if (!container.querySelector(".sf-island-card")) act(() => useCanvas.getState().requestCamera({ x: 0, y: 0, zoom: 0.05 }));
+      expect(container.querySelector(".sf-island-card")).toBeTruthy();
+    }, { timeout: 10_000, interval: 200 });
     const counts = [...container.querySelector(".sf-card-counts")!.querySelectorAll("span")].map((e) => e.textContent);
     expect(counts).toEqual(["1 stock", "1 flow", "5 variables"]);
   });
@@ -568,6 +571,22 @@ describe("MapCanvas auto-placement", () => {
     const op = calls[0][0] as Extract<Op, { op: "layout" }>;
     expect(op.auto).toBe(true);                       // computed positions: not an edit
     expect(Object.keys(op.set.nodes!)).toEqual(["new_aux"]);
+  });
+
+  it("a new, empty model is not fitted onto the first symbol drawn in it", async () => {
+    const p = seed("teacup");
+    const empty = { ...p, doc: { ...p.doc, variables: [] }, layout: { ...p.layout, nodes: {}, flows: {}, clouds: {}, links: {}, regions: {} } } as Project;
+    act(() => useProject.getState().load(empty));
+    calls = spySend();
+    const { container } = render(<MapCanvas />);
+    const transform = () => (container.querySelector(".react-flow__viewport") as HTMLElement).style.transform;
+    await vi.waitFor(() => expect(transform()).toMatch(/translate/));
+    const before = transform();
+    const stock = { id: "s", name: "s", component: "teacup_view", kind: "stock" as const, dims: [], unit: "", initialValue: "1", inflows: [], outflows: [] };
+    act(() => useProject.getState().load({ ...empty, version: empty.version + 1,
+      doc: { ...empty.doc, variables: [stock] }, layout: { ...empty.layout, nodes: { s: { x: 3000, y: 2000 } } } } as unknown as Project));
+    await new Promise((r) => setTimeout(r, 600));          // longer than the fit's frame + retries
+    expect(transform()).toBe(before);
   });
 
   it("a model opened without positions is fitted once it is laid out", async () => {

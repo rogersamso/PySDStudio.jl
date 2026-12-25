@@ -244,9 +244,12 @@ function MapInner() {
     }, 30));
   }, [rf, storeApi, updateVisibleRegions]);
   useEffect(() => {
-    if (!project || !nodes.length) return;
+    if (!project) return;
     const f = fitted.current;
     if (f && f.name === project.name && f.path === project.path && project.version >= f.version) return;
+    // a new, empty model has nothing to fit: the view must not jump onto the first symbol drawn in it
+    if (!project.doc.variables.length) { fitted.current = project; viewTouched.current = false; return; }
+    if (!nodes.length) return;
     fitted.current = project;
     viewTouched.current = false;
     refitAfterPlacing.current = unplaced(project, useCanvas.getState().placed).length > 0;

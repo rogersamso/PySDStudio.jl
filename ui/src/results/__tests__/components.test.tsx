@@ -302,8 +302,10 @@ describe("ResultsPanel", () => {
     render(<ResultsPanel />);
     await vi.waitFor(() => expect(useProject.getState().activeRun).toBe("1"));
     await screen.findByTestId("results-plot");
-    const opts = uplot.instances.at(-1)!.opts as { series: { label: string }[] };
-    expect(opts.series.map((s) => s.label)).toEqual(["time", "teacup_temperature"]);
+    await vi.waitFor(() => {                          // the plot is made once the series have arrived
+      const opts = uplot.instances.at(-1)!.opts as { series: { label: string }[] };
+      expect(opts.series.map((s) => s.label)).toEqual(["time", "teacup_temperature"]);
+    });
     expect(api.series).toHaveBeenCalledWith("1", ["teacup_temperature"]);
   });
 
