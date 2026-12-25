@@ -62,7 +62,7 @@ describe("map copy and paste", () => {
     expect(op.fragment.variables).toHaveLength(2);
     expect(op.at).toEqual({ x: 580, y: 410 });
     expect(op.component).toBe("teacup_view");          // the region under the copy
-    await vi.waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Pasted 1 variable; renamed room_temperature → room_temperature_2/));
+    await vi.waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/^Duplicated room_temperature → room_temperature_2$/));
     expect(useProject.getState().selection).toEqual(["room_temperature_2"]);
     fireEvent.contextMenu(node("cooling_effect"), { clientX: 50, clientY: 50 });
     fireEvent.click(menu().getByText("Cut"));
