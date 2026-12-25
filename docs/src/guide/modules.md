@@ -134,6 +134,14 @@ automatically, so you can study it without rearranging the map. Open the
 lens window with the **Lenses** button at the top right of the map (it
 shows how many lenses are saved).
 
+A lens is laid out the way [Auto layout](map.md#Auto-layout) lays out the
+map: stocks and flows first, in straight pipes, then the other variables
+near the ones they are linked to, none on top of another. When a lens has
+no stock, the variable it is about goes in the middle with its causes and
+effects around it. A small lens is also drawn the older way (in columns)
+and keeps whichever drawing has fewer crossing arrows. The layout runs in
+the background, so a large lens never freezes the window.
+
 ![A lens: what drives heat_loss_to_room](../assets/guide/lens.png)
 
 Select a variable on the map (opening the lens window keeps the selection),

@@ -8,7 +8,7 @@ import { varRect } from "./build";
 import { countCrossings, layoutMetrics } from "./layoutMetrics";
 import { newVariable } from "./model";
 import { overlappingPairs } from "./overlaps";
-import { batches, blocksOf, freeSpot, settle, twoPhaseLayout, type LGraph, type LNode } from "./twoPhase";
+import { batches, blocksOf, COMPARE_MAX, freeSpot, graphMetrics, layeredDrawing, settle, twoPhaseLayout, type LGraph, type LNode } from "./twoPhase";
 
 const elk = new ELK() as ElkApi;
 const varsOf = (p: Project) => new Map(p.doc.variables.map((v) => [v.id, v] as [string, Variable]));
@@ -93,6 +93,67 @@ describe("two-phase layout", { timeout: 60_000 }, () => {
     const others = [{ id: "o", x: 0, y: 0, w: 50, h: 50, group: "" }];
     const q = freeSpot({ x: 0, y: 0 }, { w: 10, h: 10 }, others);
     expect(Math.abs(q.x) >= 30 || Math.abs(q.y) >= 30).toBe(true);
+  });
+});
+
+describe("two-phase layout for lenses", { timeout: 60_000 }, () => {
+  /** A variable with three causes, each with two causes of its own (what drives `z`, 2 steps). */
+  const tree = (): LGraph => {
+    const nodes = [n("z", "aux")], links: LGraph["links"] = [];
+    for (const i of [1, 2, 3]) {
+      nodes.push(n(`c${i}`, "aux"));
+      links.push({ from: `c${i}`, to: "z" });
+      for (const j of [1, 2]) { nodes.push(n(`c${i}${j}`, "aux")); links.push({ from: `c${i}${j}`, to: `c${i}` }); }
+    }
+    return { nodes, pipes: [], links };
+  };
+  const offset = (r: { positions: Map<string, { x: number; y: number }>; w: number; h: number }, id: string) => {
+    const q = r.positions.get(id)!;
+    return Math.hypot((q.x - r.w / 2) / (r.w / 2), (q.y - r.h / 2) / (r.h / 2)) / Math.SQRT2;
+  };
+
+  it("the focus of a block with no stock goes in the middle, its causes round it, no overlaps", async () => {
+    const plain = await twoPhaseLayout(tree(), elk);
+    const lens = await twoPhaseLayout(tree(), elk, { focus: ["z"] });
+    expect(offset(plain, "z")).toBeGreaterThan(0.5);          // layered: at one side
+    expect(offset(lens, "z")).toBeLessThan(0.2);
+    const boxes = tree().nodes.map((x) => ({ id: x.id, ...lens.positions.get(x.id)!, w: x.w, h: x.h, group: "" }));
+    expect(overlappingPairs(boxes)).toEqual([]);
+    // the next step out is further from the focus than the first
+    const d = (a: string) => Math.hypot(lens.positions.get(a)!.x - lens.positions.get("z")!.x, lens.positions.get(a)!.y - lens.positions.get("z")!.y);
+    expect(d("c11")).toBeGreaterThan(d("c1"));
+  });
+
+  it("compare: the plain layered drawing is kept when it crosses less, else the two-phase one", async () => {
+    const g = graph();
+    const two = await twoPhaseLayout(g, elk);
+    const flat = await layeredDrawing(g, elk);
+    const best = await twoPhaseLayout(g, elk, { compare: true });
+    const score = (r: typeof two) => { const m = graphMetrics(g, r.positions); return m.crossings + m.unlevel + 2 * m.detours; };
+    expect(score(best)).toBe(Math.min(score(two), score(flat)));
+    expect([two.positions, flat.positions]).toContainEqual(best.positions);
+    const boxes = g.nodes.map((x) => ({ id: x.id, ...flat.positions.get(x.id)!, w: x.w, h: x.h, group: "" }));
+    expect(overlappingPairs(boxes)).toEqual([]);
+  });
+
+  it("compare: skipped for a graph of fewer than three or more than COMPARE_MAX nodes", async () => {
+    const small: LGraph = { nodes: [n("a", "aux"), n("b", "aux")], pipes: [], links: [{ from: "a", to: "b" }] };
+    expect(await twoPhaseLayout(small, elk, { compare: true })).toEqual(await twoPhaseLayout(small, elk));
+    const big: LGraph = { nodes: Array.from({ length: COMPARE_MAX + 1 }, (_, i) => n(`v${i}`, "aux", 60, 20)), pipes: [], links: [] };
+    expect(await twoPhaseLayout(big, elk, { compare: true })).toEqual(await twoPhaseLayout(big, elk));
+  });
+
+  it("graphMetrics: crossings, stocks out of level, pipes going round, link length", () => {
+    const g: LGraph = { nodes: [n("a", "stock", 128, 96), n("b", "stock", 128, 96), n("f", "flow", 90, 42), n("p", "aux"), n("q", "aux")],
+      pipes: [{ flow: "f", source: "a", sink: "b" }], links: [{ from: "p", to: "q" }] };
+    const at = (xs: Record<string, [number, number]>) => new Map(Object.entries(xs).map(([k, [x, y]]) => [k, { x, y }]));
+    expect(graphMetrics(g, at({ a: [0, 0], b: [400, 0], f: [200, 0], p: [100, -100], q: [100, 100] })))
+      .toEqual({ crossings: 1, unlevel: 0, detours: 0, linkLength: 200 });
+    // b lower than a; the valve under a: the pipe goes down and back
+    const m = graphMetrics(g, at({ a: [0, 0], b: [400, 50], f: [0, 200], p: [500, 0], q: [600, 0] }));
+    expect([m.crossings, m.unlevel, m.detours]).toEqual([0, 1, 1]);
+    // a pipe whose ends aren't drawn isn't measured
+    expect(graphMetrics(g, at({ f: [0, 0] }))).toEqual({ crossings: 0, unlevel: 0, detours: 0, linkLength: 0 });
   });
 });
 

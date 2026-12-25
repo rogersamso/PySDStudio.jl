@@ -13,7 +13,7 @@ import { useProject } from "../store/project";
 import { nodeTypes, type MapNode } from "../canvas/nodes";
 import { edgeTypes, type MapEdge } from "../canvas/edges";
 import { SceneBuilder } from "../canvas/build";
-import { layeredLayout } from "../canvas/autolayout";
+import { lensLayout } from "../canvas/lensLayout";
 import { regionOf, regionKeys, regionTitle } from "../canvas/model";
 import { buildHierarchy } from "../canvas/hierarchy";
 import { applyNodeChanges } from "../canvas/rfchanges";
@@ -272,7 +272,7 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
     const ids = [...members.ids];
     if (ids.length > 600) { setTooMany(true); setPositions(new Map()); return; }
     setTooMany(false);
-    layeredLayout(ids, useProject.getState().vars).then((r) => { if (live) setPositions(r.positions); });
+    lensLayout(ids, useProject.getState().vars, members.focus).then((r) => { if (live) setPositions(r.positions); });
     return () => { live = false; };
   }, [structure]); // eslint-disable-line react-hooks/exhaustive-deps
 

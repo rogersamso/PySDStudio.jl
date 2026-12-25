@@ -5,8 +5,10 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright";
 import type { Project } from "../src/doc/types";
+import { nodeSize } from "../src/canvas/geometry";
+import { layoutMetrics } from "../src/canvas/layoutMetrics";
 import { countOverlaps, overlapBoxes } from "../src/canvas/tidyOverlaps";
-import { closeBrowser, engineProject, env, openApp, resetEngine } from "./helpers";
+import { closeBrowser, engineProject, env, openApp, resetEngine, viewSettled } from "./helpers";
 
 let page: Page;
 beforeEach(async () => { await resetEngine("teacup"); page = await openApp(); });
@@ -87,5 +89,36 @@ describe("tidy overlaps", () => {
     // nothing left to do
     await page.getByRole("button", { name: "Tidy overlaps" }).click();
     await page.getByRole("status").filter({ hasText: "No overlaps here" }).waitFor();
+  });
+
+  it("a tank dragged onto its valve: Tidy overlaps moves it back beside the valve, level, and the pipe runs straight", async () => {
+    const tank = page.locator('.react-flow__node[data-id="teacup_temperature"]');
+    const valve = page.locator('.react-flow__node[data-id="heat_loss_to_room"]');
+    await valve.waitFor();
+    await viewSettled(page);
+    const before = (await engineProject()) as Project;
+    const a = (await tank.boundingBox())!, b = (await valve.boundingBox())!;
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2 - 20, b.y + b.height / 2 + 6, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(async () => overlaps(await engineProject())).toBeGreaterThan(overlaps(before));
+    await page.waitForTimeout(600);
+    const dragged = (await engineProject()) as Project;
+    await tank.click({ position: { x: 12, y: 12 } });   // (its middle is under the valve)
+    await page.getByRole("button", { name: "Tidy overlaps" }).click();
+    await page.getByRole("status").filter({ hasText: /Moved 1 symbol apart/ }).waitFor();
+    await expect.poll(async () => overlaps(await engineProject())).toBe(0);
+    const after = (await engineProject()) as Project;
+    const t = after.layout.nodes.teacup_temperature, v = after.layout.nodes.heat_loss_to_room;
+    // the valve stayed; the tank went back left of it (not above or below), as level as it was dropped
+    expect(v).toEqual(dragged.layout.nodes.heat_loss_to_room);
+    expect(t.y).toBe(dragged.layout.nodes.teacup_temperature.y);
+    expect(t.x).toBeLessThan(v.x);
+    // and the pipe doesn't go round the tank
+    const vars = new Map(after.doc.variables.map((x) => [x.id, x]));
+    const at = (id: string) => (id.startsWith("cloud:") ? after.layout.clouds[id.slice(6)] : after.layout.nodes[id]);
+    const m = layoutMetrics(vars, [...vars.keys()], at, { size: (x) => nodeSize(x, after.layout.nodes[x.id]), pipe: (f) => after.layout.flows[f]?.points });
+    expect(m.detours).toBe(0);
   });
 });

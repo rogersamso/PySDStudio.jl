@@ -1,6 +1,6 @@
 // Overlap removal (pure geometry): no overlaps after, little movement, fixed boxes stay, groups apart.
 import { describe, expect, it } from "vitest";
-import { displacement, OVERLAP_GAP, overlappingPairs, removeOverlaps, type OBox } from "./overlaps";
+import { displacement, OVERLAP_GAP, overlappingPairs, removeOverlaps, type OBox, type OTie } from "./overlaps";
 
 const box = (id: string, x: number, y: number, w = 100, h = 28, extra: Partial<OBox> = {}): OBox =>
   ({ id, x, y, w, h, group: "g", ...extra });
@@ -94,5 +94,47 @@ describe("removeOverlaps", () => {
     const m = removeOverlaps(bs, 0);
     for (const q of m.values()) expect([Number.isInteger(q.x), Number.isInteger(q.y)]).toEqual([true, true]);
     expect(overlappingPairs(apply(bs, m), 0).length).toBe(0);
+  });
+});
+
+describe("removeOverlaps with ties (straight pipe legs)", () => {
+  it("a valve on its stock, tied along x: pushed out sideways, never above or below, the offset kept", () => {
+    const stock = box("s", 0, 0, 160, 84), valve = box("v", 50, 5, 150, 26);
+    const free = apply([stock, valve], removeOverlaps([stock, valve]));
+    expect(free[1].y).not.toBe(5);                                    // without the tie: the short way, in y
+    const tie: OTie = { a: "s", b: "v", axis: "x" };
+    const m = apply([stock, valve], removeOverlaps([stock, valve], OVERLAP_GAP, [tie]));
+    expect(m[1].y - m[0].y).toBe(5);
+    expect(m[1].x - m[0].x).toBeGreaterThanOrEqual((160 + 150) / 2 + OVERLAP_GAP - 1);
+    expect(overlappingPairs(m, OVERLAP_GAP - 1)).toEqual([]);
+  });
+
+  it("the order along the tie is kept: a valve left of its stock stays left", () => {
+    const bs = [box("s", 0, 0, 160, 84), box("v", -20, 0, 150, 26)];
+    const m = apply(bs, removeOverlaps(bs, OVERLAP_GAP, [{ a: "v", b: "s", axis: "x" }]));
+    expect(m[1].x).toBeLessThan(m[0].x);
+    expect(m[1].y).toBe(m[0].y);
+  });
+
+  it("tied along y (a vertical pipe): pushed apart up or down, the x offset kept", () => {
+    const bs = [box("s", 0, 0, 160, 84), box("v", 3, 30, 60, 26)];
+    const m = apply(bs, removeOverlaps(bs, OVERLAP_GAP, [{ a: "s", b: "v", axis: "y" }]));
+    expect(m[1].x - m[0].x).toBe(3);
+    expect(m[1].y).toBeGreaterThan(m[0].y);
+    expect(overlappingPairs(m, OVERLAP_GAP - 1)).toEqual([]);
+  });
+
+  it("a fixed stock holds its valve level; a third box pushing the valve moves the valve along, not across", () => {
+    const bs = [box("s", 0, 0, 160, 84, { fixed: true }), box("v", 160, 0, 120, 26), box("a", 170, 10, 100, 28)];
+    const m = apply(bs, removeOverlaps(bs, OVERLAP_GAP, [{ a: "s", b: "v", axis: "x" }]));
+    expect(m[0]).toEqual(bs[0]);
+    expect(m[1].y).toBe(0);
+    expect(overlappingPairs(m, OVERLAP_GAP - 1)).toEqual([]);
+  });
+
+  it("ties to boxes of another group, unknown ids or a box itself are ignored", () => {
+    const bs = [box("s", 0, 0, 160, 84), box("v", 50, 5, 150, 26), box("o", 50, 5, 100, 28, { group: "h" })];
+    const ties: OTie[] = [{ a: "s", b: "o", axis: "x" }, { a: "s", b: "nope", axis: "x" }, { a: "v", b: "v", axis: "y" }];
+    expect(removeOverlaps(bs, OVERLAP_GAP, ties)).toEqual(removeOverlaps(bs));
   });
 });

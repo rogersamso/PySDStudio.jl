@@ -48,7 +48,7 @@ type Method = (ids: string[], vars: Map<string, Variable>) => Promise<{ position
 /** Lay out every component on its own (as a model without a sketch is) and add up the metrics. */
 async function measure(p: Project, method: Method) {
   const vars = varsOf(p);
-  const total: LayoutMetrics = { nodes: 0, overlaps: 0, crossings: 0, linkLength: 0, chains: 0, aligned: 0 };
+  const total: LayoutMetrics = { nodes: 0, overlaps: 0, crossings: 0, linkLength: 0, chains: 0, aligned: 0, detours: 0, bends: 0 };
   const t0 = performance.now();
   const layouts: [string[], Map<string, { x: number; y: number }>][] = [];
   for (const c of p.doc.components) {
@@ -70,7 +70,8 @@ describe("layout quality", () => {
       const before = await measure(make(), layeredLayout);
       const after = await measure(make(), autoLayout);
       rows.push(`| ${name} | ${after.nodes} | ${before.overlaps} → **${after.overlaps}** | ${before.crossings} → **${after.crossings}** | ` +
-        `${before.linkLength} → **${after.linkLength}** | ${before.aligned}/${before.chains} → **${after.aligned}/${after.chains}** | ${before.ms} → **${after.ms}** |`);
+        `${before.linkLength} → **${after.linkLength}** | ${before.aligned}/${before.chains} → **${after.aligned}/${after.chains}** | ` +
+        `${before.detours} → **${after.detours}** | ${before.ms} → **${after.ms}** |`);
       if (process.env.LAYOUT_REPORT) console.log(rows[rows.length - 1]);
       expect(after.overlaps).toBe(0);
       expect(after.aligned).toBeGreaterThanOrEqual(before.aligned);
@@ -78,8 +79,8 @@ describe("layout quality", () => {
     }, 600_000);
   }
   it("report", () => {
-    if (process.env.LAYOUT_REPORT) console.log(["| model | boxes | overlaps | crossings | link length (px) | level stocks | time (ms) |",
-      "|---|---|---|---|---|---|---|", ...rows].join("\n"));
+    if (process.env.LAYOUT_REPORT) console.log(["| model | boxes | overlaps | crossings | link length (px) | level stocks | pipe detours | time (ms) |",
+      "|---|---|---|---|---|---|---|---|", ...rows].join("\n"));
     expect(rows.length).toBe(CASES.length);
   });
 });
