@@ -136,7 +136,8 @@ shows how many lenses are saved).
 
 ![A lens: what drives heat_loss_to_room](../assets/guide/lens.png)
 
-Select a variable on the map, then in the lens window:
+Select a variable on the map (opening the lens window keeps the selection),
+then in the lens window:
 
 | Action | Shows |
 |---|---|
@@ -162,6 +163,10 @@ Inside a lens:
   touch screen) and use the Link tool, as on the map;
 - two fingers pinch to zoom and pan, whatever the tool;
 - dragging things moves them in the lens only, never on the map;
+- the keyboard shortcuts work as on the map: a tool key picks the tool,
+  and Delete removes the selected variables from the model (Ctrl+Z brings
+  them back), but not while the keyboard is on one of the lens window's
+  buttons;
 - **Show on map** flies the map to the variable the lens is about.
 
 **Save lens** keeps the current lens in the model (in the
