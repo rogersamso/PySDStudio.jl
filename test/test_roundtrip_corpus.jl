@@ -179,6 +179,9 @@ end
 
 function write_corpus_md(rows, path = joinpath(@__DIR__, "..", "docs", "src", "dev", "corpus.md"))
     n(f) = count(r -> getfield(r, f) == "yes", rows)
+    # the XMILE export's section (test/xmile_corpus.jl) stays
+    old = isfile(path) ? read(path, String) : ""
+    m = match(r"<!-- xmile-export:begin -->.*<!-- xmile-export:end -->"s, old)
     open(path, "w") do io
         println(io, "# Corpus round trip\n")
         println(io, "Every model of `test/models` (PySD's test models, MIT): translated by Python PySD")
@@ -190,6 +193,7 @@ function write_corpus_md(rows, path = joinpath(@__DIR__, "..", "docs", "src", "d
         println(io, "Totals: $(length(rows)) models; translated $(n(:translated)), read $(n(:read)), ",
                 "round trip equal $(n(:roundtrip)), results equal $(n(:results)).\n")
         print(io, corpus_table(rows))
+        m === nothing || print(io, "\n", m.match, "\n")
     end
 end
 

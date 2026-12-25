@@ -49,8 +49,7 @@ world = @equations title = "World" begin
     births[region = Not(At(:north))] ~ 2 * birth_rate .* population[region = Not(At(:north))]
     deaths ~ population ./ life_expectancy.(income / 1000)
     ∂t(capital) ~ investment
-    capital[region = At(:north)](t₀) ~ 10
-    capital[region = Not(At(:north))](t₀) ~ 5
+    capital(t₀) ~ [10 10; 5 5; 5 5]
     investment ~ 0.1 .* cost .* effect(t / 20)
     ∂t(knowledge) ~ 0.05 * knowledge + ifelse(t > 3, 1, 0)
     knowledge(t₀) ~ 1

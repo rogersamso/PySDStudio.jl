@@ -185,7 +185,7 @@ function _xargs(args)
         if a isa Expr && a.head === :parameters
             for p in a.args
                 p isa Expr && p.head === :kw ? (kw[p.args[1]] = p.args[2]) :
-                p isa Symbol ? (kw[p] = p) : throw(XmileUnsupported("a keyword argument `$(expr_string(p))`"))
+                    throw(XmileUnsupported("a keyword argument `$(expr_string(p))`"))
             end
         elseif a isa Expr && a.head === :kw
             kw[a.args[1]] = a.args[2]
@@ -206,7 +206,7 @@ xmile_expr(ex, c::_XCtx) = first(_xe(ex, c))
 function xmile_expr(s::AbstractString, c::_XCtx)
     ex = try_parse(s)
     ex === nothing && throw(XmileUnsupported("the equation doesn't parse"))
-    return xmile_expr(ex, c)
+    return first(_xe(ex, c))
 end
 
 _xe(x::Bool, c) = (_xnum(x), XP_ATOM)
@@ -240,7 +240,7 @@ function _xref(id, sel, c::_XCtx)
     v = c.st.vars[id]
     name = xmile_ident(c.st.names[id])
     dims = String.(v["dims"])
-    isempty(dims) && (isempty(sel) || throw(XmileUnsupported("`$name` has no dimensions to select")); return name)
+    isempty(dims) && return name
     subs = String[]
     for d in dims
         s = get(sel, d, nothing)
@@ -393,7 +393,7 @@ function _xcall(f, args, c::_XCtx)
         t, p = _xe(pos[1], c)
         # always in parentheses unless an atom: `-x^2` is -(x²), some readers read (-x)²
         return ((f === :- ? "-" : "") * _xwrap(t, p, XP_ATOM), XP_UNARY)
-    elseif f === :/ && n == 2
+    elseif f in (:/, ://) && n == 2
         return _xbinary("/", XP_MUL, pos[1], pos[2], c)
     elseif f === :^ && n == 2
         ta, pa = _xe(pos[1], c)
@@ -435,12 +435,12 @@ function _xcall(f, args, c::_XCtx)
     elseif f === :xidz && n == 3
         return ("SAFEDIV($(join((xmile_expr(a, c) for a in pos), ", ")))", XP_ATOM)
     elseif f === :smooth && n == 2
-        return (_xmemory("SMTH1", "SMTH3", "SMTHN", pos, kw, c, (:order, :init)), XP_ATOM)
+        return (_xmemory("smooth", "SMTH1", "SMTH3", "SMTHN", pos, kw, c, (:order, :init)), XP_ATOM)
     elseif f === :delay && n == 2
         if get(kw, :lagged_times, false) == true
             _xnote!(c.st, "warning", "delay(…; lagged_times = true) is written as XMILE's DELAYN, which uses the delay time of now, not the past ones"; variable = c.var)
         end
-        return (_xmemory("DELAY1", "DELAY3", "DELAYN", pos, kw, c, (:order, :init, :lagged_times)), XP_ATOM)
+        return (_xmemory("delay", "DELAY1", "DELAY3", "DELAYN", pos, kw, c, (:order, :init, :lagged_times)), XP_ATOM)
     elseif f === :trend && n == 2
         _xkw_only(kw, (:init,), "trend")
         a = [xmile_expr(pos[1], c), xmile_expr(pos[2], c)]
@@ -495,8 +495,8 @@ function _xkw_only(kw, ok, what)
     end
 end
 
-function _xmemory(f1, f3, fn, pos, kw, c, ok)
-    _xkw_only(kw, ok, lowercase(f1[1:end-1]))
+function _xmemory(what, f1, f3, fn, pos, kw, c, ok)
+    _xkw_only(kw, ok, what)
     order = get(kw, :order, 1)
     x, τ = xmile_expr(pos[1], c), xmile_expr(pos[2], c)
     init = haskey(kw, :init) ? [xmile_expr(kw[:init], c)] : String[]
@@ -582,7 +582,6 @@ end
 
 # set(x[d = At(e_elements)], :d => :e): x's elements of `e`, along `e`
 function _xset(pos, c::_XCtx)
-    length(pos) >= 2 || throw(XmileUnsupported("set(…) without a renaming"))
     id, sel = _xref_parts(pos[1], c)
     dims = String.(c.st.vars[id]["dims"])
     for pr in pos[2:end]
@@ -649,7 +648,8 @@ function _xpart_cells(st, v, selector, c)
     ex === nothing && throw(XmileUnsupported("the selector `$selector`"))
     sel = Dict{String,Any}()
     for a in ex.args[2:end]
-        (a isa Expr && a.head in (:kw, :(=)) && a.args[1] isa Symbol) || throw(XmileUnsupported("the selector `$selector`"))
+        (a isa Expr && a.head in (:kw, :(=)) && a.args[1] isa Symbol && String(a.args[1]) in v["dims"]) ||
+            throw(XmileUnsupported("the selector `$selector`"))
         sel[String(a.args[1])] = a.args[2]
     end
     out = Dict{String,String}[]
@@ -793,7 +793,7 @@ end
 
 function _xgf_body(w, xs, ys)
     n = length(xs)
-    even = n >= 2 && all(i -> isapprox(xs[i+1] - xs[i], (xs[end] - xs[1]) / (n - 1); rtol = 1e-12, atol = 1e-12), 1:n-1)
+    even = n >= 2 && issorted(xs) && allunique(xs) && all(i -> isapprox(xs[i+1] - xs[i], (xs[end] - xs[1]) / (n - 1); rtol = 1e-12, atol = 1e-12), 1:n-1)
     # xscale alone means evenly spaced points (readers ignore xpts when it is there)
     if even
         _xw(w, "<xscale min=\"$(_xnum(xs[1]))\" max=\"$(_xnum(xs[end]))\"/>")

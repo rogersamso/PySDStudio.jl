@@ -45,3 +45,10 @@ Totals: 33 models; translated 28, read 28, round trip equal 28, results equal 25
 | xmile/hares_and_lynxes_modules/model.stmx | no | n/a | n/a | n/a | PySD couldn't translate model.stmx: parsimonious.exceptions.ParseError: Rule 'expr_type' didn't match at '{Enter equation for ' (line 1, column 1). |
 | xmile/hares_and_lynxes_modules/model.xmile | no | n/a | n/a | n/a | PySD couldn't translate model.xmile: parsimonious.exceptions.ParseError: Rule 'expr_type' didn't match at '{Enter equation for ' (line 1, column 1). |
 | xmile/hares_and_lynxes_modules/model_legacy.stmx | yes | yes | yes | n/a | translated model doesn't run: LoadError: ArgumentError: Model needs at least one set of @equations in expression starting at /tmp/jl_XQaGyE/model_legacy_dsl/mod… |
+
+<!-- xmile-export:begin -->
+## XMILE export
+
+Made by `test/xmile_corpus.jl` (`XMILE_WRITE=1 julia --project=. test/xmile_corpus.jl`): the table
+is written here when it runs.
+<!-- xmile-export:end -->

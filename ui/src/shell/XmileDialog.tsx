@@ -13,6 +13,11 @@ export function XmileDialog() {
   return <Dialog onClose={() => useXmile.getState().setOpen(false)} />;
 }
 
+/** A note's text with its `code` spans as code. */
+function NoteText({ text }: { text: string }) {
+  return <span>{text.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part))}</span>;
+}
+
 function Dialog({ onClose }: { onClose: () => void }) {
   const project = useProject((s) => s.project);
   const [busy, setBusy] = useState(false);
@@ -69,7 +74,7 @@ function Dialog({ onClose }: { onClose: () => void }) {
                 {warnings.map((n, i) => (
                   <li key={i} className="warn">
                     {n.variable ? <button className="link-btn" title="Show it on the map" onClick={() => show(n)}>{n.variable}</button> : null}
-                    <span>{n.message}</span>
+                    <NoteText text={n.message} />
                   </li>
                 ))}
               </ul>
@@ -78,7 +83,7 @@ function Dialog({ onClose }: { onClose: () => void }) {
               <details>
                 <summary>{infos.length} {infos.length === 1 ? "note" : "notes"} on how it was written</summary>
                 <ul className="xm-notes" aria-label="Notes">
-                  {infos.map((n, i) => <li key={i}>{n.variable ? <code>{n.variable}</code> : null}<span>{n.message}</span></li>)}
+                  {infos.map((n, i) => <li key={i}>{n.variable ? <code>{n.variable}</code> : null}<NoteText text={n.message} /></li>)}
                 </ul>
               </details>
             )}

@@ -28,7 +28,7 @@ describe("Export → XMILE", () => {
     expect(await warnings.locator("li").count()).toBe(2);
     await dialog.getByText(/notes? on how it was written/).click();
     await dialog.getByRole("list", { name: "Notes" }).getByText("XMILE has no save interval.").waitFor();
-    await page.screenshot({ path: path.join(shots, "xmile-export.png") });                 // the guide's picture
+    await dialog.screenshot({ path: path.join(shots, "xmile-export.png") });               // the guide's picture
     await warnings.getByRole("button", { name: "production" }).click();
     await dialog.waitFor({ state: "detached" });
   });
@@ -46,7 +46,7 @@ describe("Export → XMILE", () => {
     await dialog.getByRole("status").filter({ hasText: "Everything was exported." }).waitFor();
     expect(await dialog.getByRole("status").textContent()).toContain(`Written to ${folder}/teacup.xmile.`);
     expect(fs.readFileSync(path.join(folder, "teacup.xmile"), "utf8")).toContain("<vendor>PySDStudio</vendor>");
-    await dialog.getByRole("button", { name: "Close" }).click();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await dialog.waitFor({ state: "detached" });
   });
 });

@@ -16,6 +16,7 @@ const DSL = joinpath(FIXTURES, "dsl")
     include("test_errors.jl")
     include("test_files.jl")
     include("test_release.jl")
+    include("test_xmile.jl")
     for f in sort(readdir(@__DIR__))
         # tests of the other parts: test_import*.jl, test_runs*.jl, test_sketch*.jl, test_pymodel*.jl
         # (only .jl files: a coverage run leaves test_*.jl.<pid>.cov files beside them)

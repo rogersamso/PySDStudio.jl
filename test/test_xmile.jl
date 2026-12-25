@@ -18,7 +18,8 @@ function _xx_walk!(out, n, tag)
     end
 end
 _xx_attr(n, k) = (a = XML.attributes(n); a === nothing ? nothing : get(a, k, nothing))
-_xx_text(n) = (n === nothing ? nothing : P._sketch_xtext(n))
+_xx_text(n) = (n === nothing ? nothing :
+               replace(P._sketch_xtext(n), "&lt;" => "<", "&gt;" => ">", "&quot;" => "\"", "&amp;" => "&"))
 _xx_child(n, tag) = (i = findfirst(c -> _xx_tag(c) == tag, _xx_kids(n)); i === nothing ? nothing : _xx_kids(n)[i])
 
 @testset "XMILE export" begin
@@ -41,7 +42,7 @@ _xx_child(n, tag) = (i = findfirst(c -> _xx_tag(c) == tag, _xx_kids(n)); i === n
             "knowledge ^ -1" => "knowledge ^ (-1)",
             "income * -total" => "income * -total",
             "+income" => "income",
-            "1.5e-7 + 0.1 + 2.0 + 1//2" => "1.5e-7 + 0.1 + 2 + 0.5",
+            "1.5e-7 + 0.1 + 2.0 + 1//2" => "1.5e-7 + 0.1 + 2 + 1 / 2",
             "true + false" => "1 + 0",
             "Inf" => "INF",
             "π / 2" => "3.141592653589793 / 2",
@@ -147,18 +148,19 @@ _xx_child(n, tag) = (i = findfirst(c -> _xx_tag(c) == tag, _xx_kids(n)); i === n
             "income(t, 2)" => "called with 2 arguments",
             "life_expectancy(1; k = 2)" => "`life_expectancy(…; k)`",
             "income(5)" => "called as a function",
-            "set(population, :region => :tech)" => "set(…, :region => :tech)",
+            "set(population, :region => :tech)" => "other elements than `tech`'s",
+            "set(population, :region => :nowhere)" => "set(…, :region => :nowhere)",
             "set(cost, :region => :coast)" => "other elements than `coast`'s",
             "set(population, 2)" => "set(…, 2)",
-            "set(population)" => "set(…) without a renaming",
+            "set(population)" => "the function `set` with 1 argument",
             "sum_over(population, foo)" => "sum_over over `foo`",
             "sum(income)" => "(no dimensions)",
             ":north" => "outside a selector",
-            "income[region = At(:north)]" => "no dimensions to select",
+            "income[region = At(:north)]" => "has no dimension `region`",
             "population[region = At(:north) + 1]" => "the selector",
             "cost.x" => "is not a variable",
             "f(x)[1]" => "indexing",
-            "x -> x" => "`x -> x`",
+            "x -> x" => "->",
             "min(income)" => "the function `min` with 1 argument",
             "smooth(income, 2; order)" => "keyword argument",
             "income(t₀; init = 1)" => "`income(…; init)`",
@@ -317,8 +319,7 @@ _xx_child(n, tag) = (i = findfirst(c -> _xx_tag(c) == tag, _xx_kids(n)); i === n
                 Dict("id" => "k", "name" => "k", "component" => "m", "kind" => "auxiliary", "dims" => String[], "unit" => "",
                      "equation" => ""),
                 Dict("id" => "lk", "name" => "lk", "component" => "m", "kind" => "lookup", "dims" => String[], "unit" => "",
-                     "value" => "piecewise_linear(2 => 1, 1 => 0)")]),
-        )
+                     "value" => "piecewise_linear(2 => 1, 1 => 0)")])
         p = Dict{String,Any}("name" => "m", "path" => nothing, "doc" => doc,
                              "layout" => P.empty_layout(), "version" => 0, "dirty" => false)
         x = P.export_xmile(p)
@@ -366,9 +367,10 @@ _xx_child(n, tag) = (i = findfirst(c -> _xx_tag(c) == tag, _xx_kids(n)); i === n
         f = only(v.flows)
         @test length(f.ends) == 2
         @test f.ends[1].pt[1] - na.x ≈ lay["flows"]["heat_loss_to_room"]["points"][1]["x"] - lay["nodes"][a]["x"]
-        bends = Dict((l[1], l[2]) => l[3] for l in v.links)
-        @test bends[(x.names["characteristic_time"], x.names["heat_loss_to_room"])] ≈ 0.4 atol = 1e-3
-        @test bends[(x.names["room_temperature"], x.names["heat_loss_to_room"])] ≈ 0 atol = 1e-3
+        bends = Dict((P.normalize_name(l[1]), P.normalize_name(l[2])) => l[3] for l in v.links)
+        bend(a, b) = bends[(P.normalize_name(x.names[a]), P.normalize_name(x.names[b]))]
+        @test bend("characteristic_time", "heat_loss_to_room") ≈ 0.4 atol = 1e-3
+        @test bend("room_temperature", "heat_loss_to_room") ≈ 0 atol = 1e-3
         # read back into the project: the same layout up to the shift
         l2, rep = P.layout_from_views(views, p)
         @test rep.unmatched == String[]
