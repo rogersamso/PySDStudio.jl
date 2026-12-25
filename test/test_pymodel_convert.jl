@@ -408,7 +408,7 @@ end
             conv_comp("bang"; ret = "sum(v1().rename({\"Region\": \"Region!\"}) * v1(), dim=[\"Region!\"])", subs = ["Region"], deps = "{\"v1\": 1}"),
             conv_comp("vs"; ret = "vector_sort_order(v1(), 1) + vector_rank(v1(), 0) + vector_reorder(v1(), v1() - 1)", subs = ["Region"], deps = "{\"v1\": 1}"),
             conv_comp("vsel"; ret = "vector_select(v1().rename({\"Region\": \"Region!\"}), v1().rename({\"Region\": \"Region!\"}), [\"Region!\"], 0, 0, 0)", deps = "{\"v1\": 1}"),
-            conv_comp("vsel2"; ret = "vector_select(m2().rename({\"Region\": \"Region!\"}), m2().rename({\"Age\": \"Age!\"}).expand_dims({\"Region!\": _subscript_dict[\"Region\"]}, 0), [\"Region!\", \"Age!\"], 0, 0, 0)",
+            conv_comp("vsel2"; ret = "vector_select(m2().rename({\"Region\": \"Region!\", \"Age\": \"Age!\"}), m2().rename({\"Region\": \"Region!\", \"Age\": \"Age!\"}), [\"Region!\", \"Age!\"], 0, 0, 0)",
                       subs = ["Age"], deps = "{\"m2\": 1}"),
             conv_comp("al"; ret = "allocate_by_priority(v1(), v1(), 1, 10)", subs = ["Region"], deps = "{\"v1\": 1}"),
             conv_comp("aa"; ret = "allocate_available(v1(), pp(), 10)", subs = ["Region"], deps = "{\"v1\": 1, \"pp\": 1}"),
@@ -438,7 +438,7 @@ end
         @test has(t, "bang ~ python\"sum(")
         @test has(t, "vs ~ vector_sort_order(v1, 1, region) .+ vector_rank(v1, 0, region) .+ vector_reorder(v1, v1 .- 1, region)")
         @test has(t, "vsel ~ vector_select(v1, v1, region, 0, 0, 0)")
-        @test has(t, "vsel2 ~ vector_select(set(m2, :region => :region_selected), set(m2, :age => :age_selected), (:region_selected, :age_selected), 0, 0, 0)")
+        @test has(t, "vsel2 ~ vector_select(set(m2, :age => :age_selected), set(m2, :age => :age_selected), (region, :age_selected), 0, 0, 0)")
         @test has(t, "al ~ allocate_by_priority(v1, v1, 1, 10, region)")
         @test has(t, "aa ~ allocate_available(v1, pp, 10, region, prof)")
         @test Set(x["id"] for x in rep["placeholders"]) == Set(["bang", "sel", "twice"])
