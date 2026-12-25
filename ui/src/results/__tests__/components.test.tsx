@@ -71,6 +71,15 @@ describe("RunButton", () => {
     await vi.waitFor(() => expect(api.run).toHaveBeenCalledTimes(1));
     fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
     await vi.waitFor(() => expect(api.run).toHaveBeenCalledTimes(2));
+    // not from a modal dialog (a file dialog's Ctrl+Enter is its own)
+    const modal = document.createElement("div");
+    modal.setAttribute("aria-modal", "true");
+    modal.innerHTML = "<input>";
+    document.body.appendChild(modal);
+    fireEvent.keyDown(modal.querySelector("input")!, { key: "Enter", ctrlKey: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(api.run).toHaveBeenCalledTimes(2);
+    modal.remove();
   });
 
   it("is disabled without a project, busy while a run is going, shows a failed run", () => {

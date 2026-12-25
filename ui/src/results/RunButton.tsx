@@ -1,9 +1,10 @@
-// Run button (Ctrl+Enter anywhere): starts a run of the open model; spinner while
+// Run button (Ctrl+Enter anywhere but in a modal dialog): starts a run of the open model; spinner while
 // any run is queued/running (from `run` events); popover with the error of a failed run.
 // Exported for the toolbar: `import { RunButton } from "../results/RunButton"`
 // (startRun in ./actions starts a run without the button).
 import { useCallback, useEffect } from "react";
 import { useProject } from "../store/project";
+import { inModal } from "../shell/shortcuts";
 import { startRun } from "./actions";
 import { runButtonState, useResults } from "./state";
 
@@ -26,7 +27,8 @@ export function RunButton({ compact = false, showError = true }: { compact?: boo
     keyOwners.push(token);
     const onKey = (e: KeyboardEvent) => {
       if (keyOwners[0] !== token) return;
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !e.defaultPrevented) { e.preventDefault(); run(); }
+      // not from a modal dialog (Open, Save as…): there only Ctrl+S and the dialog's own keys work
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !e.defaultPrevented && !inModal(e.target)) { e.preventDefault(); run(); }
     };
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); keyOwners.splice(keyOwners.indexOf(token), 1); };

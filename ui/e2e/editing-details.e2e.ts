@@ -91,6 +91,27 @@ describe("editing details", () => {
     expect(await eq.locator(".cm-line").count()).toBe(1);
   });
 
+  it("Ctrl+Enter in a side panel field saves it first: the run has the new value", async () => {
+    await page.locator(".app-side").getByRole("tab", { name: "Model" }).click();
+    const stop = page.locator(".app-side").getByLabel("stop", { exact: true });
+    await stop.fill("20");
+    const n = await doneRuns();
+    await stop.press("ControlOrMeta+Enter");
+    await expect.poll(doneRuns, { timeout: 10_000 }).toBeGreaterThan(n);
+    expect((await engineProject()).doc.time.stop).toBe(20);
+    await expect.poll(() => page.locator(".sf-timebar b").innerText()).toMatch(/^20 /);
+  });
+
+  it("Ctrl+Enter does nothing in a file dialog", async () => {
+    await page.getByTitle("Save as…").click();
+    const dialog = page.getByRole("dialog", { name: "Save as" });
+    await dialog.locator(".fd-name input").press("ControlOrMeta+Enter");
+    await page.waitForTimeout(400);
+    expect(await page.locator(".res-runs li").count()).toBe(0);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+  });
+
   it("the Inspector's Delete all removes the variables with their pipes, clouds and links", async () => {
     await selectNode("heat_loss_to_room");
     await selectNode("characteristic_time", true);

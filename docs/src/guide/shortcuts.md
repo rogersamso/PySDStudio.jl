@@ -9,7 +9,7 @@ On a Mac, use Cmd (⌘) wherever this page says Ctrl.
 | Ctrl+S | Save | Also works while you type (the field is saved first) and in the dialogs. A model never saved opens Save as. |
 | Ctrl+Z | Undo | Not while typing in a field or an equation: there it undoes the typing. |
 | Ctrl+Shift+Z or Ctrl+Y | Redo | As for undo. |
-| Ctrl+Enter | Run the model | Inside an equation or a code block: saves it, then runs. |
+| Ctrl+Enter | Run the model | Inside an equation, a code block or a field of the side panel: saves it, then runs. Not in the file dialogs. |
 | Delete or Backspace | Delete the selection | Variables (with their pipes, clouds and links) and empty regions. Not while the keyboard is in the side panel, the toolbar, the results panel or on a button or list of the lens window. |
 | Ctrl+C | Copy the selection | To the clipboard, as text another model can paste. Not while typing, nor when text on the page is selected (then the text is copied). |
 | Ctrl+X | Cut the selection | Copy, then delete. |
@@ -73,7 +73,7 @@ only Ctrl+S and the dialog's own keys work.
 | Keys | Action |
 |---|---|
 | Enter | Save a one-line field |
-| Ctrl+Enter | Save a multi-line field (such as Description) |
+| Ctrl+Enter | Save the field (also a multi-line one, such as Description), then run the model |
 | Esc | Put back what the field had |
 
 ## Lookup graph

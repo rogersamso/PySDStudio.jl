@@ -24,6 +24,18 @@ describe("startRun", () => {
     expect(api.run).toHaveBeenCalledWith({ name: "base", params: { a: 1 } });
     expect(useResults.getState().myRuns).toEqual(["7"]);
   });
+  it("waits for edits still on their way, so the run has them", async () => {
+    let answer!: (v: unknown) => void;
+    vi.mocked(api.ops).mockReturnValueOnce(new Promise((r) => { answer = r; }) as never);
+    vi.mocked(api.run).mockResolvedValueOnce({ id: "8" });
+    void useProject.getState().send([{ op: "updateVariable", id: "x", set: { value: "2" } }]);
+    const started = startRun();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(api.run).not.toHaveBeenCalled();
+    answer({ version: 0, applied: [], patch: {} });
+    expect(await started).toBe("8");
+    expect(api.run).toHaveBeenCalledTimes(1);
+  });
   it("shows why a run didn't start", async () => {
     vi.mocked(api.run).mockRejectedValueOnce(new Error("busy"));
     expect(await startRun()).toBeNull();

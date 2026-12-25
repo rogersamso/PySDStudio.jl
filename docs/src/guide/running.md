@@ -27,8 +27,10 @@ Python PySD's digit for digit).
 ## Run the model
 
 Click **Run** (in the toolbar or at the top of the results panel), or press
-**Ctrl+Enter** (Cmd+Enter on a Mac) anywhere except inside an equation
-box. The button shows "Running…" until the run ends.
+**Ctrl+Enter** (Cmd+Enter on a Mac). In an equation or a field of the side
+panel, Ctrl+Enter first saves what you typed, and the run includes it. It
+does nothing while a file dialog (Open, Import, Save as, New) is open. The
+button shows "Running…" until the run ends.
 
 The first run builds the model, which can take a while for a large model.
 Later runs of the same model start straight away; the model is built again

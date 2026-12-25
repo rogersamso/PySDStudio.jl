@@ -1,7 +1,7 @@
 // Run actions shared by the results components.
 import { api } from "../api/client";
 import type { RunRecord } from "../doc/types";
-import { useProject } from "../store/project";
+import { useProject, whenSent } from "../store/project";
 import { invalidateRun } from "./series";
 import { changedParams, type SliderSpec } from "./sliderValues";
 import { runToReplace, useResults } from "./state";
@@ -56,6 +56,8 @@ export function settleReplacements(): void {
 export async function startRun(opts: { name?: string; params?: Record<string, number> } = {}): Promise<string | null> {
   const { dispatch } = useResults.getState();
   try {
+    // an edit still on its way (a field that Ctrl+Enter or the click on Run just committed) runs too
+    await whenSent();
     const { id } = await api.run({ name: opts.name, params: opts.params });
     dispatch({ type: "started", id, bySlider: false });
     return id;
