@@ -485,12 +485,21 @@ const server = http.createServer(async (req, res) => {
       if (!isPython()) return send(res, 409, { error: "the open model is already a PySD.jl model" });
       const src = project.python.source, file = project.python.file;
       const stem = path.basename(file).replace(/\.py$/i, "");
-      if (!src || !fs.existsSync(src)) return send(res, 409, { error: `can't convert ${path.basename(file)}: the model it was translated from isn't next to it (looked for ${stem}.mdl, ${stem}.xmile, ${stem}.stmx and ${stem}.itmx). Put the original file there, or use Import .mdl / XMILE on it.` });
+      if (!src || !fs.existsSync(src)) {
+        // the mock's stand-in for converting the Python code: <stem>_py2dsl.project.json next to the .py;
+        // the variables holding python"…" need attention
+        const conv = path.join(path.dirname(file), `${stem}_py2dsl.project.json`);
+        if (!fs.existsSync(conv)) return send(res, 422, { error: `can't convert ${path.basename(file)} to PySD.jl` });
+        replaceProject(JSON.parse(fs.readFileSync(conv, "utf8")), by, true);
+        const exprs = (v) => [v.equation, v.value, v.rate, v.initialValue].filter((x) => typeof x === "string");
+        const attention = project.doc.variables.filter((v) => exprs(v).some((x) => x.includes('python"'))).map((v) => v.id);
+        return send(res, 200, { ...project, conversion: { from: "python", file, variables: project.doc.variables.length, attention } });
+      }
       // the mock's stand-in for translating: <stem>_dsl.project.json next to the source
       const twin = src.replace(/\.(mdl|xmile|stmx|itmx)$/i, "_dsl.project.json");
       if (!fs.existsSync(twin)) return send(res, 422, { error: `PySD couldn't translate ${path.basename(src)}` });
       replaceProject(JSON.parse(fs.readFileSync(twin, "utf8")), by, true);
-      return send(res, 200, project);
+      return send(res, 200, { ...project, conversion: { from: "source", file: src, variables: project.doc.variables.length, attention: [] } });
     }
     if (p === "/api/fragment") {
       if (!Array.isArray(json.ids)) return send(res, 400, { error: "give ids" });

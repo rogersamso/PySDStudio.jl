@@ -4,6 +4,7 @@
 //   models/arrays/arrays.jl (+ arrays.project.json)   opened by the Open dialog
 //   imports/teacup.mdl (+ teacup.project.json)        imported by the Import dialog
 //   pymodels/teacup.py (+ .mdl), pyonly/teacup.py      Python PySD models, opened read-only
+//   (pyonly/teacup_py2dsl.project.json: the mock's stand-in for converting teacup.py's code)
 // Ports: E2E_MOCK_PORT (default 8804) and E2E_VITE_PORT (default 5204). The PIDs are written to
 // E2E_PID_DIR (default: the temporary HOME) as mock.pid and vite.pid.
 import { spawn, type ChildProcess } from "node:child_process";
@@ -40,6 +41,20 @@ function stop(p: ChildProcess | undefined) {
   try { process.kill(-p.pid, "SIGTERM"); } catch { /* gone */ }
 }
 
+/** The mock's stand-in for converting pyonly/teacup.py from its Python code: teacup with one
+ *  variable left as a python"…" placeholder (an error until it is written in Julia). */
+function convertedTeacup(dir: string) {
+  const p = JSON.parse(fs.readFileSync(path.join(fixtures, "teacup.project.json"), "utf8"));
+  const code = "(teacup_temperature - room_temperature) / characteristic_time";
+  p.path = path.join(dir, "teacup_studio", "teacup_dsl"); p.dirty = true;
+  for (const v of p.doc.variables) {
+    if (v.id !== "heat_loss_to_room") continue;
+    v.equation = `python"${code}"`;
+    v.diagnostics = [{ severity: "error", source: "parse", message: `not converted from Python: \`${code}\`. Write it in Julia (the Python code shows what it computes)` }];
+  }
+  return p;
+}
+
 export default async function setup(project: TestProject) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "pysdstudio-e2e-"));
   fs.mkdirSync(path.join(home, "models", "arrays"), { recursive: true });
@@ -72,6 +87,8 @@ export default async function setup(project: TestProject) {
     if (withSource) {
       fs.writeFileSync(path.join(d, "teacup.mdl"), "{UTF-8}\n");
       fs.copyFileSync(path.join(fixtures, "teacup.project.json"), path.join(d, "teacup_dsl.project.json"));
+    } else {
+      fs.writeFileSync(path.join(d, "teacup_py2dsl.project.json"), JSON.stringify(convertedTeacup(d)));
     }
   }
 

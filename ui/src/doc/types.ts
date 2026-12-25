@@ -15,8 +15,21 @@ export interface Project {
    *  Absent = "julia", a PySD.jl project. */
   backend?: "julia" | "python";
   /** a Python model's files: the .py, the .mdl/XMILE it was translated from (next to it, null when
-   *  not there: then it can't be converted), PySD's version, what the reader noticed */
+   *  not there: then Convert converts the Python code), PySD's version, what the reader noticed */
   python?: { file: string; source: string | null; pysdVersion: string | null; notes: string[] };
+  /** only in the answer to Convert to PySD.jl (POST /api/project/convert): how it was converted */
+  conversion?: Conversion;
+}
+
+/** How a Python PySD model was converted (design.md §8): from the .mdl/XMILE it was translated from
+ *  ("source"), or from its Python code ("python"), with the variables left for the user to write in
+ *  Julia (`attention`, each holding a python"…" placeholder with an error). */
+export interface Conversion {
+  from: "source" | "python";
+  file: string;
+  variables: number;
+  attention: string[];
+  notes?: string[];
 }
 
 /** Whether the project is read-only (a Python PySD model): only how it is drawn can change. */

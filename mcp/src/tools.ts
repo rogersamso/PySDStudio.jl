@@ -31,7 +31,8 @@ Units are Unitful strings: "kg", "kg/yr", "people", "1/yr", "°C", "" (dimension
 Unitful and PySD.jl know the physical units plus people, dollar and month. Any other unit ("animal", "widget",
 "task") must be declared first with add_unit, or the model doesn't build.
 A model translated by Python PySD (a .py file, open_model) is read-only: explore and run it, but the edit tools
-refuse; convert_model translates the .mdl/XMILE it came from (when it is next to the .py) into an editable one.
+refuse; convert_model makes an editable one: from the .mdl/XMILE it came from when it is next to the .py, else
+from its Python code (variables it can't convert hold python"…" with an error: write them in Julia).
 Its equations are Python code, as PySD wrote them.
 Names are Julia identifiers in snake_case (\`prey_births\`). A variable's id is its name, or "component.name" when
 it lives in a named (namespaced) component; refer to other variables by id in equations.
@@ -68,8 +69,22 @@ export function readOnlyText(p: Project): string {
   return `The open model "${p.name}" (${file}) is a Python PySD model, open read-only: it can be explored and run, not edited. ` +
     (p.python?.source
       ? "Use convert_model to translate the model it came from into a PySD.jl project you can edit."
-      : "To edit it, convert it: put the .mdl/XMILE file it was translated from next to it (same name) and open it again, " +
-        "or import that file with import_model.");
+      : "Use convert_model to convert its Python code into a PySD.jl project you can edit (what can't be converted is " +
+        "left as python\"…\" for you to write in Julia).");
+}
+
+/** What convert_model did: which way, and what is left to write in Julia. */
+export function conversionText(p: Project): string {
+  const c = p.conversion;
+  if (!c) return "Converted.";
+  const file = c.file.split(/[\\/]/).pop();
+  if (c.from === "source") return `Converted by translating ${file} again.`;
+  const n = c.attention.length;
+  const head = `Converted from the Python code of ${file}: ${c.variables - n} of ${c.variables} variables converted.`;
+  const notes = (c.notes ?? []).map((x) => `\nNote: ${x}`).join("");
+  if (!n) return head + " Nothing left to do; run it and compare with the Python run." + notes;
+  return head + ` ${n} need${n === 1 ? "s" : ""} attention (python"…" placeholders, errors until written in Julia): ` +
+    c.attention.join(", ") + ". get_variable shows the Python code; set_equation writes the Julia." + notes;
 }
 
 export interface ServerOptions { pollMs?: number }
@@ -628,15 +643,18 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
       return text(modelSummary(await engine.post<Project>("/api/project/import", { path, into })));
     }, { destructiveHint: true });
 
-  tool("convert_model", "Convert the open read-only Python PySD model to an editable PySD.jl project: translates the " +
-    ".mdl/XMILE file it came from (same name, next to the .py) again, as import_model does, and opens it. The runs made " +
-    "so far stay, so Python and Julia runs can be compared.",
+  tool("convert_model", "Convert the open read-only Python PySD model to an editable PySD.jl project and open it: " +
+    "translates the .mdl/XMILE file it came from again (same name, next to the .py), as import_model does; without " +
+    "that file, converts the Python code itself, and the variables it can't convert hold python\"…\" (the Python " +
+    "code) with an error, to write in Julia with set_equation. The answer says which way it went and which variables " +
+    "need attention. The runs made so far stay, so Python and Julia runs can be compared.",
     { force: z.boolean().optional().describe("Discard unsaved layout changes of the open model.") },
     async ({ force }) => {
       const cur = await project();
       if (cur.backend !== "python") return fail(`The open model "${cur.name}" is already a PySD.jl model: nothing to convert.`);
       if (cur.dirty && !force) return fail(`The open model "${cur.name}" has unsaved layout changes. save_model first, or pass force: true.`);
-      return text(modelSummary(await engine.post<Project>("/api/project/convert")));
+      const p = await engine.post<Project>("/api/project/convert");
+      return text(conversionText(p) + "\n" + modelSummary(p));
     }, { destructiveHint: true });
 
   tool("save_model", "Save the model as DSL files (+ layout). First save of a new model needs `path` (a folder). " +

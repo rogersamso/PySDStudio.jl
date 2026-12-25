@@ -10,7 +10,7 @@ import { useCanvas } from "../canvas/state";
 import { copySelection, cutSelection, duplicateSelection, pasteFragment, installClipboard } from "../canvas/copyPaste";
 import { fixture, seed } from "../test/fixtures";
 import { isReadOnly, type Fragment, type Project } from "../doc/types";
-import { ReadOnlyBanner } from "./ReadOnlyBanner";
+import { ConversionNotice, ReadOnlyBanner } from "./ReadOnlyBanner";
 import { Toolbar } from "./Toolbar";
 import { SidePanel } from "../panels/SidePanel";
 import { lockFields, unlockFields } from "../panels/readOnlyFields";
@@ -52,11 +52,53 @@ describe("read-only (Python PySD) models", () => {
     expect(useCanvas.getState().tidyAfterImport).toBe(true);
   });
 
-  it("without the original model: says why it can't convert", () => {
+  it("without the original model: converts the Python code; the notice lists what is left", async () => {
     python({ source: null });
-    render(<ReadOnlyBanner />);
-    expect(screen.queryByRole("button", { name: "Convert to PySD.jl" })).toBeNull();
+    const converted = { ...fixture("teacup"), conversion: { from: "python", file: "/m/teacup.py", variables: 4,
+      attention: ["heat_loss_to_room", "gone"] } };
+    vi.mocked(api.convert).mockResolvedValueOnce(converted as never);
+    render(<><ReadOnlyBanner /><ConversionNotice /></>);
     expect(screen.getByTestId("ro-why").textContent).toContain("teacup.mdl");
+    const b = screen.getByRole("button", { name: "Convert to PySD.jl" });
+    expect(b.getAttribute("title")).toContain("Python code of teacup.py");
+    await act(async () => { fireEvent.click(b); });
+    // the store keeps the conversion out of the project
+    expect(useProject.getState().project).not.toHaveProperty("conversion");
+    const notice = screen.getByRole("status", { name: "Conversion" });
+    expect(notice.textContent).toContain("Converted from the Python code of teacup.py: 2 of 4 variables need attention");
+    expect(notice.textContent).toContain("They hold the Python code");
+    // a link per variable still in the model; it selects it in the inspector
+    expect(screen.queryByRole("button", { name: "gone" })).toBeNull();
+    useUi.setState({ sideTab: "code" });
+    fireEvent.click(screen.getByRole("button", { name: "heat_loss_to_room" }));
+    expect(useProject.getState().selection).toEqual(["heat_loss_to_room"]);
+    expect(useUi.getState().sideTab).toBe("inspector");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("status", { name: "Conversion" })).toBeNull();
+  });
+
+  it("the conversion notice: from the source, everything converted, one left, many left, another model", () => {
+    seed("teacup");
+    const set = (c: object | null) => act(() => { useProject.getState().setConversion(c as never); });
+    const { container } = render(<ConversionNotice />);
+    expect(container.innerHTML).toBe("");
+    set({ from: "source", file: "/m/teacup.mdl", variables: 4, attention: [] });
+    expect(screen.getByRole("status").textContent).toContain("Translated again from teacup.mdl");
+    set({ from: "python", file: "teacup.py", variables: 4, attention: [] });
+    expect(screen.getByRole("status").textContent).toContain("all 4 variables");
+    set({ from: "python", file: "teacup.py", variables: 1, attention: ["room_temperature"] });
+    expect(screen.getByRole("status").textContent).toContain("1 of 1 variable needs attention. It holds");
+    const many = Array.from({ length: 14 }, () => "room_temperature");
+    set({ from: "python", file: "teacup.py", variables: 20, attention: many });
+    expect(screen.getByRole("status").textContent).toContain("and 2 more (see Problems)");
+    // opening another model drops it
+    act(() => { useProject.getState().load(fixture("teacup")); });
+    expect(useProject.getState().conversion).toBeNull();
+    // and a read-only model shows the banner, not the notice
+    set({ from: "python", file: "teacup.py", variables: 4, attention: [] });
+    act(() => { useProject.getState().load(fixture("teacup-python")); });
+    set({ from: "python", file: "teacup.py", variables: 4, attention: [] });
+    expect(screen.queryByRole("status", { name: "Conversion" })).toBeNull();
   });
 
   it("a failed conversion shows the engine's reason; unsaved layout asks first", async () => {

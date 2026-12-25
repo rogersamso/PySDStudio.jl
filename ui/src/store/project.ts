@@ -2,7 +2,7 @@
 // operations (send), and come back as patches (from the reply or the event stream).
 import { create } from "zustand";
 import { api, subscribe } from "../api/client";
-import { isReadOnly, VIEW_OPS, type Op, type OpsAnswer, type Patch, type Project, type RunRecord, type ServerEvent, type Variable } from "../doc/types";
+import { isReadOnly, VIEW_OPS, type Conversion, type Op, type OpsAnswer, type Patch, type Project, type RunRecord, type ServerEvent, type Variable } from "../doc/types";
 
 /** What the UI says when something tries to edit a read-only (Python PySD) model. */
 export const READ_ONLY_MESSAGE = "This is a Python PySD model, open read-only: it can be explored and run, not edited. " +
@@ -18,11 +18,15 @@ export interface ProjectState {
   error: string | null;
   /** when the open project was last saved (ms), by any client; null = not since it was opened */
   savedAt: number | null;
+  /** how the open project was converted from a Python PySD model, until another one is loaded */
+  conversion: Conversion | null;
   /** how many times a project was loaded (open, import, new, another client's open): what belongs
    *  to the previous model (check result, compared runs, time cursor) is dropped when it changes */
   loads: number;
 
+  /** open `p`; a Convert's answer carries `conversion`, kept (out of the project) for the notice */
   load: (p: Project) => void;
+  setConversion: (c: Conversion | null) => void;
   /** send operations; resolves with the engine's answer, or null when it refused them (error set) */
   send: (ops: Op[]) => Promise<OpsAnswer | null>;
   select: (ids: string[]) => void;
@@ -107,9 +111,15 @@ export const useProject = create<ProjectState>((set, get) => ({
   activeRun: null,
   error: null,
   savedAt: null,
+  conversion: null,
   loads: 0,
 
-  load: (p) => set((s) => ({ project: p, vars: index(p), selection: [], savedAt: null, loads: s.loads + 1 })),
+  load: (p) => {
+    let project = p, conversion: Conversion | null = null;
+    if (p.conversion) ({ conversion, ...project } = p);
+    set((s) => ({ project, vars: index(project), selection: [], savedAt: null, conversion, loads: s.loads + 1 }));
+  },
+  setConversion: (c) => set({ conversion: c }),
 
   send: async (ops) => {
     // a read-only model takes only what changes how it is drawn (the engine refuses the rest too)
