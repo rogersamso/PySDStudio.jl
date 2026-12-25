@@ -35,7 +35,7 @@ import { Sliders } from "../Sliders";
 import { VariablePicker } from "../VariablePicker";
 import { TableView } from "../TableView";
 import { Plot } from "../Plot";
-import { ResultsPanel } from "../ResultsPanel";
+import { emptyMessage, ResultsPanel } from "../ResultsPanel";
 import { clearSeriesCache } from "../series";
 import { initialResults, useResults } from "../state";
 import type { PlotData } from "../plotData";
@@ -273,6 +273,17 @@ describe("Plot", () => {
 });
 
 describe("ResultsPanel", () => {
+  it("says why the plot is empty: no run yet, nothing chosen, results on their way", async () => {
+    expect(emptyMessage(false, true, false)).toMatch(/^No results yet: click Run/);
+    expect(emptyMessage(true, false, false)).toMatch(/^Nothing chosen/);
+    expect(emptyMessage(true, true, true)).toBe("Reading the results…");
+    expect(emptyMessage(true, true, false)).toBe("Nothing to plot for this run.");
+    seed("teacup");
+    useProject.setState({ runs: [] });
+    render(<ResultsPanel />);
+    expect(screen.getByText(/No results yet: click Run/)).toBeTruthy();
+  });
+
   it("follows the newest finished run and plots the stocks by default", async () => {
     seed("teacup");
     useProject.setState({ runs: [run("1")] });

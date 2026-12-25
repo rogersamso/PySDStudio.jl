@@ -23,7 +23,7 @@ function useDarkMode(): boolean {
   return dark;
 }
 
-export function Plot({ data }: { data: PlotData }) {
+export function Plot({ data, empty = "Nothing to plot yet." }: { data: PlotData; empty?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const dark = useDarkMode();
   useEffect(() => {
@@ -78,6 +78,6 @@ export function Plot({ data }: { data: PlotData }) {
     ro.observe(el);
     return () => { ro.disconnect(); u.destroy(); };
   }, [data, dark]);
-  if (!data.series.length) return <div className="res-empty">Nothing to plot yet.</div>;
+  if (!data.series.length) return <div className="res-empty">{empty}</div>;
   return <div className="res-plot" ref={box} data-testid="results-plot" />;
 }
