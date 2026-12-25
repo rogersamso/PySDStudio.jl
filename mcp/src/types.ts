@@ -16,6 +16,9 @@ export interface Dimension { name: string; elements: string[]; subrangeOf?: stri
 export interface TimeSettings { start: number | string; stop: number | string; dt: number | string; saveat: number | string; unit: string }
 export interface Project {
   format: string; name: string; path: string | null; version: number; dirty: boolean;
+  /** "python": a model translated by Python PySD (.py), read-only (design.md §8) */
+  backend?: "julia" | "python";
+  python?: { file: string; source: string | null; pysdVersion: string | null; notes: string[] };
   doc: {
     time: TimeSettings; numerics: string; dimensions: Dimension[];
     units: { symbol: string; name: string; definition: string }[];

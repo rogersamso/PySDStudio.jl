@@ -62,6 +62,11 @@ export function modelSummary(p: Project, opts: SummaryOptions = {}): string {
   const t = d.time;
   const out: string[] = [];
   out.push(`Model ${p.name} — ${p.path ? `saved at ${p.path}` : "not saved yet"}${p.dirty ? ", unsaved changes" : ""}, version ${p.version}`);
+  if (p.backend === "python") {
+    out.push(`Read-only: a Python PySD model (${p.python?.file ?? "a .py file"}); equations are Python code. It runs with Python PySD. ` +
+      (p.python?.source ? `convert_model makes it editable (from ${p.python.source}).` : "It can't be converted: the .mdl/XMILE it came from isn't next to it."));
+    for (const n of p.python?.notes ?? []) out.push(`Note: ${n}`);
+  }
   out.push(`Time: ${t.start} → ${t.stop} ${t.unit}, dt ${t.dt}, saveat ${t.saveat}${d.numerics !== "julia" ? `, numerics ${d.numerics}` : ""}`);
   if (d.dimensions.length) {
     out.push("Dimensions: " + d.dimensions.map((x) => `${x.name} = [${x.elements.join(", ")}]${x.subrangeOf ? ` ⊂ ${x.subrangeOf}` : ""}`).join("; "));
