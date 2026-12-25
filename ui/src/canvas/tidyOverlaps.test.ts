@@ -7,7 +7,7 @@ import { useProject } from "../store/project";
 import { fixture, seed, spySend } from "../test/fixtures";
 import { varRect } from "./build";
 import { overlappingPairs } from "./overlaps";
-import { countOverlaps, extraWidth, overlapBoxes, planFromMoves, scopeOf, solveOverlaps, tidyOverlaps } from "./tidyOverlaps";
+import { countOverlaps, extraWidth, overlapBoxes, pipeTies, planFromMoves, scopeOf, solveOverlaps, tidyOverlaps } from "./tidyOverlaps";
 
 type LayoutOp = Extract<Op, { op: "layout" }>;
 
@@ -154,5 +154,32 @@ describe("planFromMoves", () => {
     const none = planFromMoves(q, vars(), new Map([["smoothed_loss", { x: 790, y: 120 }]]));
     expect(none.flows).toBeUndefined();
     expect(planFromMoves(q, vars(), new Map([["ghost", { x: 1, y: 1 }]])).nodes).toEqual({});
+  });
+});
+
+describe("pipeTies", () => {
+  it("teacup: the valve level with its tank and its cloud, tied along x", () => {
+    const p = seed("teacup");
+    const ties = pipeTies(vars(), overlapBoxes(p, vars(), { all: true }));
+    expect(ties).toEqual([
+      { a: "teacup_temperature", b: "heat_loss_to_room", axis: "x" },
+      { a: "cloud:heat_loss_to_room:sink", b: "heat_loss_to_room", axis: "x" },
+    ]);
+  });
+  it("a valve above its tank is tied along y; one off to the side and off level is not tied", () => {
+    const p = crowded({ heat_loss_to_room: { x: 365, y: 100 } });
+    const ties = pipeTies(vars(), overlapBoxes(p, vars(), { all: true }));
+    expect(ties).toContainEqual({ a: "teacup_temperature", b: "heat_loss_to_room", axis: "y" });
+    const q = crowded({ heat_loss_to_room: { x: 620, y: 120 } });
+    expect(pipeTies(vars(), overlapBoxes(q, vars(), { all: true })).some((t) => t.a === "teacup_temperature")).toBe(false);
+  });
+  it("a valve dragged onto its tank: Tidy sends it back beside the tank, level, in one operation", async () => {
+    crowded({ heat_loss_to_room: { x: 420, y: 235 } });
+    const sent = spySend();
+    const r = await tidyOverlaps(useProject.getState().project!, vars(), { all: true });
+    expect(r.moved).toBeGreaterThan(0);
+    const set = (sent[0] as LayoutOp[])[0].set;
+    const tank = set.nodes!.teacup_temperature ?? useProject.getState().project!.layout.nodes.teacup_temperature;
+    expect(set.nodes!.heat_loss_to_room!.y - tank.y).toBe(5);
   });
 });

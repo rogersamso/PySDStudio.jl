@@ -1,7 +1,8 @@
 // "Tidy overlaps": move overlapping variables (and clouds) apart with the least movement, keeping
 // the author's layout (overlaps.ts does the geometry, in a web worker). Offered for a selection or
 // a region, and run once after an import whose diagram has overlaps. A hand-made layout is never
-// changed unless asked.
+// changed unless asked. Straight pipe legs are kept in line (pipeTies), so a pipe never ends up
+// bent round its stock.
 import type { Op, Point, Project, Variable } from "../doc/types";
 import { useProject } from "../store/project";
 import { defaultCloud, REGION_PAD, REGION_TITLE, varRect } from "./build";
@@ -9,7 +10,7 @@ import { bounds, CLOUD, extraWidth } from "./geometry";
 
 export { extraWidth };
 import { cloudKey, flowEnds, regionOf } from "./model";
-import { displacement, OVERLAP_GAP, overlappingPairs, removeOverlaps, type OBox, type OPoint } from "./overlaps";
+import { displacement, OVERLAP_GAP, overlappingPairs, removeOverlaps, type OBox, type OPoint, type OTie } from "./overlaps";
 
 type LayoutSet = Extract<Op, { op: "layout" }>["set"];
 
@@ -50,6 +51,30 @@ export function overlapBoxes(p: Project, vars: Map<string, Variable>, scope: Ove
     return boxes.filter((b) => groups.has(b.group));
   }
   return boxes;
+}
+
+/** Room a pipe leg needs inside its end's edge to count as straight (as geometry.ts routes it). */
+const LEVEL_IN = 6;
+
+/**
+ * The straight pipe legs among `boxes`: a valve and the stock or cloud at one end of its pipe, level
+ * with each other (a horizontal leg, tied along x) or one above the other (vertical, along y). Tidy
+ * overlaps keeps them in line, so a pipe never ends up bent round its own stock.
+ */
+export function pipeTies(vars: Map<string, Variable>, boxes: OBox[]): OTie[] {
+  const byId = new Map(boxes.map((b) => [b.id, b]));
+  const ties: OTie[] = [];
+  for (const [f, e] of flowEnds(vars.values())) {
+    const v = byId.get(f);
+    if (!v) continue;
+    for (const end of ["source", "sink"] as const) {
+      const b = byId.get(e[end] ?? CLOUD_PREFIX + cloudKey(f, end));
+      if (!b || b.group !== v.group || b.id === f) continue;
+      if (Math.abs(v.y - b.y) <= b.h / 2 - LEVEL_IN) ties.push({ a: b.id, b: f, axis: "x" });
+      else if (Math.abs(v.x - b.x) <= b.w / 2 - LEVEL_IN) ties.push({ a: b.id, b: f, axis: "y" });
+    }
+  }
+  return ties;
 }
 
 /** How many pairs of boxes overlap (no gap: touching is fine). */
@@ -122,15 +147,15 @@ export function planFromMoves(p: Project, vars: Map<string, Variable>, moves: Ma
 let worker: Worker | null = null;
 
 /** New centres for the boxes (see removeOverlaps), computed off the page's thread when possible. */
-export async function solveOverlaps(boxes: OBox[], gap = OVERLAP_GAP): Promise<Map<string, OPoint>> {
+export async function solveOverlaps(boxes: OBox[], gap = OVERLAP_GAP, ties: OTie[] = []): Promise<Map<string, OPoint>> {
   const inBrowser = typeof Worker !== "undefined" && typeof window !== "undefined" && !import.meta.env.VITEST;
-  if (!inBrowser) return removeOverlaps(boxes, gap);
+  if (!inBrowser) return removeOverlaps(boxes, gap, ties);
   worker ??= new Worker(new URL("./overlaps.worker.ts", import.meta.url), { type: "module" });
   const w = worker;
   return new Promise((resolve, reject) => {
     w.onmessage = (e: MessageEvent<[string, OPoint][]>) => resolve(new Map(e.data));
     w.onerror = (e) => { worker = null; reject(new Error(e.message)); };
-    w.postMessage({ boxes, gap });
+    w.postMessage({ boxes, gap, ties });
   });
 }
 
@@ -145,7 +170,8 @@ export async function tidyOverlaps(p: Project, vars: Map<string, Variable>, scop
   const boxes = overlapBoxes(p, vars, scope);
   const overlaps = countOverlaps(boxes);
   if (!overlaps) return { moved: 0, overlaps, distance: 0 };
-  const moves = await solveOverlaps(boxes);
+  // straight pipe legs stay straight: a valve keeps to its stock's side, level with it
+  const moves = await solveOverlaps(boxes, OVERLAP_GAP, pipeTies(vars, boxes));
   if (!moves.size) return { moved: 0, overlaps, distance: 0 };
   const set = planFromMoves(p, vars, moves);
   await useProject.getState().send([{ op: "layout", set }]);

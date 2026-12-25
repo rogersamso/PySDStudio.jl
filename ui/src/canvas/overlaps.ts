@@ -5,12 +5,16 @@
 // Boxes that must not move (the rest of a region when only a selection is tidied) get a very large
 // weight. Pure: runs in a web worker (overlaps.worker.ts) or, without workers, in the page.
 import { generateXConstraints, generateYConstraints, Rectangle } from "webcola/dist/src/rectangle";
-import { Solver, Variable } from "webcola/dist/src/vpsc";
+import { Constraint, Solver, Variable } from "webcola/dist/src/vpsc";
 
 /** A box to separate: centre `x, y`, size `w, h`. Boxes of different `group`s never push each
  *  other (one group per region). `fixed` boxes stay where they are. */
 export interface OBox { id: string; x: number; y: number; w: number; h: number; group: string; fixed?: boolean }
 export interface OPoint { x: number; y: number }
+/** Two boxes kept in line along `axis` (a straight pipe leg: a valve and the stock or cloud at that
+ *  end, along x for a horizontal pipe): across `axis` they move together (their offset stays), along
+ *  it they keep their order and are pushed apart there, never across. */
+export interface OTie { a: string; b: string; axis: "x" | "y" }
 
 /** Room kept between two boxes, in px. */
 export const OVERLAP_GAP = 8;
@@ -38,7 +42,7 @@ export function overlappingPairs(boxes: OBox[], gap = 0): [string, string][] {
 }
 
 // one pass of VPSC along one axis, then the other; returns the new centres
-function solve(bs: OBox[], gap: number, xFirst: boolean): OPoint[] {
+function solve(bs: OBox[], gap: number, xFirst: boolean, ties: OTie[] = []): OPoint[] {
   const half = gap / 2;
   // boxes on the same line (equal centres) get no separation constraint from VPSC's scan: a
   // deterministic jitter of a hundredth of a pixel or so tells them apart
@@ -46,9 +50,25 @@ function solve(bs: OBox[], gap: number, xFirst: boolean): OPoint[] {
   const rs = bs.map((b, i) => new Rectangle(b.x + j(i) - b.w / 2 - half, b.x + j(i) + b.w / 2 + half,
     b.y + j(i + 50) - b.h / 2 - half, b.y + j(i + 50) + b.h / 2 + half));
   const weight = (b: OBox) => (b.fixed ? FIXED_WEIGHT : 1);
+  const index = new Map(bs.map((b, i) => [b.id, i]));
+  const pairs = ties.map((t) => [index.get(t.a), index.get(t.b), t.axis] as const)
+    .filter((t): t is [number, number, "x" | "y"] => t[0] !== undefined && t[1] !== undefined && t[0] !== t[1]);
   const axis = (x: boolean) => {
     const vs = rs.map((r, i) => new Variable(x ? r.cx() : r.cy(), weight(bs[i])));
-    const cs = (x ? generateXConstraints : generateYConstraints)(rs, vs);
+    let cs = (x ? generateXConstraints : generateYConstraints)(rs, vs);
+    if (pairs.length) {
+      const c = (r: Rectangle) => (x ? r.cx() : r.cy()), size = (r: Rectangle) => (x ? r.width() : r.height());
+      // across a tie: no separation between the pair, they move as one
+      const across = new Set<string>();
+      for (const [a, b, ax] of pairs) if ((ax === "x") !== x) across.add(`${a},${b}`).add(`${b},${a}`);
+      const vi = new Map(vs.map((v, i) => [v, i]));
+      if (across.size) cs = cs.filter((k) => !across.has(`${vi.get(k.left)},${vi.get(k.right)}`));
+      for (const [a, b, ax] of pairs) {
+        const [l, r] = c(rs[a]) <= c(rs[b]) ? [a, b] : [b, a];
+        if ((ax === "x") === x) cs.push(new Constraint(vs[l], vs[r], (size(rs[l]) + size(rs[r])) / 2));   // along: apart, in order
+        else cs.push(new Constraint(vs[l], vs[r], c(rs[r]) - c(rs[l]), true));                               // across: offset kept
+      }
+    }
     new Solver(vs, cs).solve();
     vs.forEach((v, i) => (x ? rs[i].setXCentre(v.position()) : rs[i].setYCentre(v.position())));
   };
@@ -66,12 +86,12 @@ const separated = (bs: OBox[], ps: OPoint[], gap: number) => !overlappingPairs(a
  *  separate along it and leaves the rest to the second, which separates every pair still
  *  overlapping; so x then y (as WebCoLa does) always works, and y then x is kept only when it does
  *  too and moves less. A rare leftover (boxes almost on top of each other) gets another round. */
-function separate(bs: OBox[], gap: number): OPoint[] {
-  const xy = solve(bs, gap, true), yx = solve(bs, gap, false);
+function separate(bs: OBox[], gap: number, ties: OTie[] = []): OPoint[] {
+  const xy = solve(bs, gap, true, ties), yx = solve(bs, gap, false, ties);
   const ok = [xy, yx].filter((ps) => separated(bs, ps, gap));
   if (ok.length) return ok.reduce((a, b) => (moved2(bs, b) < moved2(bs, a) ? b : a));
   let ps = xy;
-  for (let round = 0; round < 3 && !separated(bs, ps, gap); round++) ps = solve(at(bs, ps), gap, true);
+  for (let round = 0; round < 3 && !separated(bs, ps, gap); round++) ps = solve(at(bs, ps), gap, true, ties);
   return ps;
 }
 
@@ -79,14 +99,16 @@ function separate(bs: OBox[], gap: number): OPoint[] {
  * New centres for the movable boxes that overlap (with `gap`), so that none overlaps another of its
  * group. Each group is solved on its own, both axis orders are tried, and the one that moves the
  * boxes least wins. Boxes that don't move (by half a pixel or more) are left out of the result.
+ * `ties`: pairs kept in line (see OTie), such as a valve and the stocks its straight pipe joins.
  */
-export function removeOverlaps(boxes: OBox[], gap = OVERLAP_GAP): Map<string, OPoint> {
+export function removeOverlaps(boxes: OBox[], gap = OVERLAP_GAP, ties: OTie[] = []): Map<string, OPoint> {
   const out = new Map<string, OPoint>();
   const byGroup = new Map<string, OBox[]>();
   for (const b of boxes) { const g = byGroup.get(b.group); if (g) g.push(b); else byGroup.set(b.group, [b]); }
   for (const g of byGroup.values()) {
     if (g.length < 2 || g.every((b) => b.fixed) || !overlappingPairs(g, gap).length) continue;
-    const best = separate(g, gap);
+    const ids = new Set(g.map((b) => b.id));
+    const best = separate(g, gap, ties.filter((t) => ids.has(t.a) && ids.has(t.b)));
     g.forEach((box, i) => {
       if (box.fixed) return;
       const q = best[i];
