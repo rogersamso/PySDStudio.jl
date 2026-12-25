@@ -324,6 +324,25 @@ describe("MapCanvas rename, menus, keys, search", () => {
     expect(all.regions!.teacup_view!.title).toBe("Teacup");
   });
 
+  it("Auto layout → Module overview arranges the regions by their links, in one undoable step", async () => {
+    const { getByText } = await renderMap("components");
+    // opened without positions: placed once (an automatic step)
+    await vi.waitFor(() => expect(calls.some((c) => c[0].op === "layout" && (c[0] as Extract<Op, { op: "layout" }>).auto)).toBe(true), { timeout: 20_000 });
+    const placed = (calls.find((c) => c[0].op === "layout")![0] as Extract<Op, { op: "layout" }>).set as unknown as Pick<Project["layout"], "nodes" | "clouds" | "regions">;
+    const p = useProject.getState().project!;
+    act(() => useProject.getState().load({ ...p, layout: { ...p.layout, nodes: { ...p.layout.nodes, ...placed.nodes }, clouds: { ...p.layout.clouds, ...placed.clouds }, regions: { ...p.layout.regions, ...placed.regions } } }));
+    await vi.waitFor(() => expect(document.querySelector('.react-flow__node[data-id="region:factory"]')).toBeTruthy());
+    const n = calls.length;
+    fireEvent.click(getByText("Auto layout"));
+    expect(within(screen.getByRole("menu", { name: "Auto layout" })).getAllByRole("menuitem").map((b) => b.textContent)).toContain("Module overview");
+    fireEvent.click(screen.getByText("Module overview"));
+    await vi.waitFor(() => expect(calls.length).toBe(n + 1), { timeout: 10_000 });
+    const op = calls[n][0] as Extract<Op, { op: "layout" }>;
+    expect(op.auto).toBeUndefined();
+    expect(Object.keys(op.set.regions!).sort()).toEqual(["factory", "group:Supply chain", "retailer", "wholesaler"]);
+    await screen.findByText(/Arranged 3 regions by their links/);
+  });
+
   it("Tidy overlaps needs a selection; with a region it moves the overlapping variables apart", async () => {
     const { getByText } = await renderMap("teacup");
     fireEvent.click(getByText("Tidy overlaps"));

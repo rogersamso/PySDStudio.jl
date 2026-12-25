@@ -48,7 +48,7 @@ type Method = (ids: string[], vars: Map<string, Variable>) => Promise<{ position
 /** Lay out every component on its own (as a model without a sketch is) and add up the metrics. */
 async function measure(p: Project, method: Method) {
   const vars = varsOf(p);
-  const total: LayoutMetrics = { nodes: 0, overlaps: 0, crossings: 0, linkLength: 0, chains: 0, aligned: 0, detours: 0, bends: 0 };
+  const total: LayoutMetrics = { nodes: 0, overlaps: 0, crossings: 0, labelOverlaps: 0, linkLength: 0, chains: 0, aligned: 0, detours: 0, bends: 0 };
   const t0 = performance.now();
   const layouts: [string[], Map<string, { x: number; y: number }>][] = [];
   for (const c of p.doc.components) {

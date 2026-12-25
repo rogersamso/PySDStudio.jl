@@ -30,10 +30,15 @@ export interface LGraph { nodes: LNode[]; pipes: LPipe[]; links: LLink[] }
 export interface LPoint { x: number; y: number }
 /** Options, for lenses: `focus`, the variables a lens is about (one in a block with no stock goes
  *  in the middle of it); `compare`, also draw the graph with the plain layered layout (overlaps
- *  removed) and keep that drawing when it crosses fewer lines (small graphs only, see COMPARE_MAX). */
-export interface LOptions { focus?: string[]; compare?: boolean }
-/** Centres, relative to the top-left of the drawing, and the drawing's size. */
-export interface LResult { positions: Map<string, LPoint>; w: number; h: number }
+ *  removed) and keep that drawing when it crosses fewer lines (small graphs only, see COMPARE_MAX);
+ *  `loop`, a feedback loop in order, drawn as a circle (loopLayout.ts, run through layoutJob.ts). */
+export interface LOptions { focus?: string[]; compare?: boolean; loop?: string[] }
+/** Centres, relative to the top-left of the drawing, and the drawing's size. A loop drawing
+ *  (loopLayout.ts) also gives its circle and the bends of the links along it (by linkKey). */
+export interface LResult {
+  positions: Map<string, LPoint>; w: number; h: number;
+  circle?: { x: number; y: number; r: number }; bends?: Record<string, number>;
+}
 
 /** Phase 2 runs stress majorization on batches of at most this many variables (its cost grows
  *  with the square of the number). */
@@ -396,7 +401,7 @@ async function layoutBlock(elk: ELK, b: Block, g: LGraph, size: Map<string, LNod
   return normalise(pos, size, [...inBlock]);
 }
 
-function normalise(pos: Map<string, LPoint>, size: Map<string, { w: number; h: number }>, ids: string[]): LResult {
+export function normalise(pos: Map<string, LPoint>, size: Map<string, { w: number; h: number }>, ids: string[]): LResult {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const id of ids) {
     const q = pos.get(id), s = size.get(id);

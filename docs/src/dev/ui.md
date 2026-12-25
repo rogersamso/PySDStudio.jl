@@ -192,8 +192,8 @@ release workflow (see [Releases](release.md)), so that users need Julia only.
 | `api/` | the HTTP client for the engine and the event stream (`client.ts`) |
 | `doc/` | the document and operation types: the contract with the engine |
 | `store/` | the UI's copy of the open project; edits go out as operations, come back as patches |
-| `canvas/` | the map: notation (nodes, pipes, links), regions and modules with semantic zoom, tools, automatic layout (two-phase: `twoPhase.ts` in `layout.worker.ts`, driven by `autolayout.ts`; Auto layout on request: `tidy.ts`; measures: `layoutMetrics.ts`), overlap removal (WebCoLa's VPSC, in a worker: `overlaps.ts`, `tidyOverlaps.ts`), the minimap, navigator, search, the run view (filled stocks, flow ribbons, time slider) |
-| `lenses/` | lenses (a query's subgraph in a floating panel, with its own layout) and stories |
+| `canvas/` | the map: notation (nodes, pipes, links), regions and modules with semantic zoom, tools, automatic layout (two-phase: `twoPhase.ts` in `layout.worker.ts` via `layoutJob.ts`, driven by `autolayout.ts`; a loop lens's circle: `loopLayout.ts`; regions and modules arranged by their links: `overviewLayout.ts`; Auto layout on request: `tidy.ts`; measures: `layoutMetrics.ts`), overlap removal (WebCoLa's VPSC, in a worker: `overlaps.ts`, `tidyOverlaps.ts`), the minimap, navigator, search, the run view (filled stocks, flow ribbons, time slider) |
+| `lenses/` | lenses (a query's subgraph in a floating panel, with its own layout; a loop's polarity mark: `LoopMark.tsx`) and stories |
 | `editor/` | the CodeMirror equation editor: Julia mode, completion, Unicode helpers, units |
 | `panels/` | the side panel: inspector, model settings, dimensions, inputs (Excel), units, components, code blocks, diagnostics, lookup and array editors; `panels/lib/` has their pure helpers |
 | `results/` | the results panel: run button, runs list, plots and tables, compare runs, sliders, CSV/XLSX export |

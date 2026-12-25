@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Variable } from "../doc/types";
 import { fixture } from "../test/fixtures";
 import { nodeSize } from "./geometry";
-import { countCrossings, DETOUR_MIN, layoutMetrics, pipeDetour } from "./layoutMetrics";
+import { countCrossings, countLabelOverlaps, curvePieces, DETOUR_MIN, layoutMetrics, pipeDetour, segmentCrossesBox } from "./layoutMetrics";
 
 const P = (x: number, y: number) => ({ x, y });
 
@@ -51,5 +51,39 @@ describe("layoutMetrics: pipes", () => {
     const m = layoutMetrics(vars, ids, (id) => (id.startsWith("cloud:") ? undefined : L.nodes[id]));
     expect([m.detours, m.bends]).toEqual([0, 0]);
     expect(DETOUR_MIN).toBeGreaterThan(0);
+  });
+});
+
+describe("lines over names", () => {
+  const box = { id: "b", x: 50, y: 0, w: 40, h: 20, group: "" };
+  it("segmentCrossesBox: through, beside, along an edge, ending inside", () => {
+    expect(segmentCrossesBox(P(0, 0), P(100, 0), box)).toBe(true);
+    expect(segmentCrossesBox(P(0, 30), P(100, 30), box)).toBe(false);
+    expect(segmentCrossesBox(P(0, 10), P(100, 10), box)).toBe(false);       // along the edge
+    expect(segmentCrossesBox(P(0, 0), P(50, 0), box)).toBe(true);          // ends inside
+    expect(segmentCrossesBox(P(0, -50), P(0, 50), box)).toBe(false);        // vertical, beside
+    expect(segmentCrossesBox(P(50, -50), P(50, 50), box)).toBe(true);       // vertical, through
+    expect(segmentCrossesBox(P(0, 0), P(10, 0), box)).toBe(false);          // stops short
+    expect(segmentCrossesBox(P(0, 0), P(100, 0), { ...box, w: 3 })).toBe(false);   // too thin to count
+  });
+  it("countLabelOverlaps: once per line and box, never the boxes a line joins", () => {
+    const boxes = [box, { id: "a", x: 0, y: 0, w: 20, h: 20, group: "" }, { id: "c", x: 100, y: 0, w: 20, h: 20, group: "" }];
+    expect(countLabelOverlaps([[P(0, 0), P(100, 0), "a", "c"]], boxes)).toBe(1);
+    // the same link in two pieces over the box counts once
+    expect(countLabelOverlaps([[P(0, 0), P(50, 0), "a", "c"], [P(50, 0), P(100, 0), "a", "c"]], boxes)).toBe(1);
+    expect(countLabelOverlaps([[P(0, 0), P(50, 0), "a", "b"]], boxes)).toBe(0);
+  });
+  it("a bent link is measured along its curve", () => {
+    const pts = curvePieces({ x: 0, y: 0, w: 10, h: 10 }, { x: 100, y: 0, w: 10, h: 10 }, 0.8);
+    expect(pts.length).toBe(9);
+    expect(Math.max(...pts.map((q) => q.y))).toBeGreaterThan(10);
+    const p = fixture("teacup");
+    const vars = new Map(p.doc.variables.map((v) => [v.id, v] as [string, Variable]));
+    const L = p.layout;
+    const at = (id: string) => (id === "cloud:heat_loss_to_room:sink" ? L.clouds["heat_loss_to_room:sink"] : L.nodes[id]);
+    const straight = layoutMetrics(vars, [...vars.keys()], at);
+    const bent = layoutMetrics(vars, [...vars.keys()], at, { bend: () => 0.5 });
+    expect(bent.linkLength).toBe(straight.linkLength);
+    expect(bent.labelOverlaps).toBeGreaterThanOrEqual(0);
   });
 });

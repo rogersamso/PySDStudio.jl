@@ -106,6 +106,9 @@ export function cardOf(h: Hierarchy, leaf: string, level: number): string {
  *  factor `ratio`, deepest (components) first. */
 export const FULL_ZOOM = 0.45;
 export const LEVEL_RATIO = 2.3;
+/** From FULL_ZOOM up to this zoom (intermediate zoom), links between regions are drawn as one thick
+ *  bundle per pair of regions or modules. */
+export const BUNDLE_ZOOM = 0.7;
 
 /** The card level for a zoom (0 = top modules … levels-1 = components), or null = variables. */
 export function zoomLevel(zoom: number, levels: number): number | null {

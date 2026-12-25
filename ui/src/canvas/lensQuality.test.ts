@@ -7,6 +7,7 @@ import type { LensQuery, Point, Project, Variable } from "../doc/types";
 import { buildGraph, lensMembers, loopsThrough, shortestPath } from "../lenses/graph";
 import { fixture } from "../test/fixtures";
 import { layeredLayout } from "./autolayout";
+import { defaultBend } from "./build";
 import { CLOUD, extraWidth, nodeSize } from "./geometry";
 import { lensLayout } from "./lensLayout";
 import { layoutMetrics, type LayoutMetrics } from "./layoutMetrics";
@@ -62,7 +63,7 @@ interface LensTotals extends LayoutMetrics { lenses: number; focus: number; wors
  *  neighbourhood lenses of FOCUS_MIN variables or more, and the worst). */
 async function measure(p: Project, method: Method): Promise<LensTotals> {
   const vars = varsOf(p), g = buildGraph(vars.values());
-  const t: LensTotals = { nodes: 0, overlaps: 0, crossings: 0, linkLength: 0, chains: 0, aligned: 0, detours: 0, bends: 0, lenses: 0, focus: 0, worstFocus: 0, ms: 0 };
+  const t: LensTotals = { nodes: 0, overlaps: 0, crossings: 0, labelOverlaps: 0, linkLength: 0, chains: 0, aligned: 0, detours: 0, bends: 0, lenses: 0, focus: 0, worstFocus: 0, ms: 0 };
   let focused = 0;
   for (const q of lensesOf(p)) {
     const m = lensMembers(g, vars, q);
@@ -124,5 +125,86 @@ describe("lens layout quality", { timeout: 300_000 }, () => {
       "|---|---|---|---|---|---|---|---|---|---|", ...rows].join("\n"));
     expect(rows.length).toBe(CASES.length);
     expect(crossingsAfter).toBeLessThanOrEqual(crossingsBefore);
+  });
+});
+
+// ---- loop lenses: the circle (loopLayout.ts) against the two-phase drawing they had before ----
+
+/** Distinct loops of `p` (three variables or more), at most `max`, and the same loops with the
+ *  other loops through their first variable (`others`, "Loops through this"). */
+function loopLensesOf(p: Project, max = 8, withOthers = 3): LensQuery[] {
+  const vars = varsOf(p), g = buildGraph(vars.values());
+  const loops: string[][] = [];
+  const seen = new Set<string>();
+  for (const v of p.doc.variables) {
+    if (loops.length >= max) break;
+    for (const l of loopsThrough(g, v.id, 20)) {
+      const k = [...l].sort().join(" ");
+      if (l.length >= 3 && !seen.has(k) && loops.length < max) { seen.add(k); loops.push(l); }
+    }
+  }
+  return [...loops.map((ids): LensQuery => ({ kind: "loop", ids })), ...loops.slice(0, withOthers).map((ids): LensQuery => ({ kind: "loop", ids, others: true }))];
+}
+
+interface LoopTotals extends LayoutMetrics { lenses: number; aspect: number; worstAspect: number; ms: number }
+
+/** Every loop lens of `p` laid out with or without the circle, measured as drawn (links with the
+ *  bends the lens gives them); aspect: the drawing's long side over its short side, mean and worst. */
+async function measureLoops(p: Project, circle: boolean, only?: (q: LensQuery) => boolean): Promise<LoopTotals> {
+  const vars = varsOf(p), g = buildGraph(vars.values());
+  const t: LoopTotals = { nodes: 0, overlaps: 0, crossings: 0, labelOverlaps: 0, linkLength: 0, chains: 0, aligned: 0, detours: 0, bends: 0, lenses: 0, aspect: 0, worstAspect: 0, ms: 0 };
+  for (const q of loopLensesOf(p).filter(only ?? (() => true))) {
+    const m = lensMembers(g, vars, q);
+    const ids = [...m.ids];
+    const t0 = performance.now();
+    const r = await lensLayout(ids, vars, m.focus, circle ? m.loop : undefined);
+    t.ms += performance.now() - t0;
+    const bend = (a: string, b: string) => r.bends?.[`${a}->${b}`] ?? defaultBend(a, b, vars);
+    const x = layoutMetrics(vars, ids, (id) => r.positions.get(id), { bend });
+    for (const k of Object.keys(x) as (keyof LayoutMetrics)[]) t[k] += x[k];
+    const a = Math.max(r.w, r.h) / Math.max(1, Math.min(r.w, r.h));
+    t.aspect += a; t.worstAspect = Math.max(t.worstAspect, a);
+    t.lenses++;
+  }
+  t.aspect /= Math.max(1, t.lenses);
+  t.ms = Math.round(t.ms);
+  return t;
+}
+
+const LOOP_CASES: [string, () => Project][] = [
+  ["workforce-import", () => fixture("workforce-import")],
+  ["components", () => fixture("components")],
+  ["synthetic-2000", () => fixture("synthetic-2000")],
+];
+
+describe("loop lens quality: the circle", { timeout: 300_000 }, () => {
+  const rows: string[] = [];
+  const sum = { before: { crossings: 0, labels: 0 }, after: { crossings: 0, labels: 0 } };
+  for (const [name, make] of LOOP_CASES) for (const others of [false, true]) {
+    it(`${name}${others ? ", with the other loops through it" : ""}: round, no overlaps, fewer lines over names`, async () => {
+      const only = (q: LensQuery) => q.kind === "loop" && !!q.others === others;
+      const before = await measureLoops(make(), false, only);
+      const after = await measureLoops(make(), true, only);
+      rows.push(`| ${name}${others ? " + other loops" : ""} | ${after.lenses} | ${after.nodes} | ${before.overlaps} → **${after.overlaps}** | ${before.crossings} → **${after.crossings}** | ` +
+        `${before.labelOverlaps} → **${after.labelOverlaps}** | ${before.aligned}/${before.chains} → **${after.aligned}/${after.chains}** | ${before.detours} → **${after.detours}** | ` +
+        `${f2(before.aspect)} (${f2(before.worstAspect)}) → **${f2(after.aspect)} (${f2(after.worstAspect)})** | ${before.ms} → **${after.ms}** |`);
+      if (process.env.LAYOUT_REPORT) console.log(rows[rows.length - 1]);
+      expect(after.lenses).toBeGreaterThan(0);
+      expect(after.overlaps).toBe(0);
+      // round, not a long row
+      expect(after.aspect).toBeLessThanOrEqual(Math.min(before.aspect, 2));
+      // a few more crossings on a model at most (synthetic-2000's loops run through stocks joined
+      // by flows both ways, which a circle can't draw as straight as a row), fewer in all ("report")
+      expect(after.crossings).toBeLessThanOrEqual(before.crossings + 12);
+      sum.before.crossings += before.crossings; sum.after.crossings += after.crossings;
+      sum.before.labels += before.labelOverlaps; sum.after.labels += after.labelOverlaps;
+    });
+  }
+  it("report", () => {
+    if (process.env.LAYOUT_REPORT) console.log(["| loops of | lenses | boxes | overlaps | crossings | lines over names | level stocks | pipe detours | aspect, mean (worst) | time (ms) |",
+      "|---|---|---|---|---|---|---|---|---|---|", ...rows].join("\n"));
+    expect(rows.length).toBe(LOOP_CASES.length * 2);
+    expect(sum.after.crossings).toBeLessThanOrEqual(sum.before.crossings);
+    expect(sum.after.labels).toBeLessThanOrEqual(sum.before.labels);
   });
 });

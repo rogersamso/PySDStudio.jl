@@ -16,7 +16,10 @@ export interface LinkData extends Record<string, unknown> {
   cross?: boolean;   // between two regions: drawn faint unless highlighted
   hl?: boolean;      // an end is selected
 }
-export interface AggData extends Record<string, unknown> { count: number }
+/** Links between two regions drawn as one: `count` in all, `back` of them from the target to the
+ *  source (an arrowhead at each end links go to); `bundle`: at intermediate zoom, between open
+ *  regions (else between cards). */
+export interface AggData extends Record<string, unknown> { count: number; back?: number; bundle?: boolean }
 export type PipeEdge = Edge<PipeData, "pipe">;
 export type LinkEdge = Edge<LinkData, "link">;
 export type AggEdge = Edge<AggData, "agg">;
@@ -112,17 +115,32 @@ export const LinkEdgeView = memo(function LinkEdgeView({ source, target, data, s
   );
 });
 
-/** Collapsed view: one edge per pair of regions with the number of links it stands for. */
+/** Thickness of a bundle of `count` links, in screen pixels. */
+function aggWidth(count: number): number {
+  return Math.round((2 + 2.2 * Math.log2(Math.max(1, count))) * 10) / 10;
+}
+
+/** Cards (zoomed out) or open regions (intermediate zoom): one edge per pair of regions, as thick as
+ *  the number of links it stands for, with that number on it. */
 export const AggEdgeView = memo(function AggEdgeView({ source, target, data }: EdgeProps<AggEdge>) {
   const s = rectOf(useInternalNode(source));
   const t = rectOf(useInternalNode(target));
   if (!s || !t) return null;
   const g = linkGeometry(s, t, 0.12);
-  const head = arrowHead(g.end, g.angle, 16, 7);
+  const back = data!.back ?? 0, fwd = data!.count - back;
+  const w = aggWidth(data!.count);
+  // heads (in screen pixels, like the line: scaled by the inverse zoom) at the end(s) links go to
+  const len = 9 + w * 1.3, half = 4 + w * 0.8;
+  const shape = `M0,0 L${-len},${half} L${-len},${-half} Z`;
+  const head = (tip: Point, ang: number) => (
+    <path className="sf-agg-head" d={shape} style={{ transform: `translate(${tip.x.toFixed(1)}px, ${tip.y.toFixed(1)}px) rotate(${ang.toFixed(3)}rad) scale(var(--inv-zoom))` }} />
+  );
+  const sx = g.start.x - g.control.x, sy = g.start.y - g.control.y;
   return (
-    <g className="sf-agg">
+    <g className={"sf-agg" + (data!.bundle ? " bundle" : "")} style={{ ["--agg-w" as string]: w }}>
       <path className="sf-agg-path" d={g.path} />
-      <path className="sf-agg-head" d={head} />
+      {fwd > 0 && head(g.end, g.angle)}
+      {back > 0 && head(g.start, Math.atan2(sy, sx))}
       <g transform={`translate(${g.mid.x},${g.mid.y})`}>
         <text className="sf-agg-label" textAnchor="middle" dominantBaseline="central">{data!.count}</text>
       </g>

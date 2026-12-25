@@ -161,6 +161,37 @@ export interface BuildOptions {
   scope?: string;
   /** lens views keep links read-only for bends (positions are not the map's) */
   editableBends?: boolean;
+  /** intermediate zoom: information links between regions drawn as one thick bundle per pair of
+   *  regions or modules (the two sides' outermost distinct regions, see bundleEnds), with how many
+   *  links it stands for; links of the selected variables stay drawn one by one */
+  bundle?: boolean;
+}
+
+/** The pair of regions a link from region `a` to region `b` is bundled between: their ancestors just
+ *  under the innermost module that holds both (the top level when none does). Null within one. */
+export function bundleEnds(h: Hierarchy, a: string, b: string): [string, string] | null {
+  if (a === b) return null;
+  const chain = (k: string) => { const out = [k]; for (let x = h.parent.get(k); x; x = h.parent.get(x)) out.unshift(x); return out; };
+  const ca = chain(a), cb = chain(b);
+  let i = 0;
+  while (i < ca.length && i < cb.length && ca[i] === cb[i]) i++;
+  if (i >= ca.length || i >= cb.length) return null;     // one inside the other
+  return [ca[i], cb[i]];
+}
+
+/** Bundled links, one per unordered pair: `count` links in all, `back` of them from the second
+ *  region to the first. */
+export function bundleCounts(pairs: Iterable<[string, string]>): Map<string, { a: string; b: string; count: number; back: number }> {
+  const out = new Map<string, { a: string; b: string; count: number; back: number }>();
+  for (const [x, y] of pairs) {
+    const [a, b] = x < y ? [x, y] : [y, x];
+    const k = `${a}\u0000${b}`;
+    let e = out.get(k);
+    if (!e) out.set(k, (e = { a, b, count: 0, back: 0 }));
+    e.count++;
+    if (x !== a) e.back++;
+  }
+  return out;
 }
 
 function sameData(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
@@ -265,8 +296,9 @@ export class SceneBuilder {
     }
 
     if (collapsed && o.withRegions) {
-      // one edge per region pair, labelled with the number of links and pipes it stands for
-      const counts = new Map<string, number>();
+      // one edge per pair of cards, as thick as the number of links and pipes it stands for, with
+      // an arrowhead at each end that links go to
+      const pairs: [string, string][] = [];
       const cardCache = new Map<string, string>();
       const card = (leaf: string) => {
         let c = cardCache.get(leaf);
@@ -275,9 +307,7 @@ export class SceneBuilder {
       };
       const bump = (a0: string, b0: string) => {
         const a = card(a0), b = card(b0);
-        if (a === b) return;
-        const k = `${a}->${b}`;
-        counts.set(k, (counts.get(k) ?? 0) + 1);
+        if (a !== b) pairs.push([a, b]);
       };
       for (const v of vars.values()) {
         const rv = scene.regionOfVar.get(v.id)!;
@@ -288,10 +318,9 @@ export class SceneBuilder {
         if (e.source) bump(scene.regionOfVar.get(e.source)!, rf);
         if (e.sink) bump(rf, scene.regionOfVar.get(e.sink)!);
       }
-      for (const [k, count] of counts) {
-        const [a, b] = k.split("->");
+      for (const { a, b, count, back } of bundleCounts(pairs).values()) {
         if (!scene.regionBoxes.has(a) || !scene.regionBoxes.has(b)) continue;
-        const e: AggEdge = { id: `agg:${k}`, type: "agg", source: regionNodeId(a), target: regionNodeId(b), data: { count }, selectable: false };
+        const e: AggEdge = { id: `agg:${a}->${b}`, type: "agg", source: regionNodeId(a), target: regionNodeId(b), data: { count, back }, selectable: false };
         edges.push(this.reuseEdge(e));
       }
       this.remember(nodes, edges);
@@ -359,11 +388,21 @@ export class SceneBuilder {
       }
     }
 
+    // intermediate zoom: links between regions bundled (not those of the selection)
+    const bundled: [string, string][] = [];
+    const bundleOf = (from: string, to: string): [string, string] | null => {
+      if (!o.bundle || !o.withRegions || selection.has(from) || selection.has(to)) return null;
+      const a = scene.regionOfVar.get(from), b = scene.regionOfVar.get(to);
+      return a && b ? bundleEnds(hh, a, b) : null;
+    };
     for (const v of vars.values()) {
-      if (!included(v.id)) continue;
+      if (!o.bundle && !included(v.id)) continue;
       for (const l of infoLinksInto(v, vars)) {
-        if (!included(l.from)) continue;
         if (o.withRegions && isConnection(l.from, l.to)) continue;
+        // (every link counts, drawn or not: a bundle stands for them all, whatever is in view)
+        const pair = bundleOf(l.from, l.to);
+        if (pair) { bundled.push(pair); continue; }
+        if (!included(v.id) || !included(l.from)) continue;
         const key = linkKey(l.from, l.to);
         const le: LinkEdge = {
           id: `link:${key}`, type: "link", source: l.from, target: l.to,
@@ -376,6 +415,10 @@ export class SceneBuilder {
         };
         edges.push(this.reuseEdge(le));
       }
+    }
+    for (const { a, b, count, back } of bundleCounts(bundled).values()) {
+      const e: AggEdge = { id: `bundle:${a}->${b}`, type: "agg", source: regionNodeId(a), target: regionNodeId(b), data: { count, back, bundle: true }, selectable: false, zIndex: 0 };
+      edges.push(this.reuseEdge(e));
     }
     this.remember(nodes, edges);
     return { nodes, edges };

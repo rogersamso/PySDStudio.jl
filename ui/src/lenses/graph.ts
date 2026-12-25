@@ -236,6 +236,11 @@ export function loopsThrough(g: Graph, id: string, cap = 200): string[][] {
   return found.sort((a, b) => a.length - b.length);
 }
 
+/** The letter for a loop's polarity (R reinforcing, B balancing, ? unknown) and its long name. */
+export function polarityLabel(pol: Sign): { letter: string; name: string } {
+  return pol === "+" ? { letter: "R", name: "reinforcing" } : pol === "-" ? { letter: "B", name: "balancing" } : { letter: "?", name: "polarity unknown" };
+}
+
 /** Polarity of a loop (product of its link signs); "?" if any link is unknown. */
 export function loopPolarity(g: Graph, loop: string[]): Sign {
   let neg = 0;
@@ -399,14 +404,33 @@ export function filterVariables(vars: Iterable<Variable>, q: FilterQuery, region
   return out;
 }
 
-/** The variables a lens shows, and the one it is about (for ghosting other regions). */
+/** A loop lens with `others` adds at most this many other loops through its first variable… */
+export const OTHER_LOOPS = 6;
+/** …and stops adding loops past this many variables. */
+export const OTHER_LOOPS_MAX_VARS = 60;
+
+/** The variables a lens shows, the one it is about (for ghosting other regions) and, for a loop
+ *  lens, the loop in order (drawn as a circle). */
 export function lensMembers(g: Graph, vars: Map<string, Variable>, q: LensQuery, regionOf?: (v: Variable) => string,
-  groupOf?: (v: Variable) => string | undefined): { ids: Set<string>; focus: string[] } {
+  groupOf?: (v: Variable) => string | undefined): { ids: Set<string>; focus: string[]; loop?: string[] } {
   switch (q.kind) {
     case "neighbourhood":
       return { ids: neighbourhood(g, q.of, q.up, q.down), focus: [q.of] };
-    case "loop":
-      return { ids: new Set(q.ids.filter((id) => vars.has(id))), focus: q.ids.slice(0, 1) };
+    case "loop": {
+      const loop = q.ids.filter((id) => vars.has(id));
+      const ids = new Set(loop);
+      if (q.others && loop.length) {
+        const key = [...loop].sort().join(" ");
+        let n = 0;
+        for (const l of loopsThrough(g, loop[0], 200)) {
+          if (n >= OTHER_LOOPS || ids.size >= OTHER_LOOPS_MAX_VARS) break;
+          if ([...l].sort().join(" ") === key) continue;
+          for (const id of l) ids.add(id);
+          n++;
+        }
+      }
+      return { ids, focus: loop.slice(0, 1), loop };
+    }
     case "path": {
       const ids = new Set<string>();
       for (const p of simplePaths(g, q.from, q.to, 20)) for (const x of p) ids.add(x);

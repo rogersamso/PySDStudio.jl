@@ -255,8 +255,12 @@ never a namespace: all the sets of an unnamed model share one namespace.
   ALL CAPS) and `title` = the rest. The Components panel offers the same as
   an action ("Group by title prefix").
 - Semantic zoom has one level per depth: far = top modules as cards with
-  aggregated links between modules, then submodules, then variables. A tree
+  aggregated links between modules (one per pair, as thick as its count),
+  then submodules, then variables; at intermediate zoom the links between
+  regions are bundled, one thick link per pair of modules or regions. A tree
   navigator lists modules → submodules → components and flies to them.
+  Regions and modules are arranged by their links (layered or packed: see
+  [Automatic layout](layout.md#The-module-overview)).
 - Real components (named sets with input/output variables) are drawn as
   regions with ports on their edge (inputs left, outputs right); their
   connections are links between ports.
@@ -587,9 +591,11 @@ they are live and undoable:
   they live on the model's cells; aggregates and several seeds in the results
   panel. The agent model stays a plain Agents.jl file.
 - **R2, layout:** the module overview laid out by dependencies (layered, or
-  rectangle packing), bundled links between modules at intermediate zoom.
-- **R3:** feedback loops (detection, polarity, loop dominance/LTM) with a loop
-  lens (a chosen loop drawn as a circle with its polarity), graph analysis
+  rectangle packing), bundled links between modules at intermediate zoom;
+  loop lenses drawn as a circle with the loop's polarity in the middle.
+  Done: see [Automatic layout](layout.md#The-module-overview).
+- **R3:** feedback loops (loop dominance/LTM; detection, polarity and the
+  circular loop lens are built, see R2 layout), graph analysis
   (centrality, cycles), calibration to data, Tauri desktop shell.
 - **R3, state charts for agents:** agent behaviour drawn as states and
   transitions (rates, conditions, timeouts on the arrows), generating the

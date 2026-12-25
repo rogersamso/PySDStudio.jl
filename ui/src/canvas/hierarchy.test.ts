@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Project } from "../doc/types";
 import { buildHierarchy, cardOf, descendants, zoomLevel } from "./hierarchy";
-import { SceneBuilder, computeScene } from "./build";
+import { SceneBuilder, bundleCounts, bundleEnds, computeScene } from "./build";
 import { planModules, planPlacement } from "./autolayout";
 import { filterVariables } from "../lenses/graph";
 
@@ -63,7 +63,39 @@ describe("hierarchy", () => {
     const r1 = new SceneBuilder().build({ project: q, vars: varsOf(q), pos: (id) => q.layout.nodes[id], selection: new Set(), level: 1, withRegions: true });
     expect(r1.nodes.filter((n) => n.type === "region" && n.data.collapsed)).toHaveLength(20);
     expect(r1.nodes.filter((n) => n.type === "region" && !n.data.collapsed)).toHaveLength(8);
+    // one card link per pair of cards, both directions together
+    const pairs = r.edges.map((e) => [e.source, e.target].sort().join(" "));
+    expect(new Set(pairs).size).toBe(pairs.length);
+    // intermediate zoom: every region open, the links between them bundled per pair of top modules
+    const pos = (id: string) => q.layout.nodes[id] ?? q.layout.clouds[id.slice(6)];
+    const plain = new SceneBuilder().build({ project: q, vars: varsOf(q), pos, selection: new Set(), level: null, withRegions: true });
+    const bundled = new SceneBuilder().build({ project: q, vars: varsOf(q), pos, selection: new Set(), level: null, withRegions: true, bundle: true });
+    const cross = plain.edges.filter((e) => e.type === "link" && e.data!.cross);
+    const bundles = bundled.edges.filter((e) => e.id.startsWith("bundle:"));
+    expect(cross.length).toBeGreaterThan(bundles.length);
+    expect(bundled.edges.filter((e) => e.type === "link" && e.data!.cross)).toHaveLength(0);
+    expect(bundles.reduce((n, e) => n + (e.data as { count: number }).count, 0)).toBe(cross.length);
+    expect(bundles.every((e) => (e.data as { bundle?: boolean }).bundle)).toBe(true);
+    // a selected variable keeps its own links
+    const sel = cross[0].source;
+    const withSel = new SceneBuilder().build({ project: q, vars: varsOf(q), pos, selection: new Set([sel]), level: null, withRegions: true, bundle: true });
+    expect(withSel.edges.some((e) => e.type === "link" && e.source === sel && e.data!.cross)).toBe(true);
   }, 60000);
+});
+
+describe("bundled links", () => {
+  const h = buildHierarchy(fixture("modules-2000.project.json"));
+  it("bundleEnds: the two sides just under the innermost module holding both", () => {
+    expect(bundleEnds(h, "energy_supply_1", "energy_supply_2")).toEqual(["energy_supply_1", "energy_supply_2"]);
+    expect(bundleEnds(h, "energy_supply_1", "energy_demand_1")).toEqual(["group:Energy/Supply", "group:Energy/Demand"]);
+    expect(bundleEnds(h, "energy_supply_1", "climate_temperature_1")).toEqual(["group:Energy", "group:Climate"]);
+    expect(bundleEnds(h, "energy_supply_1", "energy_supply_1")).toBeNull();
+    expect(bundleEnds(h, "energy_supply_1", "group:Energy")).toBeNull();
+  });
+  it("bundleCounts: one per pair, the links the other way counted apart", () => {
+    const m = bundleCounts([["a", "b"], ["b", "a"], ["a", "b"], ["c", "a"]]);
+    expect([...m.values()]).toEqual([{ a: "a", b: "b", count: 3, back: 1 }, { a: "a", b: "c", count: 1, back: 1 }]);
+  });
 });
 
 describe("module regions for newly grouped components", () => {

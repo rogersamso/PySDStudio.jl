@@ -61,3 +61,13 @@
 }
 .sf-presenter-note { flex: 1; font-size: 14px; }
 .sf-presenter-note .sf-muted { font-size: 11px; }
+/* a loop lens: the polarity mark in the middle of the circle */
+.sf-loop-mark-at { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 0; }
+.sf-loop-mark { display: block; overflow: visible; }
+.sf-loop-mark-arc { fill: none; stroke-width: 3; stroke: currentColor; }
+.sf-loop-mark-head { fill: currentColor; }
+.sf-loop-mark text { font-size: 20px; font-weight: 700; fill: currentColor; }
+.sf-loop-mark-pos { color: #d9735a; }
+.sf-loop-mark-neg { color: #6b62c9; }
+.sf-loop-mark-unk { color: var(--muted); }
+.sf-others { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
