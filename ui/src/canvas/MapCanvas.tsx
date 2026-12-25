@@ -26,7 +26,7 @@ import { descendants, FULL_ZOOM, isModule } from "./hierarchy";
 import { fmt, useRunViewSync } from "./runView";
 import { MiniNode } from "./minimap";
 import { miniClass } from "./minimapKind";
-import { fitsView, modelBounds } from "./minimapView";
+import { atLeastZoom, fitsView, modelBounds, openZoomFloor } from "./minimapView";
 import { applyNodeChanges, mergeBuilt } from "./rfchanges";
 import { requestInsertRef } from "./events";
 import { selectionFromFlow } from "./selection";
@@ -118,6 +118,8 @@ function MapInner() {
     return placed[id] ?? L.nodes[id];
   }, [project, placed]);
   const scene = useMemo(() => (project ? computeScene(project, vars, pos) : null), [project, vars, pos]);
+  const sceneRef = useRef(scene);
+  sceneRef.current = scene;
   // semantic zoom by size: a module opens when its card would be big on screen; variables from FULL_ZOOM
   const openKey = useViewportStore((s) => {
     const z = s.transform[2];
@@ -216,7 +218,16 @@ function MapInner() {
     const seq = cameraSeq.current;
     setVisibleRegions(null);
     const touched = viewTouched.current;
-    const fit = () => rf.fitView({ padding: FIT_PADDING, duration: 0, maxZoom: 1.1 }).then(() => { updateVisibleRegions(); return rf.getViewport(); });
+    // a small model is shown with its variables, never as a lone card (it may then stick out a little)
+    const fit = () => rf.fitView({ padding: FIT_PADDING, duration: 0, maxZoom: 1.1 }).then(async () => {
+      const p = useProject.getState().project;
+      const v = rf.getViewport();
+      const { width, height } = storeApi.viewportStore.getState();
+      const w = atLeastZoom(v, p && sceneRef.current ? openZoomFloor(p, sceneRef.current.hier.modules.length > 0, FULL_ZOOM) : null, width, height);
+      if (w !== v) await rf.setViewport(w, { duration: 0 });
+      updateVisibleRegions();
+      return rf.getViewport();
+    });
     const same = (a: { x: number; y: number; zoom: number }, b: { x: number; y: number; zoom: number }) =>
       a.x === b.x && a.y === b.y && a.zoom === b.zoom;
     requestAnimationFrame(() => setTimeout(() => {
@@ -229,7 +240,7 @@ function MapInner() {
         }, 250);
       });
     }, 30));
-  }, [rf, updateVisibleRegions]);
+  }, [rf, storeApi, updateVisibleRegions]);
   useEffect(() => {
     if (!project || !nodes.length) return;
     const f = fitted.current;

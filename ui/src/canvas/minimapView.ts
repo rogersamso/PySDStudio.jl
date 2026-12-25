@@ -49,3 +49,21 @@ export const MINIMAP_KEY = "pysdstudio-minimap";
 export function initialMinimap(saved: string | null): boolean {
   return saved !== "off";
 }
+
+/** A small model (no modules, at most this many variables) is never fitted so far out that its
+ *  region turns into a card: on a laptop screen a 25-variable model showed only "View 1, 3 stocks…". */
+export const SMALL_MODEL = 80;
+
+/** The least zoom for fitting `project` when it is opened: `full` (the zoom from which variables
+ *  are drawn) for a small model without modules, else none (big models open as cards). */
+export function openZoomFloor(project: Project, hasModules: boolean, full: number): number | null {
+  return !hasModules && project.doc.variables.length <= SMALL_MODEL ? full : null;
+}
+
+/** The camera `v` zoomed in to `floor` about the centre of a w × h pane (unchanged when it is
+ *  already at least that close): the model keeps its centre and may stick out a little. */
+export function atLeastZoom(v: { x: number; y: number; zoom: number }, floor: number | null, w: number, h: number) {
+  if (floor === null || v.zoom >= floor || w <= 0 || h <= 0) return v;
+  const cx = (w / 2 - v.x) / v.zoom, cy = (h / 2 - v.y) / v.zoom;
+  return { x: w / 2 - cx * floor, y: h / 2 - cy * floor, zoom: floor };
+}
