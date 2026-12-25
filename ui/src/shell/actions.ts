@@ -80,3 +80,15 @@ export function confirmDiscard(): boolean {
   const p = useProject.getState().project;
   return !p?.dirty || window.confirm("The model has unsaved changes. Continue without saving?");
 }
+
+/** Convert to PySD.jl: the engine translates the model a Python PySD model came from (the .mdl or
+ *  XMILE file next to its .py) again, as an import, and opens it; the runs made so far stay. */
+export async function convertToJulia(): Promise<boolean> {
+  if (!confirmDiscard()) return false;
+  try {
+    const p = await api.convert();
+    useCanvas.getState().setTidyAfterImport(true);     // as an import: the diagram's overlaps go once
+    useProject.getState().load(p);
+    return true;
+  } catch (e) { fail(e); return false; }
+}

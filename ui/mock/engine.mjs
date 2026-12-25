@@ -259,8 +259,10 @@ function computeRun(run, body, doc) {
 }
 
 /** Open `next` (new, open, import). Another model (not the same project again) drops the runs, as the engine does. */
-function replaceProject(next, by) {
-  const other = next.path == null || next.path !== project.path || next.name !== project.name;
+function replaceProject(next, by, keepRuns = false) {
+  // the other version of the same model (Python PySD / PySD.jl, the same name) keeps the runs, to compare
+  const otherVersion = next.name === project.name && (next.backend ?? "julia") !== (project.backend ?? "julia");
+  const other = !keepRuns && !otherVersion && (next.path == null || next.path !== project.path || next.name !== project.name);
   project = { ...next, version: project.version + 1 };
   undo.length = 0; redo.length = 0;
   if (other) {
@@ -275,8 +277,9 @@ function fakeRun(body) {
   ++runNumber;
   const doc = clone(project.doc);
   if (body.time) Object.assign(doc.time, body.time);
-  const run = { id, name: body.name ?? `Run ${runNumber}`, status: "queued", createdAt: new Date().toISOString(),
-    params: body.params ?? {} };
+  const py = isPython();
+  const run = { id, name: body.name ?? (py ? `Run ${runNumber} (Python)` : `Run ${runNumber}`), status: "queued",
+    createdAt: new Date().toISOString(), params: body.params ?? {}, backend: py ? "python" : "julia" };
   runs.push(run);
   emit("run", { type: "run", run: publicRun(run) });
   const t0 = Date.now();
@@ -313,7 +316,13 @@ function checkModel() {
   return { ok: Object.keys(diagnostics).length === 0, diagnostics, global };
 }
 
-// open/import: a project JSON file; a folder holding one; or a model file (.jl, .mdl, XMILE)
+// a Python PySD model (backend "python", design.md §8): read-only, as the engine
+const isPython = () => project.backend === "python";
+const VIEW_OPS = new Set(["layout", "setLenses", "setStories"]);
+const READ_ONLY = "this is a Python PySD model, opened read-only: the editor can show and run it, not change it. " +
+  'Use "Convert to PySD.jl" to get a model you can edit';
+
+// open/import: a project JSON file; a folder holding one; or a model file (.jl, .py, .mdl, XMILE)
 // with a project JSON of the same name next to it (the mock's stand-in for reading/translating)
 function projectFileFor(p) {
   if (!fs.existsSync(p)) return null;
@@ -322,7 +331,7 @@ function projectFileFor(p) {
     const f = fs.readdirSync(p).find((n) => n.endsWith(".project.json"));
     return f ? path.join(p, f) : null;
   }
-  const twin = p.replace(/\.(jl|mdl|xmile|stmx|itmx)$/i, ".project.json");
+  const twin = p.replace(/\.(jl|py|mdl|xmile|stmx|itmx)$/i, ".project.json");
   return twin !== p && fs.existsSync(twin) ? twin : null;
 }
 
@@ -425,6 +434,8 @@ const server = http.createServer(async (req, res) => {
       res.write(": hi\n\n"); clients.add(res); req.on("close", () => clients.delete(res)); return;
     }
     if (p === "/api/ops") {
+      const bad = isPython() ? json.ops.find((op) => !VIEW_OPS.has(op.op)) : null;
+      if (bad) return send(res, 409, { error: `operation 1 (${bad.op}): ${bad.op}: ${READ_ONLY}` });
       const before = clone(project), patch = {};
       let results;
       try { results = json.ops.map((op) => apply(op, patch) ?? null); } catch (e) { project = before; throw e; }
@@ -441,12 +452,38 @@ const server = http.createServer(async (req, res) => {
         emitProject(by); }
       return send(res, 200, { version: project.version });
     }
-    if (p === "/api/project/code") return send(res, 200, { files: generate() });
+    if (p === "/api/project/code") {
+      if (isPython()) {
+        const f = project.python.file;
+        return send(res, 200, { files: { [path.basename(f)]: fs.existsSync(f) ? fs.readFileSync(f, "utf8") : `# ${path.basename(f)}: Python PySD model\n` } });
+      }
+      return send(res, 200, { files: generate() });
+    }
+    if (p === "/api/project/convert") {
+      if (!isPython()) return send(res, 409, { error: "the open model is already a PySD.jl model" });
+      const src = project.python.source, file = project.python.file;
+      const stem = path.basename(file).replace(/\.py$/i, "");
+      if (!src || !fs.existsSync(src)) return send(res, 409, { error: `can't convert ${path.basename(file)}: the model it was translated from isn't next to it (looked for ${stem}.mdl, ${stem}.xmile, ${stem}.stmx and ${stem}.itmx). Put the original file there, or use Import .mdl / XMILE on it.` });
+      // the mock's stand-in for translating: <stem>_dsl.project.json next to the source
+      const twin = src.replace(/\.(mdl|xmile|stmx|itmx)$/i, "_dsl.project.json");
+      if (!fs.existsSync(twin)) return send(res, 422, { error: `PySD couldn't translate ${path.basename(src)}` });
+      replaceProject(JSON.parse(fs.readFileSync(twin, "utf8")), by, true);
+      return send(res, 200, project);
+    }
     if (p === "/api/fragment") {
       if (!Array.isArray(json.ids)) return send(res, 400, { error: "give ids" });
+      if (isPython()) return send(res, 409, { error: "can't copy from a Python PySD model: its equations are Python code. Convert it to PySD.jl first" });
       return send(res, 200, fragment(project, json.ids));
     }
     if (p === "/api/project/save") {
+      if (isPython()) {
+        if ((json.path && json.path !== project.path) || (json.name != null && json.name !== project.name)) {
+          return send(res, 409, { error: "a Python PySD model saves only its layout, next to its .py file: Convert to PySD.jl to save it as a PySD.jl project elsewhere or under another name" });
+        }
+        project.dirty = false; project.version += 1;
+        emit("ops", { type: "ops", ops: [], version: project.version, by, patch: { dirty: false, path: project.path, name: project.name } });
+        return send(res, 200, { path: project.path, name: project.name, files: [path.basename(project.python.file).replace(/\.py$/i, ".studio.json")] });
+      }
       if (json.name != null && json.name !== project.name) {
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(json.name)) return send(res, 400, { error: "the model name must be a valid Julia name" });
         project.name = json.name;
@@ -457,7 +494,11 @@ const server = http.createServer(async (req, res) => {
       emit("ops", { type: "ops", ops: [], version: project.version, by, patch });
       return send(res, 200, { path: project.path, name: project.name, files: Object.keys(generate()) });
     }
-    if (p === "/api/check") return send(res, 200, checkModel());
+    if (p === "/api/check") {
+      if (isPython()) return send(res, 200, { ok: true, diagnostics: {}, global: [{ severity: "info", source: "build",
+        message: "a Python PySD model isn't checked by the editor: Python PySD reports its problems when it runs" }] });
+      return send(res, 200, checkModel());
+    }
     if (p === "/api/expr/deps") { const ds = deps(json.expr); return send(res, 200, { deps: ds, unknown: unknownNames(json.expr, json.component) }); }
     if (p === "/api/fs/list") {
       const home = process.env.HOME ?? "/";

@@ -10,7 +10,7 @@ import { autocompletion, acceptCompletion, completionStatus, startCompletion } f
 import { linter, type Diagnostic as CmDiagnostic } from "@codemirror/lint";
 import { bracketMatching } from "@codemirror/language";
 import { api } from "../api/client";
-import { useProject, whenSent } from "../store/project";
+import { useProject, useReadOnly, whenSent } from "../store/project";
 import { startRun } from "../results/actions";
 import { juliaLanguage, juliaHighlight, editorTheme } from "./julia";
 import { equationCompletions, refName, type EditorScope } from "./completions";
@@ -51,7 +51,11 @@ function latexTab(view: EditorView): boolean {
   return true;
 }
 
-export function EquationEditor(props: EquationEditorProps) {
+export function EquationEditor(given: EquationEditorProps) {
+  // a read-only model (Python PySD): every editor shows its text, none edits; its expressions are
+  // Python, so the engine's (Julia) name check is off too
+  const readOnlyModel = useReadOnly();
+  const props = readOnlyModel ? { ...given, readOnly: true, lint: false } : given;
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const committed = useRef(props.value);

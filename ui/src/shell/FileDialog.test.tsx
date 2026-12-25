@@ -13,6 +13,7 @@ const tree: Record<string, { name: string; dir: boolean }[]> = {
     { name: "teacup.mdl", dir: false }, { name: "main.jl", dir: false }, { name: "a.xmile", dir: false },
   ],
   "/home/u/models": [{ name: "sir", dir: true }],
+  "/home/u/py": [{ name: "teacup.py", dir: false }, { name: "teacup.mdl", dir: false }],
   "/home": [{ name: "u", dir: true }],
 };
 
@@ -58,6 +59,11 @@ describe("FileDialog open", () => {
     fireEvent.keyDown(folder, { key: "Enter" });
     await vi.waitFor(() => expect(names()).toEqual(["sir"]));
     expect(folder.value).toBe("/home/u/models");
+  });
+  it("Open lists Python PySD models (.py) too", async () => {
+    useProject.setState((s) => ({ project: { ...s.project!, path: "/home/u/py/teacup" } }));
+    render(<FileDialog mode="open" onClose={() => {}} />);
+    await vi.waitFor(() => expect(names()).toEqual(["teacup.py"]));
   });
   it("lists folders first and only .jl files, hides dot files", async () => {
     render(<FileDialog mode="open" onClose={() => {}} />);
@@ -131,7 +137,7 @@ describe("FileDialog open", () => {
     tree["/empty"] = [];
     useProject.setState((s) => ({ project: { ...s.project!, path: "/empty/teacup" } }));
     render(<FileDialog mode="open" onClose={() => {}} />);
-    await screen.findByText("No folders or .jl files here.");
+    await screen.findByText("No folders or .jl/.py files here.");
     expect(api.listDir).toHaveBeenCalledWith("/empty");
   });
 

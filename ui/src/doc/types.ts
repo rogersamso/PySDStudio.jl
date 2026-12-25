@@ -11,7 +11,19 @@ export interface Project {
   layout: Layout;
   version: number;
   dirty: boolean;
+  /** "python": a model translated by Python PySD (a .py file), opened read-only (design.md §8).
+   *  Absent = "julia", a PySD.jl project. */
+  backend?: "julia" | "python";
+  /** a Python model's files: the .py, the .mdl/XMILE it was translated from (next to it, null when
+   *  not there: then it can't be converted), PySD's version, what the reader noticed */
+  python?: { file: string; source: string | null; pysdVersion: string | null; notes: string[] };
 }
+
+/** Whether the project is read-only (a Python PySD model): only how it is drawn can change. */
+export const isReadOnly = (p: Project | null | undefined): boolean => p?.backend === "python";
+
+/** Operations a read-only project accepts: they change how it is drawn, not the model. */
+export const VIEW_OPS: ReadonlySet<string> = new Set(["layout", "setLenses", "setStories"]);
 
 export interface ModelDoc {
   time: TimeSettings;
@@ -229,6 +241,7 @@ export interface RunRecord {
   params: Record<string, number | number[]>; error?: string; seconds?: number;
   times?: number;       // done: how many saved times
   elements?: number;    // done: values per saved time (every element of every name with values)
+  backend?: "julia" | "python";   // who ran it: PySD.jl, or Python PySD (a Python model)
 }
 export interface RunVariables { variables: { id: string; dims: string[]; elements: string[] }[] }
 export interface Series { time: number[]; series: Record<string, Record<string, number[]>> }

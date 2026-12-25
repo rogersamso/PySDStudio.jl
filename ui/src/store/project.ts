@@ -2,7 +2,11 @@
 // operations (send), and come back as patches (from the reply or the event stream).
 import { create } from "zustand";
 import { api, subscribe } from "../api/client";
-import type { Op, OpsAnswer, Patch, Project, RunRecord, ServerEvent, Variable } from "../doc/types";
+import { isReadOnly, VIEW_OPS, type Op, type OpsAnswer, type Patch, type Project, type RunRecord, type ServerEvent, type Variable } from "../doc/types";
+
+/** What the UI says when something tries to edit a read-only (Python PySD) model. */
+export const READ_ONLY_MESSAGE = "This is a Python PySD model, open read-only: it can be explored and run, not edited. " +
+  "Use Convert to PySD.jl (in the banner) to get a model you can edit.";
 
 export interface ProjectState {
   project: Project | null;
@@ -108,6 +112,11 @@ export const useProject = create<ProjectState>((set, get) => ({
   load: (p) => set((s) => ({ project: p, vars: index(p), selection: [], savedAt: null, loads: s.loads + 1 })),
 
   send: async (ops) => {
+    // a read-only model takes only what changes how it is drawn (the engine refuses the rest too)
+    if (isReadOnly(get().project) && ops.some((op) => !VIEW_OPS.has(op.op))) {
+      set({ error: READ_ONLY_MESSAGE });
+      return null;
+    }
     let done!: () => void;
     const pending = new Promise<void>((r) => (done = r));
     inflight.add(pending);
@@ -132,6 +141,9 @@ export const useProject = create<ProjectState>((set, get) => ({
   setError: (e) => set({ error: e }),
   setActiveRun: (id) => set({ activeRun: id }),
 }));
+
+/** Whether the open model is read-only (a Python PySD model). */
+export const useReadOnly = (): boolean => useProject((s) => isReadOnly(s.project));
 
 // ---------------------------------------------------------------------------
 // re-fetching the whole project (GET /api/project)

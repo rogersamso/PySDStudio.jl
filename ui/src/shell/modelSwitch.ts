@@ -2,6 +2,8 @@
 // belonged to the previous one: the last "Check model" result, the compared runs and slider
 // settings of the results panel, the time cursor of the map (back to the final time).
 import { useCanvas } from "../canvas/state";
+import { useTool } from "../canvas/tools";
+import { isReadOnly } from "../doc/types";
 import { useResults } from "../results/state";
 import { useProject } from "../store/project";
 import { useUi } from "./ui";
@@ -13,5 +15,6 @@ export function installModelSwitch(): () => void {
     useUi.setState({ check: null });
     useCanvas.getState().setTimeIndex(null);
     useResults.getState().dispatch({ type: "modelChanged" });
+    if (isReadOnly(s.project)) useTool.getState().setTool("select");
   });
 }

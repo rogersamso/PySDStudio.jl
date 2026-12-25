@@ -27,6 +27,7 @@ export const api = {
   newProject: vi.fn(async (_name: string): Promise<never> => { throw new Error("not set"); }),
   open: vi.fn(async (_path: string): Promise<never> => { throw new Error("not set"); }),
   import: vi.fn(async (_path: string, _into?: string): Promise<never> => { throw new Error("not set"); }),
+  convert: vi.fn(async (): Promise<never> => { throw new Error("not set"); }),
   save: vi.fn(async (path?: string, name?: string) => ({ path: path ?? "/home/u/model", name: name ?? "model", files: [] as string[] })),
   code: vi.fn(async () => ({ files: {} as Record<string, string> })),
   ops: vi.fn(async (ops: Op[], _base?: number) => ({ version: ++version, applied: ops, patch: {} })),

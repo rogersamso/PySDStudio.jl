@@ -387,3 +387,13 @@ select.chip-add { width: auto; max-width: 120px; height: 22px; border-radius: 12
 .diag-list.compact .diag { grid-template-columns: 16px 1fr auto; background: color-mix(in srgb, var(--error) 8%, transparent); }
 .card-body.row { flex-direction: row; }
 .field-body > span, .field-body > strong { padding-top: 4px; }
+
+/* ---- read-only model (a Python PySD model): the banner under the toolbar ---- */
+.ro-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 12px; font-size: 12.5px;
+  border-top: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+.ro-badge { font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 7px;
+  border-radius: 10px; background: var(--accent); color: white; }
+.ro-text { flex: 1 1 320px; }
+.ro-why { flex: 1 1 100%; color: var(--muted); }
+.ro-convert { font-weight: 600; }
+.ro-note { padding: 6px 8px 0; font-size: 12px; }

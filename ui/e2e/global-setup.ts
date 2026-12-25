@@ -3,6 +3,7 @@
 // temporary HOME holding models for the file dialogs:
 //   models/arrays/arrays.jl (+ arrays.project.json)   opened by the Open dialog
 //   imports/teacup.mdl (+ teacup.project.json)        imported by the Import dialog
+//   pymodels/teacup.py (+ .mdl), pyonly/teacup.py      Python PySD models, opened read-only
 // Ports: E2E_MOCK_PORT (default 8804) and E2E_VITE_PORT (default 5204). The PIDs are written to
 // E2E_PID_DIR (default: the temporary HOME) as mock.pid and vite.pid.
 import { spawn, type ChildProcess } from "node:child_process";
@@ -59,6 +60,20 @@ export default async function setup(project: TestProject) {
   fs.copyFileSync(path.join(fixtures, "workforce-import.project.json"), path.join(home, "sketches", "workforce.project.json"));
   fs.writeFileSync(path.join(home, "sketches", "workforce.mdl"), "{UTF-8}\n");
   fs.mkdirSync(path.join(home, "saved"));
+  // Python PySD models (read-only): pymodels/teacup.py next to its teacup.mdl (Convert opens
+  // teacup_dsl.project.json, the mock's stand-in for translating it), pyonly/teacup.py alone
+  const py = JSON.parse(fs.readFileSync(path.join(fixtures, "teacup-python.project.json"), "utf8"));
+  for (const [sub, withSource] of [["pymodels", true], ["pyonly", false]] as const) {
+    const d = path.join(home, sub);
+    fs.mkdirSync(d);
+    fs.writeFileSync(path.join(d, "teacup.project.json"), JSON.stringify({ ...py, path: d,
+      python: { ...py.python, file: path.join(d, "teacup.py"), source: withSource ? path.join(d, "teacup.mdl") : null } }));
+    fs.writeFileSync(path.join(d, "teacup.py"), fs.readFileSync(path.join(fixtures, "python", "teacup.py")));
+    if (withSource) {
+      fs.writeFileSync(path.join(d, "teacup.mdl"), "{UTF-8}\n");
+      fs.copyFileSync(path.join(fixtures, "teacup.project.json"), path.join(d, "teacup_dsl.project.json"));
+    }
+  }
 
   const pidDir = process.env.E2E_PID_DIR ?? home;
   fs.mkdirSync(pidDir, { recursive: true });

@@ -20,6 +20,7 @@ export function RunsList({ active }: { active: string | null }) {
           <input className="res-run-name" value={runLabel(r, localNames)} aria-label="run name"
             onClick={(e) => e.stopPropagation()}
             onChange={(e) => dispatch({ type: "rename", id: r.id, name: e.target.value })} />
+          {r.backend === "python" && <span className="res-chip res-py" title="Run with Python PySD">Py</span>}
           {r.id === sliderRun && (
             <button className="res-chip" title="Keep this run (the next slider change will not replace it)"
               onClick={(e) => { e.stopPropagation(); dispatch({ type: "keep", id: r.id }); }}>keep</button>

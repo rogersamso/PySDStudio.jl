@@ -1,7 +1,7 @@
 // The side panel: inspector and the model-level editors, in tabs; resizable by its left edge.
 import { useEffect, useRef } from "react";
 import { useUi, type SideTab } from "../shell/ui";
-import { useProject } from "../store/project";
+import { useProject, useReadOnly } from "../store/project";
 import { Inspector } from "./Inspector";
 import { ModelTab } from "./ModelTab";
 import { DimensionsTab } from "./DimensionsTab";
@@ -11,6 +11,7 @@ import { CodeTab } from "./CodeTab";
 import { DiagnosticsTab } from "./DiagnosticsTab";
 import { installInsertRefListener } from "../editor/insertRef";
 import { countDiagnostics } from "./lib/util";
+import { useReadOnlyFields } from "./readOnlyFields";
 
 const TABS: { id: SideTab; label: string }[] = [
   { id: "inspector", label: "Inspector" }, { id: "model", label: "Model" }, { id: "dimensions", label: "Dims" },
@@ -26,6 +27,9 @@ export function SidePanel() {
   const check = useUi((s) => s.check);
   const { errors } = countDiagnostics(vars.values(), check?.global);
   const prevSel = useRef(selection);
+  const readOnly = useReadOnly();
+  const body = useRef<HTMLDivElement>(null);
+  useReadOnlyFields(body, readOnly);
 
   useEffect(() => installInsertRefListener(), []);
   useEffect(() => {
@@ -66,7 +70,8 @@ export function SidePanel() {
           </button>
         ))}
       </div>
-      <div className="side-body" role="tabpanel">
+      <div className="side-body" role="tabpanel" ref={body}>
+        {readOnly && <div className="ro-note muted" role="note">Read-only: a Python PySD model. Expressions are Python, as PySD wrote them.</div>}
         {tab === "inspector" && <Inspector />}
         {tab === "model" && <ModelTab />}
         {tab === "dimensions" && <DimensionsTab />}

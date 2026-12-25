@@ -1,7 +1,7 @@
 // Copy, cut, paste and duplicate on the map (design §6): the actions the keyboard, the toolbar and
 // the menus call. Ctrl/Cmd+C, X and V go through the browser's clipboard events (they work over plain
 // http too); buttons and menus use the Clipboard API, with the app's own copy as a fallback.
-import type { Fragment, Point } from "../doc/types";
+import { isReadOnly, type Fragment, type Point } from "../doc/types";
 import { useProject } from "../store/project";
 import { isTypingTarget, inModal } from "../shell/shortcuts";
 import { deleteOps } from "./keys";
@@ -30,6 +30,14 @@ export function registerMap(h: MapHooks): () => void {
 const say = (text: string) => useCanvas.getState().say(text);
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
+/** A read-only (Python PySD) model: nothing is copied out of it (its equations are Python) nor
+ *  pasted into it. Says so and returns true. */
+function readOnlyBlocked(): boolean {
+  if (!isReadOnly(useProject.getState().project)) return false;
+  say("A Python PySD model can't be copied or changed: convert it to PySD.jl first");
+  return true;
+}
+
 /** The fragment of the current selection (with positions placed but not yet saved), or null. */
 export function selectionFragment(selection = useProject.getState().selection): Fragment | null {
   const p = useProject.getState().project;
@@ -50,6 +58,7 @@ function copied(f: Fragment, verb: string) {
 
 /** Copy (from a button or a menu). */
 export async function copySelection(selection?: string[]): Promise<boolean> {
+  if (readOnlyBlocked()) return false;
   const text = copyText(selection);
   if (!text) { say("Select something to copy"); return false; }
   await writeClipboard(text);
@@ -75,6 +84,7 @@ async function removeSelection(selection: string[]) {
 
 /** Cut (from a button or a menu): copy, then delete with the usual delete operations. */
 export async function cutSelection(selection = useProject.getState().selection): Promise<boolean> {
+  if (readOnlyBlocked()) return false;
   const text = copyText(selection);
   if (!text) { say("Select something to cut"); return false; }
   await writeClipboard(text);
@@ -105,7 +115,7 @@ export function pasteSummary(r: { ids: string[]; components: string[]; renamed: 
 export async function pasteFragment(f: Fragment, where: Point | "pointer" | "centre", first = 0,
   verb: "Pasted" | "Duplicated" = "Pasted"): Promise<boolean> {
   const s = useProject.getState();
-  if (!s.project) return false;
+  if (!s.project || readOnlyBlocked()) return false;
   if (!f.variables.length) { say("Nothing to paste"); return false; }
   const aim = typeof where === "object" ? where : map?.anchor(where) ?? fragmentCentre(f);
   const at = aim ? nextSpot(JSON.stringify(f), aim, first) : undefined;
@@ -132,6 +142,7 @@ export async function pasteClipboard(where: Point | "pointer" | "centre" = "cent
 
 /** Duplicate: paste the selection next to itself, without touching the clipboard. */
 export async function duplicateSelection(selection = useProject.getState().selection): Promise<boolean> {
+  if (readOnlyBlocked()) return false;
   const f = selectionFragment(selection);
   if (!f) { say("Select something to duplicate"); return false; }
   const c = fragmentCentre(f);
@@ -157,6 +168,7 @@ function onCopy(e: ClipboardEvent, cut: boolean) {
     return;
   }
   if (e.defaultPrevented || !forMap(e)) return;
+  if (useProject.getState().selection.length && readOnlyBlocked()) { e.preventDefault(); return; }
   const selection = useProject.getState().selection;
   const text = copyText(selection);
   if (!text) return;

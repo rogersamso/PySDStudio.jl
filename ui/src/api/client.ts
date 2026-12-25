@@ -40,6 +40,8 @@ export const api = {
   newProject: (name: string) => call<Project>("POST", "/api/project/new", { name }),
   open: (path: string) => call<Project>("POST", "/api/project/open", { path }),
   import: (path: string, into?: string) => call<Project>("POST", "/api/project/import", { path, into }),
+  /** a Python PySD model → PySD.jl, by translating the .mdl/XMILE it came from again */
+  convert: () => call<Project>("POST", "/api/project/convert"),
   /** `name`: Save as a new model name (renames the model, its main file and layout) */
   save: (path?: string, name?: string) =>
     call<{ path: string; name: string; files: string[] }>("POST", "/api/project/save", { path, name }),

@@ -9,7 +9,8 @@ import { isIdentifier } from "../panels/lib/util";
 import { clickAction, coarsePointer } from "./fileClicks";
 
 const IMPORT_EXT = /\.(mdl|xmile|stmx|itmx)$/i;
-const OPEN_EXT = /\.jl$/i;
+// a PySD.jl project's main file, or a model translated by Python PySD (opened read-only)
+const OPEN_EXT = /\.(jl|py)$/i;
 
 const TITLES: Record<Exclude<DialogMode, null>, string> = {
   open: "Open a model", import: "Import an .mdl or XMILE model", saveAs: "Save as", new: "New model",
@@ -102,7 +103,7 @@ export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>;
                 if (e.key === "Backspace") load(parent(dir));
               }}>
               {err && <div className="fd-err">{err}</div>}
-              {!err && shown.length === 0 && <div className="muted fd-empty">No folders or {mode === "import" ? ".mdl/.xmile/.stmx/.itmx" : ".jl"} files here.</div>}
+              {!err && shown.length === 0 && <div className="muted fd-empty">No folders or {mode === "import" ? ".mdl/.xmile/.stmx/.itmx" : ".jl/.py"} files here.</div>}
               {shown.map((e) => (
                 <div key={e.name} role="option" aria-selected={sel === e.name} className={"fd-item" + (sel === e.name ? " sel" : "")}
                   onClick={(ev) => {
@@ -129,7 +130,7 @@ export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>;
           </label>
         )}
         <div className="modal-foot">
-          {mode === "open" && <span className="muted">Open a folder with one tap; pick a project folder or its main .jl file.</span>}
+          {mode === "open" && <span className="muted">Open a folder with one tap; pick a project folder or its main .jl file, or a Python PySD model (.py, opened read-only).</span>}
           {mode === "import" && <span className="muted">Translated with PySD (needs Python PySD with the Julia builder).</span>}
           <div className="tb-spacer" />
           <button className="btn" onClick={onClose}>Cancel</button>
