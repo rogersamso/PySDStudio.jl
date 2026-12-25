@@ -27,7 +27,7 @@ import { fmt, useRunViewSync } from "./runView";
 import { MiniNode } from "./minimap";
 import { miniClass } from "./minimapKind";
 import { fitsView, modelBounds } from "./minimapView";
-import { applyNodeChanges } from "./rfchanges";
+import { applyNodeChanges, mergeBuilt } from "./rfchanges";
 import { requestInsertRef } from "./events";
 import { selectionFromFlow } from "./selection";
 import { deleteOps } from "./keys";
@@ -189,14 +189,15 @@ function MapInner() {
   }, [project, vars, pos, scene, selSet, expanded, visibleRegions]);
 
   const [nodes, setNodes] = useState<MapNode[]>([]);
+  const lastBuilt = useRef(new Map<string, MapNode>());   // the builder's nodes last time (it reuses unchanged ones)
   const [edges, setEdges] = useState<MapEdge[]>([]);
   useEffect(() => {
     const keep = draggingIds.current;
-    if (!keep.size) { setNodes(built.nodes); }
-    else setNodes((prev) => {
-      const old = new Map(prev.map((n) => [n.id, n]));
-      return built.nodes.map((n) => (keep.has(n.id) && old.get(n.id) ? old.get(n.id)! : n));
-    });
+    // (a rebuilt node keeps the size React Flow measured: on a slow machine a rebuild came after the
+    // first measuring, and the nodes stayed hidden)
+    const before = lastBuilt.current;
+    lastBuilt.current = new Map(built.nodes.map((n) => [n.id, n]));
+    setNodes((prev) => mergeBuilt(prev, built.nodes, before, keep));
     setEdges(built.edges);
   }, [built]);
 
