@@ -50,6 +50,8 @@ export const api = {
        files: [name], skipped: [] as string[] })),
   openUpload: vi.fn(async (_batch: string, _file?: string): Promise<never> => { throw new Error("not set"); }),
   projectZipUrl: () => "/api/project/export?token=t",
+  exportXmile: vi.fn(async (_opts: { save?: boolean; path?: string } = {}) =>
+    ({ name: "model.xmile", xmile: "<xmile/>", notes: [] as { severity: "warning" | "info"; message: string; variable?: string }[], warnings: 0 })),
   listDir: vi.fn(async (path?: string) => ({ path: path || "/home/u", entries: [] as { name: string; dir: boolean }[] })),
 };
 

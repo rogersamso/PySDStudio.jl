@@ -424,6 +424,23 @@ project.doc.variables.forEach(recompute);
 // uploads land in $HOME/.pysdstudio/uploads (MOCK_UPLOAD_LIMIT bytes a file, default 1 MB)
 const uploads = makeUploads({ fixture, send });
 
+// the mock's XMILE export: the variables by name; memory operators XMILE lacks are warnings
+function mockXmile(p) {
+  const notes = [];
+  const lines = ['<?xml version="1.0" encoding="utf-8"?>', '<xmile version="1.0" xmlns="http://docs.oasis-open.org/xmile/ns/XMILE/v1.0">',
+    `  <header><vendor>PySDStudio</vendor><name>${p.name}</name></header>`, "  <model><variables>"];
+  for (const v of p.doc.variables) {
+    const eq = v.equation ?? v.value ?? v.initialValue ?? "0";
+    if (/sample_if_true|random_/.test(eq)) {
+      notes.push({ severity: "warning", variable: v.id, message: `the equation of \`${v.name}\` not exported: the function \`${/sample_if_true|random_\w+/.exec(eq)[0]}\`.` });
+    }
+    lines.push(`    <${v.kind === "stock" ? "stock" : v.kind === "flow" ? "flow" : "aux"} name="${v.name}"/>`);
+  }
+  lines.push("  </variables></model>", "</xmile>", "");
+  if (p.doc.time.saveat !== p.doc.time.dt) notes.push({ severity: "info", message: "XMILE has no save interval." });
+  return { xml: lines.join("\n"), notes };
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   const chunks = [];
@@ -444,6 +461,19 @@ const server = http.createServer(async (req, res) => {
     if (p === "/api/project/export") {
       res.writeHead(200, { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${project.name}.zip"` });
       return res.end(uploads.zip(project, generate()));
+    }
+    if (p === "/api/project/xmile") {
+      if (isPython()) return send(res, 409, { error: "a Python PySD model can't be exported to XMILE: convert it to PySD.jl first" });
+      const x = mockXmile(project);
+      const ans = { name: `${project.name}.xmile`, notes: x.notes, warnings: x.notes.filter((n) => n.severity === "warning").length };
+      if (json.save || json.path) {
+        if (!json.path && !project.path) return send(res, 409, { error: "the model isn't saved yet: save it first, or download the XMILE file" });
+        const file = json.path ?? path.join(project.path, `${project.name}.xmile`);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, x.xml);
+        return send(res, 200, { ...ans, file });
+      }
+      return send(res, 200, { ...ans, xmile: x.xml });
     }
     if (p === "/api/health") return send(res, 200, { ok: true, version: "mock", pysd: "mock" });
     if (p === "/api/project") return send(res, 200, project);

@@ -10,6 +10,8 @@ import { fullscreenSupported, toggleFullscreen, useLayout } from "./layout";
 import { save, undo, redo, confirmDiscard } from "./actions";
 import { FileDialog } from "./FileDialog";
 import { TransferDialog } from "./TransferDialog";
+import { XmileDialog } from "./XmileDialog";
+import { useXmile } from "./xmile";
 import { installDropUpload, useTransfer } from "./transfer";
 import { CodeView } from "./CodeView";
 import { RunButton } from "../results/RunButton";
@@ -93,6 +95,8 @@ export function Toolbar() {
           onClick={() => useTransfer.getState().open("upload")}><Icon.Upload /></Btn>
         <Btn title="Download to this device… (the project as a .zip, run results)" short="Download"
           onClick={() => useTransfer.getState().open("download")} disabled={!project}><Icon.Download /></Btn>
+        <Btn title={"Export → XMILE… (for other system dynamics tools and Python PySD)" + (readOnly ? " (not for a Python PySD model: convert it first)" : "")}
+          short="Export" onClick={() => useXmile.getState().setOpen(true)} disabled={!project || readOnly}><Icon.Export /></Btn>
       </div>
       <div className="tb-group">
         <Btn title={`Undo (${MOD}Z)`} short="Undo" onClick={() => void undo()} disabled={!project}><Icon.Undo /></Btn>
@@ -126,6 +130,7 @@ export function Toolbar() {
       {dialog && <FileDialog mode={dialog} onClose={() => setDialog(null)} />}
       {codeOpen && <CodeView onClose={toggleCode} />}
       <TransferDialog />
+      <XmileDialog />
     </div>
   );
 }

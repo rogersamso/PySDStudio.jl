@@ -61,3 +61,17 @@ PySDStudio.read_python_project
 PySDStudio.python_structure
 PySDStudio.run_python
 ```
+
+## XMILE export
+
+The open model as an XMILE 1.0 file; see
+[Import and export](../guide/import-export.md#Export-to-XMILE) and the
+[design](../dev/design.md), section 2 ("Export").
+
+```@docs
+PySDStudio.export_xmile
+PySDStudio.XmileExport
+PySDStudio.write_xmile
+PySDStudio.xmile_expr
+PySDStudio.XmileUnsupported
+```

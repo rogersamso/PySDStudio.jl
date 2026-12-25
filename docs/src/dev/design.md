@@ -89,7 +89,50 @@ mymodel/
   `<aux>`, `<connector>`). Each MDL view becomes a region of the one map
   (laid out left to right, in a grid), named after the view; a shadow variable
   (`10,…` whose name is defined in another view) is dropped (lenses replace it).
-- Export to XMILE (later release): from the document, with the layout.
+### Export
+
+- XMILE 1.0 (`src/xmile.jl`, `export_xmile(project) -> XmileExport(xml, notes,
+  names)`): from the document and the layout, never through PySD. One
+  `<model>`: `sim_specs` (start, stop, dt; `time_units` from the Unitful unit,
+  `yr` → "Years"; the save interval as `studio:saveat`, a vendor attribute in
+  the namespace `urn:pysdstudio:xmile:1`), `dimensions` (a subrange as a
+  dimension of its own), `model_units`, the variables (`stock` with
+  `inflow`/`outflow`/`non_negative`, `flow`, `aux` for auxiliaries,
+  parameters, initial variables (`INIT(…)`) and data that aren't tables,
+  `gf` for `piecewise_linear` lookups and data: `xscale` when the points are
+  evenly spaced, else `xpts`), `units`, `doc` (description), `range` (both
+  limits finite), arrays apply-to-all or by `<element subscript="a,b">`.
+  Components are `<group>`s of `<entity>`s (XMILE modules would break the
+  import: Python PySD reads one section); named components are flattened
+  (`<component>_<name>`). The layout is one `stock_flow` `<view>`: stocks
+  top-left + `width`/`height` (as the import's reader reads them), flows with
+  `<pts>` from source to sink, auxiliaries at their centre, `<connector>`s
+  from `deps` (not a stock's flows) with `angle` = chord + 2·atan(bend), the
+  regions as `<group>`s; everything shifted to start at (40, 40).
+- Names: the variable's `title` when it is the same name (`Teacup
+  Temperature`), else its name; spaces as `_` in equations, quotes when
+  needed; XMILE's own names (`time`, `dt`, …) get `_2`. Dimension and element
+  names are written with spaces for `_` (Python PySD's reader turns `_` into
+  spaces inside brackets).
+- Expressions are translated from the parsed DSL (`xmile_expr`): operators
+  with XMILE's precedence (parentheses where a reader could differ: `-(x^2)`,
+  mixed AND/OR, IF inside arithmetic), comparisons and chains, `ifelse`/`?:`
+  → `IF THEN ELSE`, memory operators → `SMTH1/SMTH3/SMTHN`,
+  `DELAY1/DELAY3/DELAYN`, `TREND`, `DELAY` (`x(t - τ; init)`), `INIT`
+  (`x(t₀)`), reductions → `SUM/PROD/VMAX/VMIN(x[d!])` (the form Python PySD
+  reads; nested sums of the same kind merged), selectors → elements or the
+  dimension with exactly those elements, `set(x[d = At(e_elements)], :d =>
+  :e)` → `x[e]`, lookups called as functions. `Δt` and `t₀` are written as
+  their values (Python PySD doesn't read `DT`/`STARTTIME`).
+- What can't be written throws `XmileUnsupported` inside; the variable is
+  written with a placeholder (`0`, a flat `gf`) after an XML comment with the
+  DSL text, and gets a warning note `{severity, message, variable}`. Notes of
+  severity `info` say how something was written another way (a rate → a flow
+  `<stock>_net_flow`, initial values by element → an `aux` `<stock>_initial`).
+- Route `POST /api/project/xmile` (§5); UI `shell/XmileDialog.tsx`; MCP
+  `export_xmile`. Round trip (export → Python PySD's import → run → same
+  results) in `test/test_xmile.jl` and `test/xmile_corpus.jl` (the table in
+  [the corpus page](corpus.md)).
 
 ## 3. The document (JSON)
 
@@ -419,6 +462,7 @@ can't send headers). JSON in and out. Errors: `{error: string, details?: any}` w
 | POST `/api/files/upload?name=&batch=&into=` | the file's bytes | `{batch, folder, files, skipped}` (`name`: relative path, folders allowed; `batch`: an earlier answer's, to add to that upload; `into=project`: a data file into the open project's folder, when it is in the workspace) |
 | POST `/api/files/open` | `{batch, file?}` | `Project` (opens or imports what the upload holds; 400 with `details: string[]` when there are several to choose from) |
 | GET `/api/project/export` | | the project as a `.zip`: DSL files, `.studio.json`, data files next to it and those its code names |
+| POST `/api/project/xmile` | `{save?: boolean, path?: string}` | `{name, xmile?, file?, notes: {severity, message, variable?}[], warnings}`: the XMILE file's text, or written (`save`: `<folder>/<name>.xmile`, 409 without a folder; `path`: a file or folder); 409 for a Python model (§2 "Export") |
 
 Builds are cached by a hash of the generated code; a run rebuilds only when
 the model changed.
@@ -543,7 +587,8 @@ they are live and undoable:
   `paste_fragment` (the `paste` op; reports renames and notes),
   `duplicate_variables` (both, in the open model)
 - project: `new_model`, `open_model` (also a Python PySD `.py`, read-only),
-  `import_model`, `save_model`, `convert_model` (a Python model → PySD.jl);
+  `import_model`, `save_model`, `convert_model` (a Python model → PySD.jl),
+  `export_xmile` (written next to the project, at `path`, or the text);
   on a Python model the edit tools refuse with the way out (§8)
 - run: `run_model` (waits, returns summary: final values, min/max of key vars)
 - layout: new variables without a position are auto-placed by the UI (a new
@@ -572,7 +617,7 @@ they are live and undoable:
   [Automatic layout](layout.md) for the method and its measured quality.
 - **R2:** sensitivity (one at a time, ForwardDiff derivatives, many runs,
   Morris/Sobol via GlobalSensitivity.jl), NaN-derivative finder, Monte Carlo
-  (Measurements), XMILE export.
+  (Measurements). XMILE export: done (§2 "Export").
 - **R2, spatial models:** a map lens for models with region or cell
   dimensions (PySD.jl's spatial support): a subscripted variable drawn as
   coloured regions or a raster at the time cursor, a tap on a place plots its

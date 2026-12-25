@@ -195,9 +195,101 @@ separate lines.
 
 **Save** and **Save as…** write the model as PySD.jl DSL code (see
 [Getting started](getting-started.md) for the files). There is nothing to
-export: the saved project *is* a PySD.jl model.
+export for PySD.jl: the saved project *is* a PySD.jl model. For other
+tools, export it to XMILE (below).
 
 To see the code before saving, click **Code** in the toolbar.
+
+## Export to XMILE
+
+XMILE is the standard file format for system dynamics models (an OASIS
+standard, version 1.0). **Export → XMILE…** writes the open model as an
+XMILE file that other system dynamics tools and Python PySD can read.
+
+1. Click **Export** (the square with an arrow) in the toolbar.
+2. Click **Download `<model>.xmile`** to save the file on the device your
+   browser runs on, or **Save next to the project** to write
+   `<model>.xmile` in the project's folder (the model needs a folder:
+   save it first).
+3. Read the list under the buttons: what couldn't be exported as it is.
+   Click a variable's name to see it on the map.
+
+![The Export to XMILE dialog, after a download](../assets/guide/xmile-export.png)
+
+Unsaved changes are included. The button is off for a Python PySD model
+(convert it first).
+
+### What the file holds
+
+- **Simulation settings**: start, stop and time step, and the time unit
+  (`yr` becomes "Years", `minute` "Minutes", and so on). XMILE has no save
+  interval: other tools save every time step.
+- **Dimensions** with their elements. XMILE has no subranges, so a subrange
+  is written as a dimension of its own with its elements; Python PySD
+  recognises it as a subrange again.
+- **Variables**: stocks with their inflows, outflows, initial value and
+  "non-negative", flows, auxiliaries, parameters, lookups (as XMILE
+  graphical functions, with their points), units, descriptions and slider
+  limits. Arrays are written for all their elements at once when one
+  equation covers them, and element by element otherwise (equations for
+  some elements, array values such as `[100, 200, 150]`).
+- **Equations**, translated: `ifelse(c, a, b)` becomes `IF c THEN a ELSE b`,
+  `smooth` becomes `SMTH1`, `SMTH3` or `SMTHN`, `delay` `DELAY1`, `DELAY3` or
+  `DELAYN`, `trend` `TREND`, `x(t - τ; init)` the fixed delay `DELAY`,
+  `x(t₀)` `INIT(x)`, `zidz`/`xidz` `SAFEDIV`, `min`/`max` `MIN`/`MAX`,
+  `t` `TIME`, `log` `LN`, `trunc` `INT`, `rem` `MOD`, `sum_over(x, d)`
+  `SUM(x[d!])`, a selection `x[region = At(:north)]` `x[north]`, and so on.
+  The time functions the DSL writes as expressions (a step, a pulse, a
+  ramp with `clamp`) are translated as they are written.
+- **Components** become XMILE groups, listing their variables. Variables of
+  named components get the component's name in front (`retailer_inventory`
+  for `retailer.inventory`): XMILE models have one namespace.
+- **The map** becomes the file's diagram: stocks with their size, flows
+  with their pipes, auxiliaries, the links (with their curvature), and the
+  regions as groups. Importing the file again (here or in another tool)
+  draws the model where it was.
+
+### What can't be exported
+
+Some things have no XMILE form. The export never writes them wrong: it
+writes a placeholder (`0`, or a flat lookup) with an XML comment holding
+the DSL equation, and lists them in the dialog as warnings:
+
+- `sample_if_true`, the random functions, and functions XMILE doesn't have
+  (`previous`, the `vector_*` and `allocate_*` functions, `round`, …);
+- Excel inputs (`constant`, `lookup` and `data` read from a sheet) and
+  Julia code blocks (variables that use a function defined there);
+- selections XMILE can't write: some elements of a dimension when no
+  dimension has exactly those elements, dimensions renamed to other ones;
+- units written inside equations (`5u"yr"`).
+
+Other things are written another way, and the dialog says so in its notes:
+`Δt` and `t₀` in equations are written as their values (Python PySD's XMILE
+reader doesn't know `DT` and `STARTTIME`); a stock whose rate isn't a sum of
+flows gets a flow of its own (`<stock>_net_flow`); a stock whose initial
+values differ by element gets an auxiliary with them (`<stock>_initial`);
+sums are written `SUM(x[d!])`, the form Python PySD reads (XMILE tools
+also write `SUM(x[*])`); `mod(x, m)` is written as XMILE's `MOD`, which
+Python PySD reads as `rem(x, m)` (they differ for negative values).
+
+### Checked by a round trip
+
+The repository's tests export models, import the files again with Python
+PySD's XMILE translator (as **Import .mdl / XMILE…** does), run both and
+compare the results. The demo and test models give the same results after
+the round trip (the largest relative difference is 0, or a few
+billionths where Python's maths functions differ in the last digit); the
+table, with the corpus models, is in
+[the corpus table](../dev/corpus.md#XMILE-export).
+
+From Julia:
+
+```julia
+using PySDStudio
+p = PySDStudio.read_project("teacup")
+x = PySDStudio.export_xmile(p)      # x.xml: the file's text; x.notes: warnings and notes
+write("teacup.xmile", x.xml)
+```
 
 ## Run a saved model without the editor
 
@@ -305,7 +397,10 @@ downloads folder like any other file.
 
 ## Current limitations
 
-- Export to XMILE is planned for a later release.
+- The XMILE export writes one diagram view; named components are
+  flattened into the model's namespace (groups keep them together), and
+  XMILE modules are not written. See [Export to XMILE](#Export-to-XMILE)
+  for what has no XMILE form.
 - Python PySD models (`.py`) open read-only; converting them needs the
   original `.mdl`/XMILE file next to them.
 - Imports always go into a new `<name>_studio` folder next to the model;

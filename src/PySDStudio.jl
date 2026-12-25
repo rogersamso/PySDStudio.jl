@@ -29,6 +29,7 @@ include("sketch.jl")       # MDL sketch / XMILE views → layout
 include("runs.jl")         # runs queue, results, export
 include("pymodel.jl")      # Python PySD models (.py): read-only, run with Python PySD
 include("files.jl")        # uploads into a workspace, the project as a .zip
+include("xmile.jl")        # the project as an XMILE 1.0 file (export)
 # HTTP
 include("server.jl")       # routes, auth, SSE, static UI; studio()
 include("assets.jl")       # where the built UI and the MCP server come from (release artifact)

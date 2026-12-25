@@ -50,6 +50,10 @@ async function upload<T>(path: string, body: Blob): Promise<T> {
 /** What an upload answers: the batch (one folder of the workspace per upload), the files written in it. */
 export interface UploadAnswer { batch: string | null; folder: string; files: string[]; skipped: string[] }
 export interface FilesInfo { workspace: string; limit: number; extensions: string[] }
+/** A note of an XMILE export: what couldn't be written (warning), or how something was written (info). */
+export interface XmileNote { severity: "warning" | "info"; message: string; variable?: string }
+/** What an XMILE export answers: the file's text (a download) or where it was written (saved). */
+export interface XmileAnswer { name: string; xmile?: string; file?: string; notes: XmileNote[]; warnings: number }
 
 export const api = {
   health: () => call<{ ok: boolean; version: string; pysd: string }>("GET", "/api/health"),
@@ -90,6 +94,9 @@ export const api = {
       (opts.batch ? `&batch=${opts.batch}` : "") + (opts.into ? `&into=${opts.into}` : ""), file),
   /** Open or import what an upload holds (`file`: one of several models or projects in it). */
   openUpload: (batch: string, file?: string) => call<Project>("POST", "/api/files/open", { batch, file }),
+  /** The project as an XMILE 1.0 file: its text (`save` false), or written next to the project or at `path`. */
+  exportXmile: (opts: { save?: boolean; path?: string } = {}) =>
+    call<XmileAnswer>("POST", "/api/project/xmile", opts),
   /** The project as a .zip (a link: the token goes in the query). */
   projectZipUrl: () => `/api/project/export?token=${encodeURIComponent(token())}`,
   listDir: (path?: string) =>

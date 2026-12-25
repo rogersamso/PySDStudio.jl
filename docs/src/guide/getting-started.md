@@ -179,6 +179,8 @@ The first buttons of the toolbar work on files:
 | Import .mdl / XMILE… | Translates a model from another SD tool into a new project (see [Import and export](import-export.md)). |
 | Save | Saves the model (Ctrl+S). |
 | Save as… | Saves the model into a new project folder, optionally under a new name. |
+| Upload, Download | Move files between the device your browser is on and the engine ([Import and export](import-export.md#Work-from-another-device:-upload-and-download)). |
+| Export | Writes the model as an XMILE file for other SD tools ([Export to XMILE](import-export.md#Export-to-XMILE)). |
 
 When you start the editor without a `path`, you get an empty model called
 `model`, with time running from 0 to 100 years in steps of 1.
