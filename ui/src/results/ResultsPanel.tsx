@@ -51,6 +51,14 @@ function useMultiSeries(runIds: string[], ids: string[]) {
 }
 const EMPTY: Record<string, Series> = {};
 
+/** What the plot or table says when it has nothing to draw. */
+export function emptyMessage(hasRun: boolean, hasVars: boolean, reading: boolean): string {
+  if (!hasRun) return "No results yet: click Run (Ctrl+Enter) to simulate the model.";
+  if (!hasVars) return "Nothing chosen: select variables on the map, or tick them on the right.";
+  if (reading) return "Reading the results…";
+  return "Nothing to plot for this run.";
+}
+
 export function ResultsPanel() {
   const project = useProject((s) => s.project);
   const vars = useProject((s) => s.vars);
@@ -93,6 +101,7 @@ export function ResultsPanel() {
     timeUnit: project?.doc.time.unit ?? "",
   }), [runIds, seriesByRun, runs, localNames, plotted, vars, elements, project?.doc.time.unit]);
   const note = omittedNote(plotted.omitted, plotData.omitted ?? 0);
+  const empty = emptyMessage(!!newest, plotted.ids.length > 0, !!active && !seriesByRun[active] && runs.find((r) => r.id === active)?.status === "done");
 
   // resize by dragging the top edge
   const drag = useRef<{ y: number; h: number } | null>(null);
@@ -127,7 +136,7 @@ export function ResultsPanel() {
           <section className="res-col res-left"><RunsList active={active} /></section>
           <section className="res-col res-main">
             {note && <div className="res-note res-plot-note" role="status">{note}</div>}
-            {view === "plot" ? <Plot data={plotData} /> : <TableView data={plotData} />}
+            {view === "plot" ? <Plot data={plotData} empty={empty} /> : <TableView data={plotData} empty={empty} />}
           </section>
           <section className="res-col res-right">
             <div className="res-tabs small" role="tablist">

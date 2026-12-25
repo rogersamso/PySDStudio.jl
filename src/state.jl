@@ -113,12 +113,16 @@ project's (it never goes backwards while the server runs), so a client can
 tell a project it already holds from a new one by the version alone.
 """
 function set_project!(s::Session, project::Dict{String,Any}; by::AbstractString = "engine")
-    lock(s.lock) do
-        project["version"] = max(Int(get(project, "version", 0)), Int(s.project["version"]) + 1)
+    other = lock(s.lock) do
+        old = s.project
+        project["version"] = max(Int(get(project, "version", 0)), Int(old["version"]) + 1)
         s.project = project
         empty!(s.undo)
         empty!(s.redo)
+        # another model (not the same project opened again): its runs don't belong to this one
+        project["path"] === nothing || project["path"] != old["path"] || project["name"] != old["name"]
     end
+    other && clear_runs!(s)
     emit!(s, "project", project_event(project, by))
     return project
 end

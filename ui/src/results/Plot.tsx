@@ -1,6 +1,7 @@
 // uPlot line chart of PlotData: one y axis (units in its label), legend with hover
 // values, drag to zoom on x (double-click resets), light/dark from CSS variables.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useTheme } from "../shell/theme";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { axisLabel, DASHES, fmt, snappedFmt, snapZero, valueRange, type PlotData } from "./plotData";
@@ -11,21 +12,9 @@ function cssVar(el: Element, name: string, fallback: string): string {
   return getComputedStyle(el).getPropertyValue(name).trim() || fallback;
 }
 
-function useDarkMode(): boolean {
-  const q = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
-  const [dark, setDark] = useState(q?.matches ?? false);
-  useEffect(() => {
-    if (!q) return;
-    const on = () => setDark(q.matches);
-    q.addEventListener("change", on);
-    return () => q.removeEventListener("change", on);
-  }, [q]);
-  return dark;
-}
-
-export function Plot({ data }: { data: PlotData }) {
+export function Plot({ data, empty = "Nothing to plot yet." }: { data: PlotData; empty?: string }) {
   const box = useRef<HTMLDivElement>(null);
-  const dark = useDarkMode();
+  const dark = useTheme((t) => t.dark);          // redraw with the theme's colours when it changes
   useEffect(() => {
     const el = box.current;
     if (!el || !data.series.length) return;
@@ -78,6 +67,6 @@ export function Plot({ data }: { data: PlotData }) {
     ro.observe(el);
     return () => { ro.disconnect(); u.destroy(); };
   }, [data, dark]);
-  if (!data.series.length) return <div className="res-empty">Nothing to plot yet.</div>;
+  if (!data.series.length) return <div className="res-empty">{empty}</div>;
   return <div className="res-plot" ref={box} data-testid="results-plot" />;
 }

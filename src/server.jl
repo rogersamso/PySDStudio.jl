@@ -328,7 +328,9 @@ Start PySDStudio: the engine on `host:port` with a new token, written with
 its URL and the process id to `~/.pysdstudio/server.json` (mode 600), and
 open the browser (`open`) at the UI. `path` opens a project folder (or its main
 `.jl`) first. Start Julia with threads (`julia -t auto`): with a single thread
-a run or an export blocks the editor until it ends, and `studio` warns once. In a script (`wait`) it serves until interrupted; in the REPL it
+a run or an export blocks the editor until it ends, and `studio` warns once. With threads it
+also runs a tiny model in the background ([`PySDStudio.warmup`](@ref); `warmup = false` skips it),
+so the first run of your model is quicker. In a script (`wait`) it serves until interrupted; in the REPL it
 returns the server ([`stop_studio`](@ref) stops it).
 
 ```julia
@@ -338,6 +340,7 @@ studio(path = "models/teacup")
 """
 function studio(; port::Integer = 8765, open::Bool = true, path = nothing, host::AbstractString = "127.0.0.1",
                 wait::Bool = !isinteractive(), token::AbstractString = randstring(RandomDevice(), 40),
+                warmup::Bool = true,
                 info_file::Union{Nothing,AbstractString} = joinpath(homedir(), ".pysdstudio", "server.json"))
     _advise_threads()
     s = session()
@@ -354,6 +357,12 @@ function studio(; port::Integer = 8765, open::Bool = true, path = nothing, host:
     println("PySDStudio: $url")
     println("  token: $token")
     open && _open_browser("$url/#token=$token")
+    # compile the engine's code paths while the user looks around (never on the only thread: it would block the server)
+    warmup && Threads.nthreads() > 1 && Threads.@spawn try
+        PySDStudio.warmup()
+    catch e
+        @debug "warm-up failed" exception = e
+    end
     if wait
         try
             Base.wait(server)

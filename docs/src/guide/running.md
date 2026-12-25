@@ -143,7 +143,9 @@ next to it with the other formats:
 Click × at the end of a run in the list.
 
 Runs are kept in memory while the editor runs (the last 50 of them). They
-are not saved with the project and are gone when you stop the editor.
+are not saved with the project and are gone when you stop the editor, or
+when you open, import or start another model (opening the same project
+again keeps them). The next run is then "Run 1" again.
 
 ## Current limitations
 

@@ -8,6 +8,7 @@ import { useTool } from "../canvas/tools";
 import { seed } from "../test/fixtures";
 import { StatusBar } from "./StatusBar";
 import { useUi } from "./ui";
+import { useTheme } from "./theme";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -72,6 +73,23 @@ describe("StatusBar", () => {
     expect(b.title).toMatch(/Click to turn off/);
     fireEvent.click(b);
     expect(useUi.getState().autosave).toBe(false);
+  });
+
+  it("the theme button goes auto → light → dark → auto", () => {
+    seed("teacup");
+    useTheme.getState().setChoice("auto");
+    render(<StatusBar />);
+    const b = screen.getByRole("button", { name: "theme: auto" });
+    expect(b.title).toMatch(/as the computer/);
+    fireEvent.click(b);
+    expect(b.textContent).toBe("theme: light");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    fireEvent.click(b);
+    expect(b.textContent).toBe("theme: dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(b.title).toMatch(/Click for the computer's/);
+    fireEvent.click(b);
+    expect(useTheme.getState().choice).toBe("auto");
   });
 
   it("counts variables, the selection, the tool and diagnostics; opens the diagnostics tab", () => {

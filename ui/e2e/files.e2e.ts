@@ -38,6 +38,11 @@ describe("file dialogs", () => {
     // the map places every variable and the engine keeps the positions…
     await expect.poll(async () => Object.keys((await engineProject()).layout.nodes).length, { timeout: 20_000 }).toBeGreaterThan(3);
     await page.locator('.react-flow__node[data-id="teacup_temperature"]').waitFor();
+    // …and fits the view to the laid-out model
+    const map = (await page.locator(".sf-map").boundingBox())!;
+    await expect.poll(async () => (await page.locator(".sf-map .react-flow__node").evaluateAll((els) =>
+      els.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })))
+      .every(([l, t, r, b]) => l >= map.x - 2 && t >= map.y - 2 && r <= map.x + map.width + 2 && b <= map.y + map.height + 2), { timeout: 5_000 }).toBe(true);
     // …without counting as an edit
     expect((await engineProject()).dirty).toBe(false);
     await expect.poll(() => page.getByTestId("save-state").innerText()).toBe("saved");

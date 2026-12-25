@@ -437,6 +437,29 @@ route!("DELETE", "/api/runs/:id") do req, params, s
     Dict("ok" => true)
 end
 
+"""
+    clear_runs!(s)
+
+Delete every run of the session (a `run` event with status `"deleted"` for each) and number
+the next one 1 again: done when another model is opened, so its runs don't show with it. A
+run still going finishes, but its results are dropped.
+"""
+function clear_runs!(s)
+    haskey(s.cache, "runs") || return
+    st = runstore(s)
+    gone = lock(st.lock) do
+        g = [(r = _runs_public(rec); r["status"] = "deleted"; r) for rec in st.records]
+        empty!(st.records)
+        empty!(st.results)
+        empty!(st.jobs)
+        st.counter = 0
+        g
+    end
+    for g in gone
+        emit!(s, "run", Dict("type" => "run", "run" => g))
+    end
+end
+
 route!("GET", "/api/runs/:id/export") do req, params, s
     q = query_params(req)
     format = get(q, "format", "csv")
@@ -457,4 +480,31 @@ route!("GET", "/api/runs/:id/export") do req, params, s
     body = offload(() -> (io = IOBuffer(); writer(io, r); take!(io)))
     HTTP.Response(200, ["Content-Type" => ctype, "Cache-Control" => "no-store",
                         "Content-Disposition" => "attachment; filename=\"$fname.$format\""], body)
+end
+
+# ---------------------------------------------------------------------------
+# warm-up
+
+"""
+    warmup()
+
+Build, check, run and read back a tiny model in a throwaway session. `studio()` does it in the
+background when it starts (with threads), so the user's first run doesn't also pay for compiling
+the engine's and PySD.jl's code (about half a minute on a laptop).
+"""
+function warmup()
+    s = Session(empty_project("warmup"))
+    c = s.project["doc"]["components"][1]["id"]
+    var(id, kind; kw...) = Dict{String,Any}("id" => id, "name" => id, "component" => c, "kind" => kind,
+                                           "dims" => Any[], (String(k) => v for (k, v) in kw)...)
+    apply_ops!(s, Any[
+        Dict("op" => "addVariable", "variable" => var("stock", "stock"; unit = "people", initialValue = "100",
+                                                     inflows = Any[], outflows = Any["outflow"])),
+        Dict("op" => "addVariable", "variable" => var("outflow", "flow"; unit = "people/yr", equation = "stock * rate")),
+        Dict("op" => "addVariable", "variable" => var("rate", "parameter"; unit = "1/yr", value = "0.1")),
+    ])
+    check_project(s.project; session = s)
+    r = Base.invokelatest(run_model, build_model(s.project; session = s); params = (; rate = 0.2))
+    JSON3.write(run_series(r, ["stock", "outflow", "rate"]))
+    return nothing
 end

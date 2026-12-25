@@ -306,10 +306,15 @@ describe("MapCanvas rename, menus, keys, search", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     // two variables: only they move
     act(() => useProject.getState().select(["room_temperature", "characteristic_time"]));
+    // the model sticks out of the view: after the layout, the view fits it
+    act(() => useCanvas.getState().requestCamera({ x: -3000, y: -3000, zoom: 3 }));
+    const zoom = () => Number(/scale\(([\d.]+)\)/.exec((document.querySelector(".react-flow__viewport") as HTMLElement).style.transform)?.[1]);
+    await vi.waitFor(() => expect(zoom()).toBe(3));
     fireEvent.click(getByText("Auto layout"));
     fireEvent.click(screen.getByText("Selection (2 variables)"));
     await vi.waitFor(() => expect(calls.length).toBe(1), { timeout: 10_000 });
     expect(Object.keys((calls[0][0] as Extract<Op, { op: "layout" }>).set.nodes!).sort()).toEqual(["characteristic_time", "room_temperature"]);
+    await vi.waitFor(() => expect(zoom()).toBeLessThanOrEqual(1.1));
     // the whole map: every variable, the region resized around them
     fireEvent.click(getByText("Auto layout"));
     fireEvent.click(screen.getByText("Whole map"));
@@ -336,6 +341,10 @@ describe("MapCanvas rename, menus, keys, search", () => {
     await vi.waitFor(() => expect(calls.length).toBe(1));
     expect(Object.keys((calls[0][0] as Extract<Op, { op: "layout" }>).set.nodes!)).toEqual(["cup_volume"]);
     await screen.findByText("Moved 1 symbol apart");
+    fireEvent.click(getByText("Auto layout"));                         // laying out again: the message no longer applies
+    fireEvent.click(screen.getByText("Whole map"));
+    expect(screen.queryByText("Moved 1 symbol apart")).toBeNull();
+    await vi.waitFor(() => expect(calls.length).toBe(2), { timeout: 10_000 });   // (done before the next test)
   });
 
   it("a region's menu: Tidy overlaps", async () => {
@@ -359,11 +368,15 @@ describe("MapCanvas rename, menus, keys, search", () => {
     await vi.waitFor(() => expect(r.container.querySelector(".react-flow__edge")).toBeTruthy(), { timeout: 20_000 });
     await new Promise((res) => setTimeout(res, 50));
     expect(calls).toEqual([]);
-    // an import asks for it: one operation, a message, and only once
+    // an import asks for it: one operation, a message, and only once; the view fits the result again
+    act(() => useCanvas.getState().requestCamera({ x: -3000, y: -3000, zoom: 3 }));
+    const zoom = () => Number(/scale\(([\d.]+)\)/.exec((r.container.querySelector(".react-flow__viewport") as HTMLElement).style.transform)?.[1]);
+    await vi.waitFor(() => expect(zoom()).toBe(3), { timeout: 5_000 });
     act(() => useCanvas.getState().setTidyAfterImport(true));
     await vi.waitFor(() => expect(calls.length).toBe(1));
     expect(useCanvas.getState().tidyAfterImport).toBe(false);
     await screen.findByText(/The imported diagram had overlaps: moved 2 symbols apart/);
+    await vi.waitFor(() => expect(zoom()).toBeLessThanOrEqual(1.1));
     act(() => useProject.getState().load({ ...crowded, version: crowded.version + 1 }));
     await new Promise((res) => setTimeout(res, 50));
     expect(calls.length).toBe(1);
@@ -404,10 +417,50 @@ describe("MapCanvas rename, menus, keys, search", () => {
     expect(container.querySelector(".sf-map")!.className).toContain("no-motion");
   });
 
-  it("a click on a node selects it; camera requests move the map", async () => {
+  it("the overview map hides while the whole model is in view, and has a switch", async () => {
+    useCanvas.setState({ minimap: true });
+    const { container, getByTitle } = await renderMap("teacup");
+    const mini = () => container.querySelector(".react-flow__minimap");
+    // fitted at load: everything is on screen, so no overview
+    await vi.waitFor(() => expect(getByTitle(/it shows when the model is larger than the view/)).toBeTruthy());
+    expect(mini()).toBeNull();
+    // zoomed in: part of the model is off screen, so the overview shows
+    act(() => useCanvas.getState().requestCamera({ x: -2000, y: -1000, zoom: 3 }));
+    await vi.waitFor(() => expect(mini()).toBeTruthy());
+    const toggle = getByTitle("Hide the overview map");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(toggle);
+    expect(useCanvas.getState().minimap).toBe(false);
+    expect(localStorage.getItem("pysdstudio-minimap")).toBe("off");
+    expect(mini()).toBeNull();
+    fireEvent.click(getByTitle("Show the overview map"));
+    expect(localStorage.getItem("pysdstudio-minimap")).toBe("on");
+    await vi.waitFor(() => expect(mini()).toBeTruthy());
+  });
+
+  it("a selection survives panning it out of view (not drawn) and a click on empty space clears it", async () => {
+    const { container, node } = await renderMap("teacup");
+    fireEvent.click(node("room_temperature"));
+    await vi.waitFor(() => expect(useProject.getState().selection).toEqual(["room_temperature"]));
+    act(() => useCanvas.getState().requestCamera({ x: -30000, y: -30000, zoom: 1 }));
+    await vi.waitFor(() => expect(node("room_temperature")).toBeNull());          // far away: not drawn
+    expect(useProject.getState().selection).toEqual(["room_temperature"]);
+    fireEvent.click(container.querySelector(".react-flow__pane")!);
+    expect(useProject.getState().selection).toEqual([]);
+  });
+
+  it("a click on a node selects it and asks for the inspector; camera requests move the map", async () => {
     const { node } = await renderMap("teacup");
+    const shown: string[] = [];
+    const on = (e: Event) => shown.push((e as CustomEvent).detail.tab);
+    window.addEventListener("pysdstudio:show-panel", on);
     fireEvent.click(node("characteristic_time"));
     await vi.waitFor(() => expect(useProject.getState().selection).toEqual(["characteristic_time"]));
+    fireEvent.click(node("characteristic_time"));                     // again: still asks for the inspector
+    expect(shown).toEqual(["inspector", "inspector"]);
+    fireEvent.click(node("cloud:heat_loss_to_room:sink"));              // not a variable
+    expect(shown).toHaveLength(2);
+    window.removeEventListener("pysdstudio:show-panel", on);
     act(() => useCanvas.getState().requestCamera({ x: 10, y: 20, zoom: 0.2 }));
     act(() => useCanvas.getState().requestFly("room_temperature"));
   });
@@ -506,5 +559,31 @@ describe("MapCanvas auto-placement", () => {
     const op = calls[0][0] as Extract<Op, { op: "layout" }>;
     expect(op.auto).toBe(true);                       // computed positions: not an edit
     expect(Object.keys(op.set.nodes!)).toEqual(["new_aux"]);
+  });
+
+  it("a model opened without positions is fitted once it is laid out", async () => {
+    const p = seed("components");
+    const bare = { ...p, layout: { ...p.layout, nodes: {}, flows: {}, clouds: {}, links: {}, regions: {} } } as Project;
+    act(() => useProject.getState().load(bare));
+    // an engine that keeps the positions (the plain spy would leave them unplaced, and placing would start again)
+    calls = [];
+    useProject.setState({ send: async (ops: Op[]) => {
+      calls.push(ops);
+      for (const op of ops) if (op.op === "layout") {
+        const q = useProject.getState().project!;
+        useProject.getState().load({ ...q, version: q.version + 1, layout: { ...q.layout,
+          nodes: { ...q.layout.nodes, ...op.set.nodes }, clouds: { ...q.layout.clouds, ...op.set.clouds }, regions: { ...q.layout.regions, ...op.set.regions } } } as Project);
+      }
+      return null;
+    } });
+    const { container } = render(<MapCanvas />);
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0), { timeout: 10_000 });
+    const placed = (calls[0][0] as Extract<Op, { op: "layout" }>).set.nodes!;
+    const onScreen = () => {
+      const m = /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([\d.]+)\)/.exec((container.querySelector(".react-flow__viewport") as HTMLElement).style.transform);
+      const [tx, ty, z] = [Number(m![1]), Number(m![2]), Number(m![3])];
+      return Object.values(placed).every((q) => !!q && q.x * z + tx >= 0 && q.x * z + tx <= 800 && q.y * z + ty >= 0 && q.y * z + ty <= 600);
+    };
+    await vi.waitFor(() => expect(onScreen()).toBe(true), { timeout: 15_000 });
   });
 });

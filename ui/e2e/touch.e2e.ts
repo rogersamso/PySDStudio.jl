@@ -35,5 +35,38 @@ describe("touch", () => {
     await menu.waitFor({ timeout: 3000 });
     await page.dispatchEvent("body", "pointerup", { pointerType: "touch", pointerId: 7, bubbles: true });
     expect(await menu.getByRole("menuitem").allInnerTexts()).toContain("Rename");
+    await page.keyboard.press("Escape");
+  });
+
+  it("the overview map stays away while the model fits, is small when zoomed in, and can be switched off", async () => {
+    const mini = page.locator(".react-flow__minimap");
+    await page.getByTitle("fit view").click();
+    await expect.poll(() => mini.count()).toBe(0);
+    for (let i = 0; i < 4; i++) await page.getByTitle("zoom in").click();
+    await mini.waitFor();
+    const m = (await mini.boundingBox())!, map = (await page.locator(".sf-map").boundingBox())!;
+    expect(m.width * m.height).toBeLessThan(0.03 * map.width * map.height);
+    await page.getByTitle("Hide the overview map").click();
+    await expect.poll(() => mini.count()).toBe(0);
+    await page.getByTitle("Show the overview map").click();
+    await mini.waitFor();
+  });
+
+  it("in portrait the page keeps the screen's width: the toolbar scrolls, nothing is zoomed out", async () => {
+    const tall = await openApp({ viewport: { width: 800, height: 1280 }, hasTouch: true, isMobile: true });
+    try {
+      await tall.locator('.react-flow__node[data-id="room_temperature"]').waitFor();
+      const m = await tall.evaluate(() => ({ w: innerWidth, h: document.querySelector(".app")!.getBoundingClientRect().height,
+        bar: document.querySelector(".toolbar")!.scrollWidth }));
+      expect(m.w).toBe(800);
+      expect(m.h).toBe(1280);
+      expect(m.bar).toBeGreaterThan(800);                       // more buttons than fit: they scroll
+      // the time cursor stays clear of the buttons at the bottom left
+      await tall.getByTestId("run-button").last().tap();
+      const bar = tall.locator(".sf-timebar");
+      await bar.waitFor();
+      const t = (await bar.boundingBox())!, b = (await tall.getByRole("button", { name: "Tidy overlaps" }).boundingBox())!;
+      expect(t.y + t.height <= b.y || t.x >= b.x + b.width).toBe(true);
+    } finally { await tall.context().close(); }
   });
 });

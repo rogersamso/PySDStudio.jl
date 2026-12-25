@@ -118,8 +118,17 @@ describe("Inspector header and properties", () => {
     expect(calls.at(-1)).toEqual(upd("cost", { description: "per MW" }));
     type(screen.getByLabelText("min"), "0");
     expect(calls.at(-1)).toEqual(upd("cost", { limits: [0, null] }));
+    // the engine hasn't confirmed min yet (spySend): the step keeps it, so filling the fields in a row works
+    type(screen.getByLabelText("max"), "10");
+    expect(calls.at(-1)).toEqual(upd("cost", { limits: [0, 10] }));
     type(screen.getByLabelText("step"), "0.5");
-    expect(calls.at(-1)).toEqual(upd("cost", { limits: [null, null, 0.5] }));
+    expect(calls.at(-1)).toEqual(upd("cost", { limits: [0, 10, 0.5] }));
+    expect((screen.getByLabelText("min") as HTMLInputElement).value).toBe("0");      // not flashing back to empty
+    // the document changing a field (an undo, another tab) wins over what was typed there
+    act(() => useProject.getState().load({ ...useProject.getState().project!, doc: { ...useProject.getState().project!.doc,
+      variables: useProject.getState().project!.doc.variables.map((x) => (x.id === "cost" ? { ...x, limits: [5, null] } : x)) } }));
+    act(() => useProject.getState().select(["cost"]));
+    expect((screen.getByLabelText("min") as HTMLInputElement).value).toBe("5");
   });
 
   it("clearing every limit removes them; a scalar says so", () => {

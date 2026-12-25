@@ -18,6 +18,11 @@ and a status bar at the very bottom that shows whether the engine is
 connected, the document version, whether there are unsaved changes, and
 the number of errors and warnings.
 
+The editor is light or dark as your computer is. The **theme** button in
+the status bar switches between that ("theme: auto"), light and dark; the
+browser remembers the choice. A light theme usually reads better on a
+projector.
+
 ## Install
 
 You need **Julia 1.11 or later**.
@@ -191,7 +196,9 @@ why and the editor tries again after your next change.
 The editor works on a tablet in the browser. On a touch screen the toolbar
 shows a short name under each button (there are no tooltips without a
 mouse) and the buttons are larger. On a screen narrower than about 1300
-pixels the side panel starts hidden; use **Focus map** and **Full screen**
+pixels the side panel starts hidden, and when the toolbar doesn't fit (a
+tablet held upright) you swipe it sideways to reach the last buttons; the
+results panel has its own Run button; use **Focus map** and **Full screen**
 in the toolbar to give the map the whole screen (see
 [The map](map.md#Give-the-map-more-room)). In the file dialogs, one tap goes into
 a folder or opens a file. If the tablet loses the connection for a moment

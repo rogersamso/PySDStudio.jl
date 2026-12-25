@@ -1,7 +1,7 @@
 import { fmt, snappedFmt, tableRows, type PlotData } from "./plotData";
 
-export function TableView({ data }: { data: PlotData }) {
-  if (!data.series.length) return <div className="res-empty">Nothing to show yet.</div>;
+export function TableView({ data, empty = "Nothing to show yet." }: { data: PlotData; empty?: string }) {
+  if (!data.series.length) return <div className="res-empty">{empty}</div>;
   const rows = tableRows(data);
   const cell = data.series.map((s) => snappedFmt(s.values));
   return (

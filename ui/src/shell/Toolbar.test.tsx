@@ -85,6 +85,15 @@ describe("Toolbar", () => {
     expect(screen.getByTitle("Data (a series in time) (D)").getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("shows a failed run's message only in focus mode (the results panel shows it otherwise)", () => {
+    seed("teacup");
+    useProject.setState({ runs: [{ id: "r1", name: "Run 1", status: "error", error: "boom", params: {}, started: "" } as never] });
+    render(<Toolbar />);
+    expect(screen.queryByTestId("run-error")).toBeNull();
+    act(() => useLayout.setState({ focus: true }));
+    expect(screen.getByTestId("run-error").textContent).toContain("boom");
+  });
+
   it("toggles focus mode and the code view", async () => {
     seed("teacup");
     render(<Toolbar />);

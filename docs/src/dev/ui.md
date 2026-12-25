@@ -157,9 +157,11 @@ Import through the file dialogs; the Initial and Data tools; Tidy overlaps (an
 imported diagram tidied once, undo, a selection); automatic layout (a model
 without positions laid out and still clean, Auto layout of the whole map and
 its undo, a variable added without a position placed next to its
-neighbours); and a touch screen smoke
+neighbours); a touch screen smoke
 test (labels under the toolbar icons, tap to select, long-press for a node's
-menu). `E2E_SHOTS` names a folder for the screenshots some journeys take
+menu, the overview map, a tablet held upright); and the **demo flow**
+(`demo-flow.e2e.ts`), the steps of the [demo script](demo.md) one after the
+other, so a change that would break the demo fails here. `E2E_SHOTS` names a folder for the screenshots some journeys take
 (default `ui/test-results`); the guide's Tidy overlaps and Auto layout pictures come from there. The mock engine opens a project folder or a model file through the
 `.project.json` file next to it, which is how these models are "read" and
 "translated" without Julia.

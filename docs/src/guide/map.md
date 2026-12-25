@@ -173,7 +173,8 @@ left of the map) and choose:
 
 A region's menu (right-click or long-press its title) has **Auto layout**
 too. The map says how many variables it laid out, and one Ctrl+Z puts them
-all back where they were.
+all back where they were. When the result no longer fits on the screen, the
+view zooms out to show all of it.
 
 ![An imported diagram as drawn](../assets/guide/auto-layout-before.png)
 
@@ -319,7 +320,10 @@ The Inspector also has a "Find a variable…" box when nothing is selected.
   too. It outlines the modules and fills the components, and shows the
   variables in their kind's colour (stocks plum, flows peach, the pills in
   their own colours), so even a model of thousands of variables reads at a
-  glance.
+  glance. It only shows while part of the model is off screen: when the
+  whole model fits the view it would only cover part of it. The last button
+  under the zoom buttons switches it off and on (the editor remembers the
+  choice). On a small window or a tablet it is drawn smaller.
 - Double-click a module or component card to zoom to it (see
   [Modules and lenses](modules.md)).
 

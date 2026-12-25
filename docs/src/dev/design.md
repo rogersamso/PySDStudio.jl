@@ -417,7 +417,10 @@ the model changed.
 emit a light `project` event `{version, name, path, by}`, never the project
 itself (a large model is megabytes of JSON, too much for one SSE message on a
 tablet or behind a proxy). `version` never goes backwards while the server
-runs: a replaced project's version continues from the previous one. So a client:
+runs: a replaced project's version continues from the previous one. Another
+model (a new one, or a different path or name) also deletes the runs of the
+previous one, each with a `run` event of status `"deleted"`, and numbers runs
+from 1 again; opening the same project again keeps them. So a client:
 
 - on a `project` event whose `version` is newer than the project it holds,
   fetches it with `GET /api/project` (its own open/new/import already has it

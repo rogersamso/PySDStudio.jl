@@ -14,6 +14,7 @@ PySDStudio
 ```@docs
 studio
 PySDStudio.stop_studio
+PySDStudio.warmup
 ```
 
 ## Project helpers

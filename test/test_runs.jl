@@ -180,4 +180,29 @@ end
         @test list[end]["id"] == ids[end]
         @test length(S.runstore(s).results) <= S.MAX_RUNS
     end
+
+    @testset "another model clears the runs; the same one opened again keeps them" begin
+        n = length(call(s, "GET", "/api/runs"))
+        S.set_project!(s, S.read_project(ARRAYS2D))                    # the same project again
+        @test length(call(s, "GET", "/api/runs")) == n
+        while isready(ch); take!(ch); end
+        S.set_project!(s, S.empty_project("other"))
+        @test isempty(call(s, "GET", "/api/runs")) && isempty(S.runstore(s).results)
+        deleted = 0
+        while isready(ch)
+            type, json = take!(ch)
+            type == "run" && JSON3.read(json).run.status == "deleted" && (deleted += 1)
+        end
+        @test deleted == n
+        id = call(s, "POST", "/api/runs")["id"]
+        @test startswith(id, "r1-") && call(s, "GET", "/api/runs")[1]["name"] == "Run 1"
+        wait_run(ch, id)
+        S.clear_runs!(S.Session(S.empty_project("fresh")))              # a session without runs: nothing to do
+    end
+
+    @testset "warm-up: a tiny model builds, checks, runs and reads back, outside the session" begin
+        before = deepcopy(s.project)
+        @test S.warmup() === nothing
+        @test s.project == before
+    end
 end

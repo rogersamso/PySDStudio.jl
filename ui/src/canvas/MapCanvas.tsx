@@ -1,7 +1,7 @@
 // The one map: regions with semantic zoom, the stock-and-flow notation, editing with tools.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Background, Controls, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, useReactFlowStoreApi, useViewportStore,
+  Background, ControlButton, Controls, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, useReactFlowStoreApi, useViewportStore,
   type NodeChangeset, type EdgeChangeset, type OnSelectionChangeParams,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
@@ -26,6 +26,7 @@ import { descendants, FULL_ZOOM, isModule } from "./hierarchy";
 import { fmt, useRunViewSync } from "./runView";
 import { MiniNode } from "./minimap";
 import { miniClass } from "./minimapKind";
+import { fitsView, modelBounds } from "./minimapView";
 import { applyNodeChanges } from "./rfchanges";
 import { requestInsertRef } from "./events";
 import { selectionFromFlow } from "./selection";
@@ -44,6 +45,9 @@ const OPEN_W = 640, OPEN_H = 420;
 /** From this zoom on, parameters show their value after the name. */
 export const DETAIL_ZOOM = 0.9;
 const MIN_ZOOM = 0.03, MAX_ZOOM = 4;
+/** Room around the model when the view fits it. React Flow reads a bare number as pixels (0.12 was no room
+ *  at all: the model touched the edges, under the zoom buttons), so a share of the map's size. */
+const FIT_PADDING = "6%";
 
 const VAR_TOOLS: Partial<Record<Tool, VarKind>> = {
   stock: "stock", auxiliary: "auxiliary", parameter: "parameter", lookup: "lookup", initial: "initial", data: "data",
@@ -129,6 +133,12 @@ function MapInner() {
   const collapsed = expanded !== null;
   const detail = useViewportStore((s) => s.transform[2] >= DETAIL_ZOOM);
   const motion = useCanvas((s) => s.motion);
+  // the minimap: the user's switch, and hidden while the whole model is in view (it would only cover it)
+  const minimapOn = useCanvas((s) => s.minimap);
+  const bounds = useMemo(() => (project && scene ? modelBounds(project, scene.regionBoxes.values(), pos) : null), [project, scene, pos]);
+  const allInView = useViewportStore((s) => fitsView(bounds, s.transform, s.width, s.height));
+  const inView = useRef(true);
+  useEffect(() => { inView.current = allInView; }, [allInView]);
   const runData = useRunViewSync();
   const rf = useReactFlow<MapNode, MapEdge>();
   const storeApi = useReactFlowStoreApi<MapNode, MapEdge>();
@@ -192,15 +202,49 @@ function MapInner() {
 
   useEffect(() => { updateVisibleRegions(); }, [project, updateVisibleRegions]);
 
-  // fit the view once per loaded project
+  // fit the view once per loaded project; a project still being laid out (no positions yet) is fitted
+  // again when its placement lands, unless the user moved the map meanwhile
   const fitted = useRef<Project | null>(null);
+  const refitAfterPlacing = useRef(false);
+  const viewTouched = useRef(false);
+  // fit to every node: first draw all regions (only those near the old view are drawn), then fit once
+  // they are measured (nodes just placed aren't yet); fitting right away fitted part of the model
+  // (a camera request meanwhile, from a story, a search or a lens, wins)
+  const cameraSeq = useRef(0);
+  const fitAll = useCallback(() => {
+    const seq = cameraSeq.current;
+    setVisibleRegions(null);
+    const touched = viewTouched.current;
+    const fit = () => rf.fitView({ padding: FIT_PADDING, duration: 0, maxZoom: 1.1 }).then(() => { updateVisibleRegions(); return rf.getViewport(); });
+    const same = (a: { x: number; y: number; zoom: number }, b: { x: number; y: number; zoom: number }) =>
+      a.x === b.x && a.y === b.y && a.zoom === b.zoom;
+    requestAnimationFrame(() => setTimeout(() => {
+      if (seq !== cameraSeq.current) return;
+      void fit().then((after) => {
+        // again once regions have taken the size of what was just placed in them, unless anything moved
+        // the map meanwhile (the user, a double-click zoom, a camera request)
+        setTimeout(() => {
+          if (seq === cameraSeq.current && viewTouched.current === touched && same(rf.getViewport(), after)) void fit();
+        }, 250);
+      });
+    }, 30));
+  }, [rf, updateVisibleRegions]);
   useEffect(() => {
     if (!project || !nodes.length) return;
     const f = fitted.current;
     if (f && f.name === project.name && f.path === project.path && project.version >= f.version) return;
     fitted.current = project;
-    requestAnimationFrame(() => rf.fitView({ padding: 0.12, duration: 0, maxZoom: 1.1 }).then(updateVisibleRegions));
-  }, [project, nodes.length, rf, updateVisibleRegions]);
+    viewTouched.current = false;
+    refitAfterPlacing.current = unplaced(project, useCanvas.getState().placed).length > 0;
+    fitAll();
+  }, [project, nodes.length, fitAll]);
+
+  // Auto layout; a laid-out region is often larger: when the model then sticks out of the view, fit it
+  const layoutAndFit = useCallback((scope: LayoutScope) => {
+    setHint(null);                    // an earlier "Moved n symbols apart" no longer describes the map
+    void autoLayoutSaying(scope, builder.current, say)
+      .then((n) => { if (n) setTimeout(() => { if (!inView.current) fitAll(); }, 100); });
+  }, [fitAll, say]);
 
   // ---- auto-placement of variables with no position -------------------------------
   const placing = useRef(false);
@@ -218,6 +262,10 @@ function MapInner() {
       for (const [k, q] of Object.entries(plan.clouds)) local["cloud:" + k] = q;
       useCanvas.getState().setPlaced(local);
       placing.current = false;
+      if (refitAfterPlacing.current) {
+        refitAfterPlacing.current = false;
+        if (!viewTouched.current) setTimeout(fitAll, 60);   // once the placed nodes are drawn and measured
+      }
       // persist once: the visible client writes, after a random delay so two tabs don't both write
       if (document.visibilityState !== "visible") return;
       await new Promise((r) => setTimeout(r, 80 + Math.random() * 500));
@@ -237,15 +285,17 @@ function MapInner() {
       await useProject.getState().send([{ op: "layout", auto: true, set: { nodes: nodesSet, clouds, regions } }]);
       dropPlaced([...Object.keys(nodesSet), ...Object.keys(clouds).map((k) => "cloud:" + k)]);
     })().catch((e) => { placing.current = false; useProject.getState().setError(String(e)); });
-  }, [project, vars, placed]);
+  }, [project, vars, placed, fitAll]);
 
   // ---- an import's diagram: remove its overlaps once, when every variable has a position ----------
   const tidyAfterImport = useCanvas((s) => s.tidyAfterImport);
   useEffect(() => {
     if (!tidyAfterImport || !project || unplaced(project, placed).length) return;
     useCanvas.getState().setTidyAfterImport(false);
-    void tidyOverlapsSaying({ all: true }, say, true);
-  }, [tidyAfterImport, project, placed, say]);
+    // moving symbols apart makes the diagram larger: fit it again, so the whole import shows
+    // (after a moment: the moved symbols are drawn and measured first)
+    void tidyOverlapsSaying({ all: true }, say, true).then((moved) => { if (moved) setTimeout(fitAll, 120); });
+  }, [tidyAfterImport, project, placed, say, fitAll]);
 
   // ---- module regions the layout lacks (a component got a group): create them, once ----------
   const modulesBusy = useRef(false);
@@ -314,10 +364,18 @@ function MapInner() {
     setEdges((es) => changes.applyTo(es));
   }, []);
 
+  // selected things that aren't drawn right now: off screen (only what is near the view is drawn) or
+  // inside a card when zoomed out. React Flow forgets their selection when they go; the map doesn't.
+  const hiddenSelection = useCallback(() => {
+    const drawn = new Set(storeApi.nodesStore.getState().nodes.map((n) => n.id));
+    const { selection, vars } = useProject.getState();
+    return selection.filter((id) => !drawn.has(id) && (vars.has(id) || id.startsWith("region:")));
+  }, [storeApi]);
   const onSelectionChange = useCallback(({ nodes: sel, edges: selEdges }: OnSelectionChangeParams<MapNode, MapEdge>) => {
-    const next = selectionFromFlow(sel, selEdges, useProject.getState().selection, true);
-    if (next) useProject.getState().select(next);
-  }, []);
+    const hidden = hiddenSelection();
+    const next = selectionFromFlow(sel, selEdges, useProject.getState().selection.filter((id) => !hidden.includes(id)), true);
+    if (next) useProject.getState().select([...hidden, ...next.filter((id) => !hidden.includes(id))]);
+  }, [hiddenSelection]);
 
   const regionDrag = useRef(new Map<string, Point>());
   // Alt-drag on a valve slides it along its pipe: the routes at drag start, and which flows slid
@@ -394,11 +452,13 @@ function MapInner() {
   const onPaneClick = useCallback((e: React.MouseEvent) => {
     const kind = VAR_TOOLS[useTool.getState().tool];
     const p = useProject.getState().project;
+    // a click on empty space clears the selection, also the part of it that isn't drawn now
+    if (!kind && useTool.getState().tool === "select" && hiddenSelection().length) useProject.getState().select([]);
     if (!kind || !p || touch.justPinched()) return;
     const at = flowPos(e);
     addVariableAt(p, kind, at, builder.current);
     if (!e.shiftKey) useTool.getState().setTool("select");
-  }, [flowPos, touch]);
+  }, [flowPos, touch, hiddenSelection]);
 
   const nodeUnder = (e: { clientX: number; clientY: number }): MapNode | undefined => {
     const el = document.elementFromPoint(e.clientX, e.clientY)?.closest(".react-flow__node");
@@ -448,9 +508,14 @@ function MapInner() {
     cancelDraw.current = stop;
   };
 
+  // a click on a variable shows the inspector, even when the variable was already selected
+  // (a new selection does that through the side panel; re-clicking one from the Problems tab didn't)
+  const onNodeClick = useCallback((_e: React.MouseEvent, n: MapNode) => {
+    if (useProject.getState().vars.has(n.id)) window.dispatchEvent(new CustomEvent("pysdstudio:show-panel", { detail: { tab: "inspector" } }));
+  }, []);
   const onNodeDoubleClick = useCallback((_e: React.MouseEvent, n: MapNode) => {
     if (n.type === "region") {
-      if (n.data.collapsed) rf.fitBounds({ x: n.position.x, y: n.position.y, width: n.width ?? 400, height: n.height ?? 300 }, { padding: 0.08, duration: 500 });
+      if (n.data.collapsed) rf.fitBounds({ x: n.position.x, y: n.position.y, width: n.width ?? 400, height: n.height ?? 300 }, { padding: "4%", duration: 500 });
       return;
     }
     if (n.type === "cloud") return;
@@ -471,10 +536,10 @@ function MapInner() {
     if (n.type === "region") {
       title = n.data.title;
       items.push({ label: "Select region", onSelect: () => useProject.getState().select([nodeId]) });
-      items.push({ label: "Zoom to it", onSelect: () => rf.fitBounds({ x: n.position.x, y: n.position.y, width: n.width ?? 400, height: n.height ?? 300 }, { padding: 0.08, duration: 500 }) });
+      items.push({ label: "Zoom to it", onSelect: () => rf.fitBounds({ x: n.position.x, y: n.position.y, width: n.width ?? 400, height: n.height ?? 300 }, { padding: "4%", duration: 500 }) });
       items.push({ label: "Auto layout", hint: "Lay out the region again: stocks and flows in rows, the other variables around them", onSelect: () => {
         useProject.getState().select([nodeId]);
-        void autoLayoutSaying({ region: n.data.key }, builder.current, say);
+        layoutAndFit({ region: n.data.key });
       } });
       items.push({ label: "Tidy overlaps", hint: "Move overlapping variables apart, as little as possible", onSelect: () => {
         useProject.getState().select([nodeId]);
@@ -507,7 +572,7 @@ function MapInner() {
         onSelect: () => { const ops = deleteOps(many ? snapshot : [nodeId]); if (ops.length) useProject.getState().send(ops); } });
     }
     setMenu({ at, title, items });
-  }, [storeApi, rf]);
+  }, [storeApi, rf, layoutAndFit]);
 
   const startBox = (hit: LongPressHit) => {
     const start = flowPos({ clientX: hit.client.x, clientY: hit.client.y });
@@ -548,15 +613,19 @@ function MapInner() {
     if (!flyTo || !project) return;
     const q = placed[flyTo.id] ?? project.layout.nodes[flyTo.id];
     if (!q) return;
+    cameraSeq.current++;
     rf.setCenter(q.x, q.y, { zoom: Math.max(rf.getZoom(), 1.1), duration: 500 });
   }, [flyTo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // camera requests (stories)
   const camera = useCanvas((s) => s.camera);
   useEffect(() => {
-    if (camera) rf.setViewport({ x: camera.x, y: camera.y, zoom: camera.zoom }, { duration: 700 });
+    if (!camera) return;
+    cameraSeq.current++;
+    rf.setViewport({ x: camera.x, y: camera.y, zoom: camera.zoom }, { duration: 700 });
   }, [camera, rf]);
-  const onMoveEnd = useCallback((_: unknown, vp: { x: number; y: number; zoom: number }) => {
+  const onMoveEnd = useCallback((e: unknown, vp: { x: number; y: number; zoom: number }) => {
+    if (e) viewTouched.current = true;          // the user's own pan or zoom (a fit or a fly has no event)
     useCanvas.setState({ viewport: { x: vp.x, y: vp.y, zoom: vp.zoom } });
     updateVisibleRegions();
   }, [updateVisibleRegions]);
@@ -613,9 +682,9 @@ function MapInner() {
     const s = useProject.getState();
     const r = el.getBoundingClientRect(), b = e.currentTarget.getBoundingClientRect();
     const scope = layoutScopeOf(s.selection, s.vars);
-    const items: MenuItem[] = [{ label: "Whole map", hint: "Every region laid out again, regions packed in a grid", onSelect: () => void autoLayoutSaying({ all: true }, builder.current, say) }];
-    if (scope && "region" in scope) items.push({ label: `Region: ${regionTitle(s.project!, scope.region)}`, onSelect: () => void autoLayoutSaying(scope, builder.current, say) });
-    if (scope && "ids" in scope) items.push({ label: `Selection (${scope.ids.length} variables)`, onSelect: () => void autoLayoutSaying(scope, builder.current, say) });
+    const items: MenuItem[] = [{ label: "Whole map", hint: "Every region laid out again, regions packed in a grid", onSelect: () => layoutAndFit({ all: true }) }];
+    if (scope && "region" in scope) items.push({ label: `Region: ${regionTitle(s.project!, scope.region)}`, onSelect: () => layoutAndFit(scope) });
+    if (scope && "ids" in scope) items.push({ label: `Selection (${scope.ids.length} variables)`, onSelect: () => layoutAndFit(scope) });
     setMenu({ at: { x: b.left - r.left, y: b.top - r.top - 8 }, title: "Auto layout", items });
   };
   const tidyApart = () => {
@@ -647,6 +716,7 @@ function MapInner() {
         onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         onPaneClick={onPaneClick}
+        onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onNodeContextMenu={onNodeContextMenu}
         onPaneContextMenu={onPaneContextMenu}
@@ -669,8 +739,16 @@ function MapInner() {
         proOptions={{ hideAttribution: true }}
       >
         {!DEBUG.has("nobg") && <Background gap={24} size={1} />}
-        <Controls showInteractive={false} position="bottom-left" />
-        {!DEBUG.has("nominimap") && <MiniMap pannable zoomable position="bottom-right" nodeComponent={MiniNode}
+        <Controls showInteractive={false} position="bottom-left">
+          <ControlButton className={"sf-minimap-toggle" + (minimapOn ? "" : " off")} aria-pressed={minimapOn}
+            onClick={() => useCanvas.getState().setMinimap(!minimapOn)}
+            title={!minimapOn ? "Show the overview map" : allInView
+              ? "Overview map on: it shows when the model is larger than the view (click to turn it off)"
+              : "Hide the overview map"}>
+            <MinimapIcon />
+          </ControlButton>
+        </Controls>
+        {minimapOn && !allInView && !DEBUG.has("nominimap") && <MiniMap pannable zoomable position="bottom-right" nodeComponent={MiniNode}
           nodeClassName={miniClass} nodeBorderRadius={2} />}
         {drag && <DragPreview drag={drag} />}
       </ReactFlow>
@@ -687,6 +765,16 @@ function MapInner() {
       {hint && <div className="sf-map-hint" role="status">{hint}</div>}
       <NotationDefs />
     </div>
+  );
+}
+
+/** The overview map's switch: a frame with a smaller frame in its corner. */
+function MinimapIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden>
+      <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="8" y="8" width="5" height="4" rx="0.5" />
+    </svg>
   );
 }
 
@@ -736,28 +824,32 @@ function dropPlaced(ids: string[]) {
 }
 
 /** Auto layout of `scope` (undoable), then say what happened over the map. */
-async function autoLayoutSaying(scope: LayoutScope, b: SceneBuilder, say: (msg: string) => void) {
+async function autoLayoutSaying(scope: LayoutScope, b: SceneBuilder, say: (msg: string) => void): Promise<number> {
   const s = useProject.getState();
-  if (!s.project || !b.scene) return;
+  if (!s.project || !b.scene) return 0;
   try {
     const n = await autoLayoutScope(s.project, s.vars, scope, b.scene);
     say(n ? `Laid out ${n} ${n === 1 ? "variable" : "variables"} (Ctrl+Z puts them back)` : "Nothing to lay out here: select a region or at least two variables");
+    return n;
   } catch (e) {
     s.setError("Auto layout: " + String(e));
+    return 0;
   }
 }
 
-/** Tidy overlaps in `scope`, then say what happened over the map. */
-async function tidyOverlapsSaying(scope: OverlapScope, say: (msg: string) => void, afterImport = false) {
+/** Tidy overlaps in `scope`, then say what happened over the map. Resolves to how many symbols moved. */
+async function tidyOverlapsSaying(scope: OverlapScope, say: (msg: string) => void, afterImport = false): Promise<number> {
   const s = useProject.getState();
-  if (!s.project) return;
+  if (!s.project) return 0;
   try {
     const r = await tidyOverlaps(s.project, s.vars, scope);
     const n = `${r.moved} ${r.moved === 1 ? "symbol" : "symbols"}`;
     if (r.moved) say(afterImport ? `The imported diagram had overlaps: moved ${n} apart (Ctrl+Z puts them back)` : `Moved ${n} apart`);
     else if (!afterImport) say("No overlaps here");
+    return r.moved;
   } catch (e) {
     s.setError("Tidy overlaps: " + String(e));
+    return 0;
   }
 }
 

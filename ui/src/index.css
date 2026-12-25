@@ -26,32 +26,31 @@
   --mono: "JetBrains Mono", "Fira Code", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
   --radius: 6px;
   font-family: var(--sans); font-size: 13px; color: var(--fg); background: var(--bg);
-  color-scheme: light dark;
+  color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #17121a; --fg: #f2e6ee; --muted: #a8949f; --line: #3a2e3d; --line-2: #2c2330; --panel: #1e1722; --panel-2: #241c28;
-    --input-bg: #1a141d; --hover: #2d2331; --accent: #d98bbd; --accent-hover: #e6a3cd; --accent-soft: rgba(217, 139, 189, 0.2); --accent-fg: #2a0f20;
-    --stock: #c06b9e; --flow: #f4a28c; --error: #f07178; --warn: #f0b45a; --ok: #6cc4a0; --info: #d98bbd;
-    --shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
-    --hl-keyword: #e39ccb; --hl-number: #7fd6c0; --hl-string: #f4b08c; --hl-comment: #8a7a84; --hl-operator: #c9b6c2;
-    --hl-atom: #f08cc0; --hl-builtin: #a9a2f5; --hl-def: #f2e6ee;
-    --canvas-bg: #17121a; --island: #271e2c; --module: #1f1824; --island-title: #e0a3c8; --island-sel: rgba(217, 139, 189, 0.45);
-    --tank-bg: #2a1f2d; --tank-border: #c06b9e; --tank-name: #f6dfec; --tank-a: #a8508a; --tank-b: #6d2853; --tank-line: #5a3a50;
-    --ribbon-a: #f4a28c; --ribbon-b: #f8c6a8; --ribbon-dash: rgba(255, 255, 255, 0.9);
-    --valve-bg: #2a1f2d; --valve-border: #f4a28c; --valve-fg: #f8c6a8;
-    --cloud: #d9927c; --link: #6b5a66; --link-hl: #e0a3c8;
-    --mini-module: rgba(224, 163, 200, 0.08); --mini-module-line: rgba(224, 163, 200, 0.75);
-    --mini-region: rgba(224, 163, 200, 0.3); --mini-region-line: rgba(224, 163, 200, 0.6);
-    --glow: 0 0 0 3px rgba(224, 163, 200, 0.3), 0 0 18px rgba(224, 163, 200, 0.35);
-    --err-ring: 0 0 0 3px rgba(240, 113, 120, 0.4);
-    --p-param-bg: #18302a; --p-param-bd: #5fa592; --p-param-fg: #b2e3d5;
-    --p-aux-bg: #24223f; --p-aux-bd: #8f88e0; --p-aux-fg: #d2cffb;
-    --p-lookup-bg: #33291a; --p-lookup-bd: #d9a441; --p-lookup-fg: #f3d899;
-    --p-data-bg: #19293b; --p-data-bd: #6b9bd1; --p-data-fg: #bcd5f1;
-    --p-init-bg: #2d2820; --p-init-bd: #b8a58a; --p-init-fg: #e6dac6;
-    --chip-bg: #d98bbd; --chip-fg: #2a0f20;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #17121a; --fg: #f2e6ee; --muted: #a8949f; --line: #3a2e3d; --line-2: #2c2330; --panel: #1e1722; --panel-2: #241c28;
+  --input-bg: #1a141d; --hover: #2d2331; --accent: #d98bbd; --accent-hover: #e6a3cd; --accent-soft: rgba(217, 139, 189, 0.2); --accent-fg: #2a0f20;
+  --stock: #c06b9e; --flow: #f4a28c; --error: #f07178; --warn: #f0b45a; --ok: #6cc4a0; --info: #d98bbd;
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+  --hl-keyword: #e39ccb; --hl-number: #7fd6c0; --hl-string: #f4b08c; --hl-comment: #8a7a84; --hl-operator: #c9b6c2;
+  --hl-atom: #f08cc0; --hl-builtin: #a9a2f5; --hl-def: #f2e6ee;
+  --canvas-bg: #17121a; --island: #271e2c; --module: #1f1824; --island-title: #e0a3c8; --island-sel: rgba(217, 139, 189, 0.45);
+  --tank-bg: #2a1f2d; --tank-border: #c06b9e; --tank-name: #f6dfec; --tank-a: #a8508a; --tank-b: #6d2853; --tank-line: #5a3a50;
+  --ribbon-a: #f4a28c; --ribbon-b: #f8c6a8; --ribbon-dash: rgba(255, 255, 255, 0.9);
+  --valve-bg: #2a1f2d; --valve-border: #f4a28c; --valve-fg: #f8c6a8;
+  --cloud: #d9927c; --link: #6b5a66; --link-hl: #e0a3c8;
+  --mini-module: rgba(224, 163, 200, 0.08); --mini-module-line: rgba(224, 163, 200, 0.75);
+  --mini-region: rgba(224, 163, 200, 0.3); --mini-region-line: rgba(224, 163, 200, 0.6);
+  --glow: 0 0 0 3px rgba(224, 163, 200, 0.3), 0 0 18px rgba(224, 163, 200, 0.35);
+  --err-ring: 0 0 0 3px rgba(240, 113, 120, 0.4);
+  --p-param-bg: #18302a; --p-param-bd: #5fa592; --p-param-fg: #b2e3d5;
+  --p-aux-bg: #24223f; --p-aux-bd: #8f88e0; --p-aux-fg: #d2cffb;
+  --p-lookup-bg: #33291a; --p-lookup-bd: #d9a441; --p-lookup-fg: #f3d899;
+  --p-data-bg: #19293b; --p-data-bd: #6b9bd1; --p-data-fg: #bcd5f1;
+  --p-init-bg: #2d2820; --p-init-bd: #b8a58a; --p-init-fg: #e6dac6;
+  --chip-bg: #d98bbd; --chip-fg: #2a0f20;
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
@@ -64,7 +63,9 @@ code, .mono { font-family: var(--mono); font-size: 0.95em; }
 .err-text { color: var(--error); } .warn-text { color: var(--warn); }
 
 /* ---- layout ---- */
-.app { display: grid; grid-template-rows: auto 1fr auto auto; height: 100%; }
+/* minmax(0, 1fr): a toolbar wider than the screen scrolls instead of widening the page (a tablet in
+   portrait otherwise zooms the whole app out and leaves the bottom of the screen empty) */
+.app { display: grid; grid-template-rows: auto 1fr auto auto; grid-template-columns: minmax(0, 1fr); height: 100%; }
 .app-toolbar { border-bottom: 1px solid var(--line); background: var(--panel); position: relative; z-index: 20; }
 .app-main { display: grid; grid-template-columns: 1fr var(--side-w, 400px); min-height: 0; }
 .app-canvas { position: relative; min-width: 0; min-height: 0; }
@@ -126,7 +127,8 @@ input[type=checkbox] { accent-color: var(--accent); margin: 0; }
 .check { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; white-space: nowrap; }
 
 /* ---- toolbar ---- */
-.toolbar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; height: 40px; }
+.toolbar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; height: 40px; overflow-x: auto; scrollbar-width: thin; }
+.toolbar > * { flex-shrink: 0; }
 .tb-brand { display: flex; align-items: center; gap: 6px; font-weight: 700; letter-spacing: -0.01em; margin-right: 6px; }
 .tb-project { font-weight: 500; color: var(--muted); margin-right: 8px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dirty-dot { color: var(--accent); margin-left: 4px; font-size: 10px; vertical-align: middle; }
@@ -158,23 +160,25 @@ input[type=checkbox] { accent-color: var(--accent); margin: 0; }
   .fd-path input { min-height: 40px; }
   .fd-up { gap: 4px; padding: 0 10px; width: auto; }
   .statusbar { height: 32px; }
-  .sb-autosave, .sb-diag { height: 28px; padding: 0 10px; }
+  .sb-autosave, .sb-theme, .sb-diag { height: 28px; padding: 0 10px; }
   .side-resize { width: 16px; left: 0; }
   .side-edge.close { width: 28px; height: 56px; margin-top: -28px; }
   .side-edge.open { height: 72px; margin-top: -36px; padding: 0 10px; }
 }
 
 /* ---- status bar ---- */
-.statusbar { display: flex; align-items: center; gap: 12px; padding: 0 10px; height: 24px; font-size: 11.5px; }
+.statusbar { display: flex; align-items: center; gap: 12px; padding: 0 10px; height: 24px; font-size: 11.5px; white-space: nowrap; overflow: hidden; }
+.statusbar > * { flex-shrink: 0; }
+.statusbar > .sb-path { flex-shrink: 1; min-width: 40px; }
 .sb-conn { display: inline-flex; align-items: center; gap: 5px; }
 .sb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
 .sb-conn.ok .sb-dot { background: var(--ok); } .sb-conn.bad .sb-dot { background: var(--error); } .sb-conn.bad { color: var(--error); }
 .sb-dirty { color: var(--accent); font-weight: 500; }
-.sb-path { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-path { max-width: 320px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-diag { display: inline-flex; align-items: center; gap: 3px; border: none; background: none; cursor: pointer; color: var(--muted); font-size: 11.5px; padding: 0 4px; height: 20px; border-radius: 4px; }
 .sb-diag:hover { background: var(--hover); }
-.sb-autosave { border: 1px solid var(--line-2); background: none; cursor: pointer; color: var(--muted); font-size: 11px; padding: 0 6px; height: 18px; border-radius: 9px; }
-.sb-autosave:hover { background: var(--hover); }
+.sb-autosave, .sb-theme { border: 1px solid var(--line-2); background: none; cursor: pointer; color: var(--muted); font-size: 11px; padding: 0 6px; height: 18px; border-radius: 9px; }
+.sb-autosave:hover, .sb-theme:hover { background: var(--hover); }
 .sb-autosave.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .sb-diag.has-err { color: var(--error); } .sb-diag.has-warn { color: var(--warn); }
 .sb-diag svg { margin-left: 4px; }

@@ -98,7 +98,7 @@ tool_timeout_sec = 300   # run_model waits for the simulation; the default is 60
 | Group | Tools |
 |---|---|
 | read | `get_model` (summary; `component` filter for big models), `get_variable`, `list_dimensions`, `list_functions`, `get_code` (the DSL files), `check_model`, `list_runs`, `get_results` (≤ 200 points + initial/final/min/max) |
-| edit | `add_stock`, `add_flow` (`from`/`to` a stock or `null` = cloud), `add_variable` (auxiliary, parameter, lookup, initial, data), `update_variable`, `rename_variable`, `delete_variable`, `connect_flow`, `add_component`, `set_dimension`, `set_time`, `set_input`, `apply_ops` (raw batch), `undo`, `redo` |
+| edit | `add_stock`, `add_flow` (`from`/`to` a stock or `null` = cloud), `add_variable` (auxiliary, parameter, lookup, initial, data), `update_variable`, `rename_variable`, `delete_variable`, `connect_flow`, `add_component`, `set_dimension`, `set_time`, `set_input`, `add_unit` (a unit of the model's own, such as `animal`), `apply_ops` (raw batch), `undo`, `redo` |
 | project | `new_model`, `open_model`, `import_model` (.mdl/XMILE), `save_model` (`name`: save as a new model name) |
 | run | `run_model` (optional `params` for this run only; waits; summarises the stocks) |
 
