@@ -1,9 +1,12 @@
 // The banner over the map for a read-only model (a Python PySD model, design.md §8): what it is,
-// what can be done with it, and Convert to PySD.jl (or why it can't be converted).
+// what can be done with it, and Convert to PySD.jl: from the .mdl/XMILE it was translated from when
+// that is next to the .py, else from its Python code. After a conversion, ConversionNotice says how
+// it went and which variables are left to write in Julia.
 import { useState } from "react";
 import { isReadOnly } from "../doc/types";
 import { useProject } from "../store/project";
 import { convertToJulia } from "./actions";
+import { useUi } from "./ui";
 
 const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
@@ -25,15 +28,54 @@ export function ReadOnlyBanner() {
         <strong>{file}</strong> is a Python PySD model. You can explore it (map, lenses, equations) and run it with
         Python PySD, but not edit it.
       </span>
-      {source ? (
-        <button type="button" className="ro-convert" onClick={() => void convert()} disabled={busy}
-          title={`Translate ${source} again into a PySD.jl project you can edit (the runs made so far stay, to compare)`}>
-          {busy ? "Converting…" : "Convert to PySD.jl"}
-        </button>
-      ) : (
+      <button type="button" className="ro-convert" onClick={() => void convert()} disabled={busy}
+        title={source
+          ? `Translate ${source} again into a PySD.jl project you can edit (the runs made so far stay, to compare)`
+          : `Convert the Python code of ${file} into a PySD.jl project you can edit: what can't be converted is ` +
+            "marked with an error, for you to write in Julia (the runs made so far stay, to compare)"}>
+        {busy ? "Converting…" : "Convert to PySD.jl"}
+      </button>
+      {!source && (
         <span className="ro-why" data-testid="ro-why">
-          To edit it, convert it to PySD.jl: put the model it was translated from ({stem}.mdl or an XMILE file) next to
-          {" "}{file} and open it again, or import that model with Import .mdl / XMILE.
+          The model it was translated from ({stem}.mdl or an XMILE file) isn't next to {file}: Convert writes its
+          Python code in Julia instead, and marks what it can't convert for you to finish.
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** After Convert to PySD.jl: where the model came from and what is left to do, until dismissed or
+ *  another model is opened. The variables left as Python placeholders are links to them. */
+export function ConversionNotice() {
+  const c = useProject((s) => s.conversion);
+  const project = useProject((s) => s.project);
+  const select = useProject((s) => s.select);
+  const setConversion = useProject((s) => s.setConversion);
+  const setSideTab = useUi((s) => s.setSideTab);
+  if (!c || !project || isReadOnly(project)) return null;
+  const left = c.attention.filter((id) => useProject.getState().vars.has(id));
+  const n = c.attention.length;
+  return (
+    <div className={"ro-banner conv-notice" + (n ? " conv-todo" : "")} role="status" aria-label="Conversion">
+      <span className="ro-badge">Converted</span>
+      <span className="ro-text">
+        {c.from === "source"
+          ? <>Translated again from <strong>{base(c.file)}</strong>: a PySD.jl project you can edit.</>
+          : n === 0
+            ? <>Converted from the Python code of <strong>{base(c.file)}</strong>: all {c.variables} variables.</>
+            : <>Converted from the Python code of <strong>{base(c.file)}</strong>: {n} of {c.variables} variable{c.variables === 1 ? "" : "s"}
+              {" "}need{n === 1 ? "s" : ""} attention. {n === 1 ? "It holds" : "They hold"} the Python code as python"…", marked with
+              {" "}an error: write {n === 1 ? "it" : "them"} in Julia.</>}
+        {c.from === "python" && " Compare a run with the Python run to check it."}
+      </span>
+      <button type="button" className="conv-close" aria-label="Dismiss" title="Dismiss" onClick={() => setConversion(null)}>×</button>
+      {left.length > 0 && (
+        <span className="conv-list">
+          {left.slice(0, 12).map((id) => (
+            <button key={id} type="button" className="var-link" onClick={() => { select([id]); setSideTab("inspector"); }}>{id}</button>
+          ))}
+          {left.length > 12 && <span> and {left.length - 12} more (see Problems)</span>}
         </span>
       )}
     </div>

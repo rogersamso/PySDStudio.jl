@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectClient, startMock, stopMock } from "./helpers.js";
-import { readOnlyText } from "../src/tools.js";
+import { conversionText, readOnlyText } from "../src/tools.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIX = path.resolve(here, "../../test/fixtures");
@@ -29,6 +29,11 @@ function models() {
     if (withSource) {
       fs.writeFileSync(path.join(d, "teacup.mdl"), "{UTF-8}\n");
       fs.copyFileSync(path.join(FIX, "teacup.project.json"), path.join(d, "teacup_dsl.project.json"));
+    } else {
+      // the mock's stand-in for converting the Python code: one variable left as python"…"
+      const t = JSON.parse(fs.readFileSync(path.join(FIX, "teacup.project.json"), "utf8"));
+      for (const v of t.doc.variables) if (v.id === "heat_loss_to_room") v.equation = 'python"(teacup_temperature - room_temperature)"';
+      fs.writeFileSync(path.join(d, "teacup_py2dsl.project.json"), JSON.stringify(t));
     }
   }
 }
@@ -79,9 +84,10 @@ describe("Python PySD models (read-only)", () => {
     expect((await c.call("list_runs")).text).toMatch(/Run \d+ \(Python\)/);
   });
 
-  it("convert_model: needs the original model next to it; keeps the runs", async () => {
+  it("convert_model: from the original model, else from the Python code; keeps the runs", async () => {
     const r = await c.call("convert_model");
     expect(r.isError).toBe(false);
+    expect(r.text).toMatch(/^Converted by translating teacup\.mdl again\./);
     expect(r.text).toMatch(/Model teacup/);
     expect(r.text).not.toMatch(/Read-only/);
     expect((await c.call("list_runs")).text).toMatch(/\(Python\)/);
@@ -91,10 +97,28 @@ describe("Python PySD models (read-only)", () => {
 
     await c.call("open_model", { path: path.join(dir, "without", "teacup.py"), force: true });
     const e = await c.call("add_stock", { name: "s", initial: "1" });
-    expect(e.text).toMatch(/put the \.mdl\/XMILE file/);
+    expect(e.text).toMatch(/convert its Python code/);
     const n = await c.call("convert_model", { force: true });
-    expect(n.isError).toBe(true);
-    expect(n.text).toMatch(/can't convert teacup\.py/);
+    expect(n.isError).toBe(false);
+    expect(n.text).toMatch(/Converted from the Python code of teacup\.py: (\d+) of \d+ variables converted\. 1 needs attention/);
+    expect(n.text).toMatch(/heat_loss_to_room\. get_variable shows the Python code/);
+    expect((await c.call("list_runs")).text).toMatch(/\(Python\)/);
+
+    // a conversion that fails: the engine's reason
+    fs.rmSync(path.join(dir, "without", "teacup_py2dsl.project.json"));
+    await c.call("open_model", { path: path.join(dir, "without", "teacup.py"), force: true });
+    const f = await c.call("convert_model", { force: true });
+    expect(f.isError).toBe(true);
+    expect(f.text).toMatch(/can't convert teacup\.py/);
+  });
+
+  it("conversionText: every case", () => {
+    const p = (conversion: unknown) => ({ name: "m", conversion }) as never;
+    expect(conversionText({ name: "m" } as never)).toBe("Converted.");
+    expect(conversionText(p({ from: "python", file: "/a/m.py", variables: 3, attention: [], notes: ["units left out"] })))
+      .toMatch(/3 of 3 variables converted\. Nothing left to do.*\nNote: units left out/s);
+    expect(conversionText(p({ from: "python", file: "m.py", variables: 3, attention: ["a", "b"] })))
+      .toMatch(/1 of 3 variables converted\. 2 need attention .*: a, b\./);
   });
 
   it("convert_model asks before dropping unsaved layout", async () => {

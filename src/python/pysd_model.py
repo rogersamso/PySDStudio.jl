@@ -3,13 +3,15 @@ PySDStudio's helper for models translated by Python PySD (`.py` files).
 
     python pysd_model.py structure <model.py>             -> JSON on stdout
     python pysd_model.py run <model.py> <request.json> <results.json>
+    python pysd_model.py convert <model.py> <folder>      -> JSON report on stdout
 
 `structure` reads the model's code with `ast`, without importing or running
 it: the `@component.add(...)` metadata of every component, the stateful
 objects (Integ, Smooth, Delay...), lookups, `_subscript_dict` (written in the
 file, or in `_subscripts_<name>.json`), `_control_vars`, and the modules of a
 model split in views (`modules_<name>/_modules.json`). It needs only the
-standard library. `run` loads the model with PySD and runs it.
+standard library. `run` loads the model with PySD and runs it. `convert`
+writes the model in PySD.jl's DSL into a folder (`py2dsl.py`), without running it.
 
 Exit codes: 2 = bad arguments or unreadable file, 3 = PySD can't be imported
 (run only), 5 = the model failed to load or run (run only).
@@ -148,6 +150,11 @@ def _read_file(path, module, out):
                 fn = st.value.func
                 if isinstance(fn, ast.Name) and fn.id == "load_model_data":
                     out["split"] = True
+        elif (isinstance(st, ast.Expr) and isinstance(st.value, ast.Call)
+              and isinstance(st.value.func, ast.Attribute) and st.value.func.attr == "add"
+              and isinstance(st.value.func.value, ast.Name)):
+            # `_ext_constant_x.add(...)`, `_hardcodedlookup_x.add(...)`: more parts of an object
+            out["adds"].setdefault(st.value.func.value.id, []).append(st.value)
 
 
 def _module_files(tree, folder, path=()):
@@ -173,12 +180,15 @@ OPERATORS = {"Smooth": "smooth", "Delay": "delay", "DelayN": "delay", "DelayFixe
              "Trend": "trend", "SampleIfTrue": "sample_if_true", "Forecast": "forecast"}
 
 
-def structure(model):
-    """The model's structure as a dict (see the module's docstring)."""
+def read_model(model):
+    """The model's code, read: `functions` [(FunctionDef, metadata, module path)],
+    `objects` {name: Call}, `adds` {name: [Call]}, `subscripts`, `control` (the
+    `_control_vars` node), `version`, `modules` (the `_modules.json` tree or
+    None) and `notes`."""
     model = os.path.abspath(model)
     root = os.path.dirname(model)
     name = os.path.splitext(os.path.basename(model))[0]
-    out = {"functions": [], "objects": {}, "subscripts": None, "control": None,
+    out = {"functions": [], "objects": {}, "adds": {}, "subscripts": None, "control": None,
            "version": None, "split": False}
     _read_file(model, None, out)
     modules = None
@@ -199,7 +209,18 @@ def structure(model):
                     notes.append("module file missing: " + os.path.relpath(file, root))
         else:
             notes.append("modules_" + name + "/_modules.json is missing")
+    out["modules"] = modules
+    out["notes"] = notes
+    out["subscripts"] = out["subscripts"] or {}
+    return out
 
+
+def structure(model):
+    """The model's structure as a dict (see the module's docstring)."""
+    model = os.path.abspath(model)
+    name = os.path.splitext(os.path.basename(model))[0]
+    out = read_model(model)
+    modules, notes = out["modules"], out["notes"]
     names = {fn.name for fn, _, _ in out["functions"]}
     objects = out["objects"]
 
@@ -277,7 +298,7 @@ def structure(model):
         components.append(c)
 
     return {"name": name, "file": model, "pysdVersion": out["version"],
-            "time": time, "timeUnits": units, "subscripts": out["subscripts"] or {},
+            "time": time, "timeUnits": units, "subscripts": out["subscripts"],
             "modules": modules, "components": components, "notes": notes}
 
 
@@ -369,6 +390,15 @@ def main(argv):
             print("can't read the model:", e, file=sys.stderr)
             return 2
         json.dump(s, sys.stdout)
+        return 0
+    if len(argv) >= 3 and argv[0] == "convert":
+        import py2dsl
+        try:
+            report = py2dsl.convert(argv[1], argv[2])
+        except (OSError, SyntaxError, py2dsl.Unsupported) as e:
+            print("can't convert the model:", e, file=sys.stderr)
+            return 2
+        json.dump(report, sys.stdout)
         return 0
     if len(argv) >= 4 and argv[0] == "run":
         return run(argv[1], argv[2], argv[3])

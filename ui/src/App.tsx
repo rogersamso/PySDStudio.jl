@@ -12,7 +12,7 @@ import { LensPanel } from "./lenses/LensPanel";
 import { SidePanel } from "./panels/SidePanel";
 import { ResultsPanel } from "./results/ResultsPanel";
 import { StatusBar } from "./shell/StatusBar";
-import { ReadOnlyBanner } from "./shell/ReadOnlyBanner";
+import { ConversionNotice, ReadOnlyBanner } from "./shell/ReadOnlyBanner";
 import { installLayout, useLayout } from "./shell/layout";
 import { installModelSwitch } from "./shell/modelSwitch";
 import "./index.css";
@@ -43,7 +43,7 @@ export default function App() {
   }, []);
   return (
     <div className={"app" + (focus ? " focus" : "") + (sideHidden ? " side-hidden" : "") + (fullscreen ? " fullscreen" : "")}>
-      <header className="app-toolbar"><Toolbar /><ReadOnlyBanner /></header>
+      <header className="app-toolbar"><Toolbar /><ReadOnlyBanner /><ConversionNotice /></header>
       <main className="app-main">
         <section className="app-canvas">
           <MapCanvas />

@@ -57,6 +57,8 @@ As [`build_model`](@ref), with the folder the code was written in and its hash.
 """
 function build_model_dir(project::AbstractDict; session::Session = session())
     files = build_code(project)
+    left = placeholder_ids(project["doc"])
+    isempty(left) || throw(BuildError(placeholder_message(left), files))
     h = code_hash(files)
     key = "build:" * h
     lock(BUILD_LOCK) do
@@ -76,6 +78,22 @@ function build_model_dir(project::AbstractDict; session::Session = session())
         lock(() -> (session.cache[key] = (m, dir)), session.lock)
         return (m, dir, h)
     end
+end
+
+"""
+    placeholder_ids(doc) -> Vector{String}
+
+The variables that still hold Python code the converter of Python PySD
+models couldn't write in Julia (`python"…"` placeholders), in the document's order.
+"""
+placeholder_ids(doc::AbstractDict) =
+    String[v["id"] for v in doc["variables"] if any(s -> !isempty(_placeholders_of(s)), variable_exprs(v))]
+
+function placeholder_message(ids)
+    n = length(ids)
+    shown = join(first(ids, 20), ", ") * (n > 20 ? " and $(n - 20) more" : "")
+    "$n variable$(n == 1 ? "" : "s") still hold$(n == 1 ? "s" : "") Python code that wasn't converted " *
+        "(python\"…\"): $shown. Write $(n == 1 ? "it" : "them") in Julia before the model can be built"
 end
 
 function _build(main)

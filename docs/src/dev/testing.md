@@ -26,7 +26,14 @@ PySD model tests (`test/test_pymodel.jl`) read the `.py` fixtures of
 `test/fixtures/python` with any Python 3, run them when that Python has PySD,
 and convert them when it has the Julia builder; each part is skipped (with a
 warning) when it can't run. `test/fixtures/python/regenerate.py` writes those
-fixtures again from the test models.
+fixtures again from the test models. The converter of Python code to the DSL
+(`src/python/py2dsl.py`) is tested through Julia (`test/test_pymodel_convert.jl`):
+small model files written by the test cover every construct it converts or
+leaves as a placeholder; with Python PySD, converted models (the fixtures and a
+few test models translated on the spot) are run and compared with Python PySD's
+results. `test/py2dsl_corpus.jl` measures it over PySD's own test models
+([Corpus round trip](corpus.md), last section); it is run by hand, as the corpus
+round trip.
 
 After a run with coverage, `test/coverage.jl` prints a table of covered lines
 per file, writes `coverage/lcov.info` and fails when a file is under 85 %

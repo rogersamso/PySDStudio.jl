@@ -428,3 +428,7 @@ select.chip-add { width: auto; max-width: 120px; height: 22px; border-radius: 12
 .xm-notes li.warn { color: var(--fg); }
 .xm-notes li.warn::before { content: "⚠"; color: var(--warn); }
 .xm-notes .link-btn { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; white-space: nowrap; }
+.conv-notice .ro-badge { background: var(--ok); }
+.conv-notice.conv-todo .ro-badge { background: var(--error); }
+.conv-list { display: flex; flex-wrap: wrap; gap: 4px 8px; flex: 1 1 100%; }
+.conv-close { margin-left: auto; border: none; background: none; font-size: 16px; line-height: 1; cursor: pointer; color: var(--muted); }

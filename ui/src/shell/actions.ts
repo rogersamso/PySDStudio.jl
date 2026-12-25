@@ -82,7 +82,8 @@ export function confirmDiscard(): boolean {
 }
 
 /** Convert to PySD.jl: the engine translates the model a Python PySD model came from (the .mdl or
- *  XMILE file next to its .py) again, as an import, and opens it; the runs made so far stay. */
+ *  XMILE file next to its .py) again, as an import, or else converts its Python code, and opens it;
+ *  the runs made so far stay. The answer's `conversion` (kept by the store) feeds the notice. */
 export async function convertToJulia(): Promise<boolean> {
   if (!confirmDiscard()) return false;
   try {

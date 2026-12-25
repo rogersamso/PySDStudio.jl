@@ -19,6 +19,9 @@ export interface Project {
   /** "python": a model translated by Python PySD (.py), read-only (design.md §8) */
   backend?: "julia" | "python";
   python?: { file: string; source: string | null; pysdVersion: string | null; notes: string[] };
+  /** only in convert's answer: from the .mdl/XMILE ("source") or the Python code ("python"), and
+   *  the variables left as python"…" placeholders to write in Julia (design.md §8) */
+  conversion?: { from: "source" | "python"; file: string; variables: number; attention: string[]; notes?: string[] };
   doc: {
     time: TimeSettings; numerics: string; dimensions: Dimension[];
     units: { symbol: string; name: string; definition: string }[];

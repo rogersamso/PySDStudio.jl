@@ -61,10 +61,21 @@ describe("Python PySD models", () => {
     await page.locator(".res-active", { hasText: "1 compared" }).waitFor();
   });
 
-  it("without the original model: says why it can't convert", async () => {
+  it("without the original model: converts the Python code, and says what is left to do", async () => {
     await openPy(page, "pyonly");
     const why = page.getByTestId("ro-why");
     expect(await why.innerText()).toContain("teacup.mdl");
-    expect(await page.getByRole("button", { name: "Convert to PySD.jl" }).count()).toBe(0);
+    await page.getByRole("button", { name: "Convert to PySD.jl" }).click();
+    const notice = page.getByRole("status", { name: "Conversion" });
+    await notice.waitFor();
+    expect(await notice.innerText()).toContain("Converted from the Python code of teacup.py: 1 of 7 variables needs attention");
+    expect((await engineProject()).backend ?? "julia").toBe("julia");
+    await page.screenshot({ path: path.join(shots, "python-convert.png") });     // the guide's picture
+    // the variable to finish: a link to it; the inspector shows the placeholder and its error
+    await notice.getByRole("button", { name: "heat_loss_to_room" }).click();
+    await expect.poll(() => page.getByLabel("name", { exact: true }).inputValue()).toBe("heat_loss_to_room");
+    expect(await page.locator(".eq-editor").first().innerText()).toContain('python"');
+    await notice.getByRole("button", { name: "Dismiss" }).click();
+    await notice.waitFor({ state: "detached" });
   });
 });
