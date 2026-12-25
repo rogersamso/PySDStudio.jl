@@ -55,11 +55,11 @@ describe("copy", () => {
   });
 
   it("a button copies to the clipboard (the app's copy when the system's can't)", async () => {
-    const writeText = vi.fn(async () => {});
+    const writeText = vi.fn(async (_text: string) => {});
     setClipboard({ writeText });
     useProject.getState().select(["room_temperature", "characteristic_time"]);
     expect(await copySelection()).toBe(true);
-    expect(parseFragment(writeText.mock.calls[0][0] as string)!.variables).toHaveLength(2);
+    expect(parseFragment(writeText.mock.calls[0][0])!.variables).toHaveLength(2);
     expect(said()).toBe("Copied 2 variables");
     setClipboard(undefined);
     expect(await copySelection(["room_temperature"])).toBe(true);
