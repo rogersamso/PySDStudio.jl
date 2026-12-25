@@ -20,6 +20,27 @@ export interface OTie { a: string; b: string; axis: "x" | "y" }
 export const OVERLAP_GAP = 8;
 const FIXED_WEIGHT = 1e6;
 
+/** Room a pipe leg needs inside its end's edge to count as straight (as geometry.ts routes it). */
+const LEVEL_IN = 6;
+
+/**
+ * Ties for the straight pipe legs among `legs` (pairs [end, valve]: the stock or cloud at one end of
+ * a pipe and its valve), as boxes: level with each other (a horizontal leg, tied along x) or one
+ * above the other (vertical, along y). Legs whose boxes are missing or in different groups, and
+ * elbowed legs, get none.
+ */
+export function legTies(boxes: OBox[], legs: [string, string][]): OTie[] {
+  const byId = new Map(boxes.map((b) => [b.id, b]));
+  const ties: OTie[] = [];
+  for (const [end, valve] of legs) {
+    const b = byId.get(end), v = byId.get(valve);
+    if (!b || !v || b.group !== v.group || end === valve) continue;
+    if (Math.abs(v.y - b.y) <= b.h / 2 - LEVEL_IN) ties.push({ a: end, b: valve, axis: "x" });
+    else if (Math.abs(v.x - b.x) <= b.w / 2 - LEVEL_IN) ties.push({ a: end, b: valve, axis: "y" });
+  }
+  return ties;
+}
+
 const overlap = (a: OBox, b: OBox, gap: number) =>
   Math.abs(a.x - b.x) * 2 < a.w + b.w + 2 * gap - 1e-6 && Math.abs(a.y - b.y) * 2 < a.h + b.h + 2 * gap - 1e-6;
 

@@ -14,7 +14,9 @@
 // Pure (no DOM, no store): it runs in a web worker (layout.worker.ts) or, in tests, in the page.
 import type { ELK, ElkExtendedEdge, ElkNode } from "elkjs/lib/elk-api";
 import { Layout as Cola, type InputNode, type Link } from "webcola/dist/src/layout";
-import { overlappingPairs, removeOverlaps, type OBox } from "./overlaps";
+import { pipeRoute } from "./geometry";
+import { countCrossings, DETOUR_MIN, pipeDetour } from "./layoutMetrics";
+import { legTies, overlappingPairs, removeOverlaps, type OBox, type OTie } from "./overlaps";
 
 export interface LNode { id: string; w: number; h: number; kind: "stock" | "flow" | "cloud" | "aux" }
 /** A pipe: the flow's valve and the node ids at its ends (a stock or a cloud). */
@@ -23,6 +25,10 @@ export interface LLink { from: string; to: string }
 /** What to lay out: node sizes, pipes and information links. The order of `nodes` decides ties. */
 export interface LGraph { nodes: LNode[]; pipes: LPipe[]; links: LLink[] }
 export interface LPoint { x: number; y: number }
+/** Options, for lenses: `focus`, the variables a lens is about (one in a block with no stock goes
+ *  in the middle of it); `compare`, also draw the graph with the plain layered layout (overlaps
+ *  removed) and keep that drawing when it crosses fewer lines (small graphs only, see COMPARE_MAX). */
+export interface LOptions { focus?: string[]; compare?: boolean }
 /** Centres, relative to the top-left of the drawing, and the drawing's size. */
 export interface LResult { positions: Map<string, LPoint>; w: number; h: number }
 
@@ -51,6 +57,8 @@ const LAYERED = {
   "elk.spacing.componentComponent": "60",
   "elk.randomSeed": "1",
 };
+// the plain layered layout of a whole graph (layeredDrawing): tighter, as the map used to draw it
+const FLAT = { ...LAYERED, "elk.spacing.nodeNode": "24", "elk.layered.spacing.nodeNodeBetweenLayers": "50", "elk.layered.thoroughness": "2" };
 // pipes: drawn straight and left to right; most of all those between two stocks (a chain)
 const PIPE_EDGE = { "elk.layered.priority.straightness": "10", "elk.layered.priority.direction": "10" };
 const CHAIN_EDGE = { "elk.layered.priority.straightness": "40", "elk.layered.priority.direction": "10" };
@@ -307,13 +315,15 @@ function placeOthers(b: Block, pos: Map<string, LPoint>, size: Map<string, LNode
   settle([...b.backbone, ...b.others], movable, pos, size, obstacles);
 }
 
-/** No overlaps among `ids` (and the obstacles): VPSC moves the movable ones as little as it can;
- *  any left over (when only fixed boxes could make room) go to the nearest free spot. */
-export function settle(ids: string[], movable: Set<string>, pos: Map<string, LPoint>, size: Map<string, { w: number; h: number }>, obstacles: OBox[] = []) {
+/** No overlaps among `ids` (and the obstacles): VPSC moves the movable ones as little as it can,
+ *  keeping `ties` in line; any left over (when only fixed boxes could make room) go to the nearest
+ *  free spot. */
+export function settle(ids: string[], movable: Set<string>, pos: Map<string, LPoint>, size: Map<string, { w: number; h: number }>, obstacles: OBox[] = [],
+  ties: OTie[] = []) {
   const box = (id: string): OBox => ({ id, x: pos.get(id)!.x, y: pos.get(id)!.y, w: size.get(id)!.w, h: size.get(id)!.h, group: "", ...(movable.has(id) ? {} : { fixed: true }) });
   const boxes = () => [...ids.map(box), ...obstacles];
   if (!overlappingPairs(boxes(), GAP / 2).length) return;
-  for (const [id, q] of removeOverlaps(boxes(), GAP)) if (movable.has(id)) pos.set(id, q);
+  for (const [id, q] of removeOverlaps(boxes(), GAP, ties)) if (movable.has(id)) pos.set(id, q);
   const rest = overlappingPairs(boxes(), 0);
   if (!rest.length) return;
   const bad = new Set(rest.flatMap((p) => p).filter((id) => movable.has(id)));
@@ -345,8 +355,10 @@ export function freeSpot(c: LPoint, size: { w: number; h: number }, others: OBox
 }
 
 /** Lay out one block: the chain (phase 1), then the rest around it (phase 2). Centres relative to
- *  the block's top-left. */
-async function layoutBlock(elk: ELK, b: Block, g: LGraph, size: Map<string, LNode>): Promise<LResult> {
+ *  the block's top-left. `focus`: a variable of a block with no stock that a lens is about: it goes
+ *  in the middle, the rest around it by stress majorization (what it links to nearest, a ring
+ *  further out for the next step), instead of a layered drawing that puts it at one side. */
+async function layoutBlock(elk: ELK, b: Block, g: LGraph, size: Map<string, LNode>, focus?: string): Promise<LResult> {
   const inBlock = new Set([...b.backbone, ...b.others]);
   const pipes = g.pipes.filter((p) => inBlock.has(p.flow));
   let pos: Map<string, LPoint>;
@@ -371,6 +383,9 @@ async function layoutBlock(elk: ELK, b: Block, g: LGraph, size: Map<string, LNod
     // neighbour: move them clear (stocks stay)
     settle(b.backbone, new Set(b.backbone.filter((id) => size.get(id)!.kind !== "stock")), pos, size);
     placeOthers(b, pos, size, g, pipes);
+  } else if (focus && b.others.length > 2) {
+    pos = new Map([[focus, { x: 0, y: 0 }]]);
+    placeOthers({ ...b, backbone: [focus], others: b.others.filter((id) => id !== focus) }, pos, size, g, []);
   } else {
     // no stock: a plain layered drawing of the information links
     pos = (await layered(elk, b.others, size, g.links.map((l) => ({ from: l.from, to: l.to })))).positions;
@@ -392,15 +407,70 @@ function normalise(pos: Map<string, LPoint>, size: Map<string, { w: number; h: n
   return { positions, w: x1 - x0, h: y1 - y0 };
 }
 
+/** Measures of a drawing of `g` (as layoutMetrics takes them on a project): lines that cross (pipe
+ *  legs and information links, straight centre to centre), pairs of stocks joined by a pipe that
+ *  aren't level, pipes that go round (pipeDetour) and the total length of the links. */
+export function graphMetrics(g: LGraph, pos: Map<string, LPoint>): { crossings: number; unlevel: number; detours: number; linkLength: number } {
+  const size = new Map(g.nodes.map((n) => [n.id, n]));
+  const segs: [LPoint, LPoint, string, string][] = [];
+  let unlevel = 0, detours = 0, length = 0;
+  const rect = (id: string) => ({ ...pos.get(id)!, w: size.get(id)!.w, h: size.get(id)!.h });
+  for (const p of g.pipes) {
+    const v = pos.get(p.flow);
+    if (!v || !pos.has(p.source) || !pos.has(p.sink)) continue;
+    for (const end of [p.source, p.sink]) segs.push([pos.get(end)!, v, end, p.flow]);
+    if (size.get(p.source)?.kind === "stock" && size.get(p.sink)?.kind === "stock" && Math.abs(pos.get(p.source)!.y - pos.get(p.sink)!.y) >= 1) unlevel++;
+    if (pipeDetour(pipeRoute(rect(p.source), v, rect(p.sink))) > DETOUR_MIN) detours++;
+  }
+  for (const l of g.links) {
+    const a = pos.get(l.from), b = pos.get(l.to);
+    if (!a || !b || l.from === l.to) continue;
+    segs.push([a, b, l.from, l.to]);
+    length += Math.hypot(a.x - b.x, a.y - b.y);
+  }
+  return { crossings: countCrossings(segs), unlevel, detours, linkLength: length };
+}
+
+/** Graphs of at most this many nodes are drawn both ways when `compare` is asked for. */
+export const COMPARE_MAX = 300;
+
+/** The plain layered layout (ELK over every node, pipes and links as edges, the way the map laid out
+ *  everything before the two-phase layout), pipes straightened where that lands on nothing, then
+ *  any overlap left removed with the straight pipe legs kept in line. */
+export async function layeredDrawing(g: LGraph, elk: ELK): Promise<LResult> {
+  const size = new Map(g.nodes.map((n) => [n.id, n]));
+  const ids = g.nodes.map((n) => n.id);
+  const edges = [...g.pipes.flatMap((p) => [{ from: p.source, to: p.flow, pipe: true }, { from: p.flow, to: p.sink, pipe: true }]), ...g.links];
+  const pos = (await layered(elk, ids, size, edges, FLAT)).positions;
+  // pipes straightened, but a valve or cloud that would land on something stays where ELK put it
+  const was = new Map([...pos].map(([id, q]) => [id, { ...q }]));
+  straighten(pos, g.pipes, (id) => size.get(id)?.kind);
+  const boxes = () => ids.map((id): OBox => ({ id, ...pos.get(id)!, w: size.get(id)!.w, h: size.get(id)!.h, group: "" }));
+  for (const id of new Set(overlappingPairs(boxes(), GAP / 2).flat())) if (pos.get(id)!.y !== was.get(id)!.y) pos.set(id, was.get(id)!);
+  settle(ids, new Set(ids), pos, size, [], legTies(boxes(), g.pipes.flatMap((p) => [[p.source, p.flow], [p.sink, p.flow]] as [string, string][])));
+  return normalise(pos, size, ids);
+}
+
 /**
  * The two-phase layout of a graph (see the file's header). Same graph, same drawing: ELK is run
  * with a fixed seed and WebCoLa's random numbers are seeded.
  */
-export async function twoPhaseLayout(g: LGraph, elk: ELK): Promise<LResult> {
+export async function twoPhaseLayout(g: LGraph, elk: ELK, opts: LOptions = {}): Promise<LResult> {
+  const two = await twoPhase(g, elk, opts);
+  if (!opts.compare || g.nodes.length > COMPARE_MAX || g.nodes.length < 3) return two;
+  // fewer crossings, stocks out of level and pipes going round wins; on a tie, shorter links
+  const flat = await layeredDrawing(g, elk);
+  const score = (r: LResult) => { const m = graphMetrics(g, r.positions); return [m.crossings + m.unlevel + 2 * m.detours, m.linkLength]; };
+  const [a, b] = [score(two), score(flat)];
+  return b[0] < a[0] || (b[0] === a[0] && b[1] < a[1]) ? flat : two;
+}
+
+async function twoPhase(g: LGraph, elk: ELK, opts: LOptions): Promise<LResult> {
   const size = new Map(g.nodes.map((n) => [n.id, n]));
   const blocks = blocksOf(g);
+  const focus = new Set(opts.focus ?? []);
   const laid: LResult[] = [];
-  for (const b of blocks) laid.push(await layoutBlock(elk, b, g, size));
+  for (const b of blocks) laid.push(await layoutBlock(elk, b, g, size, b.others.find((id) => focus.has(id))));
   if (laid.length === 1) return laid[0];
   // arrange the blocks: a layered layout of blocks as boxes, links between blocks as edges
   const owner = new Map<string, number>();

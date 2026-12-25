@@ -10,7 +10,7 @@ import { bounds, CLOUD, extraWidth } from "./geometry";
 
 export { extraWidth };
 import { cloudKey, flowEnds, regionOf } from "./model";
-import { displacement, OVERLAP_GAP, overlappingPairs, removeOverlaps, type OBox, type OPoint, type OTie } from "./overlaps";
+import { displacement, legTies, OVERLAP_GAP, overlappingPairs, removeOverlaps, type OBox, type OPoint, type OTie } from "./overlaps";
 
 type LayoutSet = Extract<Op, { op: "layout" }>["set"];
 
@@ -53,28 +53,17 @@ export function overlapBoxes(p: Project, vars: Map<string, Variable>, scope: Ove
   return boxes;
 }
 
-/** Room a pipe leg needs inside its end's edge to count as straight (as geometry.ts routes it). */
-const LEVEL_IN = 6;
-
 /**
- * The straight pipe legs among `boxes`: a valve and the stock or cloud at one end of its pipe, level
- * with each other (a horizontal leg, tied along x) or one above the other (vertical, along y). Tidy
- * overlaps keeps them in line, so a pipe never ends up bent round its own stock.
+ * The straight pipe legs among `boxes` (legTies): a valve and the stock or cloud at one end of its
+ * pipe, level with each other or one above the other. Tidy overlaps keeps them in line, so a pipe
+ * never ends up bent round its own stock.
  */
 export function pipeTies(vars: Map<string, Variable>, boxes: OBox[]): OTie[] {
-  const byId = new Map(boxes.map((b) => [b.id, b]));
-  const ties: OTie[] = [];
+  const legs: [string, string][] = [];
   for (const [f, e] of flowEnds(vars.values())) {
-    const v = byId.get(f);
-    if (!v) continue;
-    for (const end of ["source", "sink"] as const) {
-      const b = byId.get(e[end] ?? CLOUD_PREFIX + cloudKey(f, end));
-      if (!b || b.group !== v.group || b.id === f) continue;
-      if (Math.abs(v.y - b.y) <= b.h / 2 - LEVEL_IN) ties.push({ a: b.id, b: f, axis: "x" });
-      else if (Math.abs(v.x - b.x) <= b.w / 2 - LEVEL_IN) ties.push({ a: b.id, b: f, axis: "y" });
-    }
+    for (const end of ["source", "sink"] as const) legs.push([e[end] ?? CLOUD_PREFIX + cloudKey(f, end), f]);
   }
-  return ties;
+  return legTies(boxes, legs);
 }
 
 /** How many pairs of boxes overlap (no gap: touching is fine). */

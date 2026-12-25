@@ -1,5 +1,6 @@
-// Automatic placement: ELK layered layout for whole regions (new models, imports without a sketch,
-// lenses) and a local "near its dependencies" placement for a few new variables.
+// Automatic placement: the two-phase layout (twoPhase.ts, in web workers) for whole regions (new
+// models, imports without a sketch) and lenses (lensLayout.ts), and a local "near its dependencies"
+// placement for a few new variables.
 import type { ELK, ElkNode, ElkExtendedEdge } from "elkjs/lib/elk-api";
 import type { Layout, Point, Project, Variable } from "../doc/types";
 import { cloudKey, cloudNodeId, flowEnds, infoLinksInto, regionOf } from "./model";
@@ -7,7 +8,7 @@ import { CLOUD, extraWidth, layoutSize, nodeSize, type Rect } from "./geometry";
 import { MODULE_PAD, MODULE_TITLE, REGION_PAD, REGION_TITLE, computeScene } from "./build";
 import { descendants, isModule, moduleTitle, type Hierarchy } from "./hierarchy";
 import { overlappingPairs, removeOverlaps, type OBox } from "./overlaps";
-import { twoPhaseLayout, type LGraph, type LNode, type LResult } from "./twoPhase";
+import { twoPhaseLayout, type LGraph, type LNode, type LOptions, type LResult } from "./twoPhase";
 
 let pool: Promise<ELK[]> | null = null;
 let turn = 0;
@@ -48,8 +49,9 @@ const LAYERED = {
 
 export interface LayeredResult { positions: Map<string, Point>; w: number; h: number }
 
-/** Layered layout of a set of variables (plus clouds for open flow ends). Positions are centres,
- *  relative to the top-left of the drawing. */
+/** Layered layout of a set of variables (plus clouds for open flow ends): what the map and the lenses
+ *  used before the two-phase layout, kept as the baseline of the layout quality tests. Positions are
+ *  centres, relative to the top-left of the drawing. */
 export async function layeredLayout(ids: string[], vars: Map<string, Variable>): Promise<LayeredResult> {
   const elk = await getElk();
   const set = new Set(ids);
@@ -126,11 +128,12 @@ let nextJob = 0;
 const jobs = new Map<number, { resolve: (r: LResult) => void; reject: (e: Error) => void }>();
 
 /** The two-phase layout (twoPhase.ts) of the variables `ids`: in a small pool of web workers in
- *  the browser, so a large model keeps the page responsive; in the page under tests. */
-export async function autoLayout(ids: string[], vars: Map<string, Variable>): Promise<LayeredResult> {
+ *  the browser, so a large model keeps the page responsive; in the page under tests. `opts`: see
+ *  LOptions (a lens's focus). */
+export async function autoLayout(ids: string[], vars: Map<string, Variable>, opts: LOptions = {}): Promise<LayeredResult> {
   const g = layoutGraph(ids, vars);
   const inBrowser = typeof Worker !== "undefined" && typeof window !== "undefined" && !import.meta.env.VITEST;
-  if (!inBrowser) return twoPhaseLayout(g, await getElk());
+  if (!inBrowser) return twoPhaseLayout(g, await getElk(), opts);
   if (!workers) {
     const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
     workers = Array.from({ length: n }, () => {
@@ -146,7 +149,7 @@ export async function autoLayout(ids: string[], vars: Map<string, Variable>): Pr
   const id = nextJob++;
   return new Promise((resolve, reject) => {
     jobs.set(id, { resolve, reject });
-    workers![id % workers!.length].postMessage({ id, graph: g });
+    workers![id % workers!.length].postMessage({ id, graph: g, opts });
   });
 }
 
