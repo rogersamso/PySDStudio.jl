@@ -370,19 +370,29 @@ function DimsPicker({ value, dims, onChange }: { value: string[]; dims: Dimensio
   );
 }
 
-function LimitsEditor({ value, onCommit }: { value?: Limits; onCommit: (l: Limits | null) => void }) {
-  const [lo, hi, step] = [value?.[0] ?? null, value?.[1] ?? null, value?.[2] ?? null];
-  const set = (a: number | null, b: number | null, s: number | null) => {
-    const fin = (x: number | null) => (x === Infinity || x === -Infinity ? null : x);
-    a = fin(a); b = fin(b);
+type Num = number | null;
+
+/** Min, max and step. A field typed before the engine confirmed the previous one keeps the value just
+ *  typed in the others (each commit sends all three; filling min, max and step in a row lost min and max). */
+export function LimitsEditor({ value, onCommit }: { value?: Limits; onCommit: (l: Limits | null) => void }) {
+  const doc: [Num, Num, Num] = [value?.[0] ?? null, value?.[1] ?? null, value?.[2] ?? null];
+  // what was typed, with the document's value it replaced: it counts until the document changes that field
+  const [typed, setTyped] = useState<(undefined | { v: Num; base: Num })[]>([]);
+  const cur = (i: number): Num => { const t = typed[i]; return t && t.base === doc[i] ? t.v : doc[i]; };
+  const commit = (i: number, x: Num) => {
+    const fin = (y: Num) => (y === Infinity || y === -Infinity ? null : y);
+    const next: [Num, Num, Num] = [cur(0), cur(1), cur(2)];
+    next[i] = i < 2 ? fin(x) : x;
+    setTyped((t) => { const c = [...t]; c[i] = { v: next[i], base: doc[i] }; return c; });
+    const [a, b, s] = next;
     if (a === null && b === null && s === null) return onCommit(null);
     onCommit(s === null ? [a, b] : [a, b, s]);
   };
   return (
     <div className="limits">
-      <NumberInput value={lo} placeholder="−∞" ariaLabel="min" onCommit={(a) => set(a, hi, step)} />
-      <NumberInput value={hi} placeholder="∞" ariaLabel="max" onCommit={(b) => set(lo, b, step)} />
-      <NumberInput value={step} placeholder="step" ariaLabel="step" onCommit={(s) => set(lo, hi, s)} />
+      <NumberInput value={cur(0)} placeholder="−∞" ariaLabel="min" onCommit={(a) => commit(0, a)} />
+      <NumberInput value={cur(1)} placeholder="∞" ariaLabel="max" onCommit={(b) => commit(1, b)} />
+      <NumberInput value={cur(2)} placeholder="step" ariaLabel="step" onCommit={(x) => commit(2, x)} />
     </div>
   );
 }
