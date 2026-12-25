@@ -34,6 +34,13 @@ describe("files api", () => {
     expect(JSON.parse(calls[3].init.body as string)).toEqual({ batch: "b", file: "x.mdl" });
     expect(api.projectZipUrl()).toBe("/api/project/export?token=tok");
   });
+  it("exportXmile: POST /api/project/xmile with the options (none: the text)", async () => {
+    answer = { status: 200, body: JSON.stringify({ name: "m.xmile", xmile: "<x/>", notes: [], warnings: 0 }) };
+    expect((await api.exportXmile()).xmile).toBe("<x/>");
+    await api.exportXmile({ save: true });
+    expect(calls.map((c) => `${c.init.method} ${c.url} ${c.init.body}`)).toEqual([
+      "POST /api/project/xmile {}", 'POST /api/project/xmile {"save":true}']);
+  });
   it("upload errors: the engine's message, or a plain one for a proxy's page", async () => {
     answer = { status: 415, body: JSON.stringify({ error: "run.sh: not a file type", details: null }) };
     const e = await api.upload(new Blob([]), "run.sh").catch((x) => x);

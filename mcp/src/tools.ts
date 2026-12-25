@@ -628,6 +628,31 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
       return text(modelSummary(await engine.post<Project>("/api/project/import", { path, into })));
     }, { destructiveHint: true });
 
+  tool("export_xmile", "Export the open model as an XMILE 1.0 file (the OASIS standard) for other system dynamics tools " +
+    "and Python PySD: settings, dimensions, variables with their equations translated, components as groups, the map as a " +
+    "view. Written next to the project (<folder>/<name>.xmile) unless `path` is given; `return_text` gives the file's text " +
+    "instead of writing it. Lists what XMILE can't say (warnings: placeholders in the file, with a comment).",
+    {
+      path: z.string().optional().describe("Absolute path of the .xmile file, or a folder for <name>.xmile in it."),
+      return_text: z.boolean().optional().describe("Return the XMILE text instead of writing a file."),
+    },
+    async ({ path, return_text }) => {
+      const cur = await project();
+      if (cur.backend === "python") return fail(`"${cur.name}" is a Python PySD model: convert_model first, then export it.`);
+      if (!return_text && !path && !cur.path) return fail(`"${cur.name}" isn't saved yet: give a \`path\`, save_model first, or pass return_text: true.`);
+      const body = return_text ? {} : path ? { path } : { save: true };
+      const r = await engine.post<{ name: string; xmile?: string; file?: string; warnings: number;
+        notes: { severity: string; message: string; variable?: string }[] }>("/api/project/xmile", body);
+      const warn = r.notes.filter((n) => n.severity === "warning");
+      const info = r.notes.filter((n) => n.severity !== "warning");
+      const lines = [return_text ? `${r.name}:` : `Wrote ${r.file}.`,
+        warn.length ? `${warn.length} warning${warn.length === 1 ? "" : "s"} (written as placeholders):` : "Everything was exported."];
+      for (const n of warn) lines.push(`  - ${n.variable ? n.variable + ": " : ""}${n.message}`);
+      if (info.length) lines.push("Notes:", ...info.map((n) => `  - ${n.variable ? n.variable + ": " : ""}${n.message}`));
+      if (return_text && r.xmile != null) lines.push("", r.xmile);
+      return text(lines.join("\n"));
+    }, { readOnlyHint: false });
+
   tool("convert_model", "Convert the open read-only Python PySD model to an editable PySD.jl project: translates the " +
     ".mdl/XMILE file it came from (same name, next to the .py) again, as import_model does, and opens it. The runs made " +
     "so far stay, so Python and Julia runs can be compared.",
