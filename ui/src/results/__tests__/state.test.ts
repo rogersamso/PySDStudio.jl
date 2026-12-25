@@ -7,10 +7,10 @@ const run = (id: string, status: RunRecord["status"], error?: string): RunRecord
 const apply = (...as: Action[]) => as.reduce(reduce, initialResults);
 
 describe("results reducer", () => {
-  it("starts at 300 px, less on a short window, never under 160", () => {
+  it("starts at 300 px, less on a short window, never under 220 (room for a readable plot)", () => {
     expect(startHeight(1200)).toBe(300);
-    expect(startHeight(600)).toBe(192);
-    expect(startHeight(300)).toBe(160);
+    expect(startHeight(800)).toBe(256);
+    expect(startHeight(600)).toBe(220);
   });
 
   it("slider runs replace each other unless kept or renamed", () => {

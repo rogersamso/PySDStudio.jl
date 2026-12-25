@@ -110,7 +110,7 @@ export function newestDone(runs: RunRecord[]): string | null {
 /** The panel's height at start: 300 px, less on a short window (a projector at a large zoom, a
  *  tablet), so the map keeps at least about half of the screen. */
 export function startHeight(windowHeight: number): number {
-  return Math.max(160, Math.min(300, Math.round(windowHeight * 0.32)));
+  return Math.max(220, Math.min(300, Math.round(windowHeight * 0.32)));
 }
 
 export const useResults = create<ResultsState & { dispatch: (a: Action) => void }>((set) => ({
