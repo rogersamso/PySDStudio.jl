@@ -1,6 +1,7 @@
 // Canvas-local UI state (not part of the document).
 import { create } from "zustand";
 import type { Point } from "../doc/types";
+import { initialMinimap, MINIMAP_KEY } from "./minimapView";
 
 export interface CanvasState {
   /** variable being renamed inline, as editKey(id, scope) */
@@ -20,6 +21,9 @@ export interface CanvasState {
   /** animate the flows' dashes (off also with prefers-reduced-motion) */
   motion: boolean;
   setMotion: (b: boolean) => void;
+  /** show the minimap (the map hides it anyway while the whole model is in view) */
+  minimap: boolean;
+  setMinimap: (b: boolean) => void;
   /** the map's camera after the last move (stories record it) */
   viewport: { x: number; y: number; zoom: number };
   /** a request to move the map's camera (stories) */
@@ -49,6 +53,8 @@ export const useCanvas = create<CanvasState>((set) => ({
   setTimeIndex: (timeIndex) => set({ timeIndex }),
   motion: typeof localStorage === "undefined" || localStorage.getItem("pysdstudio-motion") !== "off",
   setMotion: (motion) => { try { localStorage.setItem("pysdstudio-motion", motion ? "on" : "off"); } catch { /* private mode */ } set({ motion }); },
+  minimap: initialMinimap((() => { try { return localStorage.getItem(MINIMAP_KEY); } catch { return null; } })()),
+  setMinimap: (minimap) => { try { localStorage.setItem(MINIMAP_KEY, minimap ? "on" : "off"); } catch { /* private mode */ } set({ minimap }); },
   searchOpen: false,
   setSearchOpen: (searchOpen) => set({ searchOpen }),
   tidyAfterImport: false,

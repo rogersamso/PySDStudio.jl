@@ -35,5 +35,20 @@ describe("touch", () => {
     await menu.waitFor({ timeout: 3000 });
     await page.dispatchEvent("body", "pointerup", { pointerType: "touch", pointerId: 7, bubbles: true });
     expect(await menu.getByRole("menuitem").allInnerTexts()).toContain("Rename");
+    await page.keyboard.press("Escape");
+  });
+
+  it("the overview map stays away while the model fits, is small when zoomed in, and can be switched off", async () => {
+    const mini = page.locator(".react-flow__minimap");
+    await page.getByTitle("fit view").click();
+    await expect.poll(() => mini.count()).toBe(0);
+    for (let i = 0; i < 4; i++) await page.getByTitle("zoom in").click();
+    await mini.waitFor();
+    const m = (await mini.boundingBox())!, map = (await page.locator(".sf-map").boundingBox())!;
+    expect(m.width * m.height).toBeLessThan(0.03 * map.width * map.height);
+    await page.getByTitle("Hide the overview map").click();
+    await expect.poll(() => mini.count()).toBe(0);
+    await page.getByTitle("Show the overview map").click();
+    await mini.waitFor();
   });
 });

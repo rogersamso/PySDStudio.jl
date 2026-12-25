@@ -1,7 +1,7 @@
 // The one map: regions with semantic zoom, the stock-and-flow notation, editing with tools.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Background, Controls, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, useReactFlowStoreApi, useViewportStore,
+  Background, ControlButton, Controls, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, useReactFlowStoreApi, useViewportStore,
   type NodeChangeset, type EdgeChangeset, type OnSelectionChangeParams,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
@@ -26,6 +26,7 @@ import { descendants, FULL_ZOOM, isModule } from "./hierarchy";
 import { fmt, useRunViewSync } from "./runView";
 import { MiniNode } from "./minimap";
 import { miniClass } from "./minimapKind";
+import { fitsView, modelBounds } from "./minimapView";
 import { applyNodeChanges } from "./rfchanges";
 import { requestInsertRef } from "./events";
 import { selectionFromFlow } from "./selection";
@@ -128,6 +129,10 @@ function MapInner() {
   const collapsed = expanded !== null;
   const detail = useViewportStore((s) => s.transform[2] >= DETAIL_ZOOM);
   const motion = useCanvas((s) => s.motion);
+  // the minimap: the user's switch, and hidden while the whole model is in view (it would only cover it)
+  const minimapOn = useCanvas((s) => s.minimap);
+  const bounds = useMemo(() => (project && scene ? modelBounds(project, scene.regionBoxes.values(), pos) : null), [project, scene, pos]);
+  const allInView = useViewportStore((s) => fitsView(bounds, s.transform, s.width, s.height));
   const runData = useRunViewSync();
   const rf = useReactFlow<MapNode, MapEdge>();
   const storeApi = useReactFlowStoreApi<MapNode, MapEdge>();
@@ -611,8 +616,16 @@ function MapInner() {
         proOptions={{ hideAttribution: true }}
       >
         {!DEBUG.has("nobg") && <Background gap={24} size={1} />}
-        <Controls showInteractive={false} position="bottom-left" />
-        {!DEBUG.has("nominimap") && <MiniMap pannable zoomable position="bottom-right" nodeComponent={MiniNode}
+        <Controls showInteractive={false} position="bottom-left">
+          <ControlButton className={"sf-minimap-toggle" + (minimapOn ? "" : " off")} aria-pressed={minimapOn}
+            onClick={() => useCanvas.getState().setMinimap(!minimapOn)}
+            title={!minimapOn ? "Show the overview map" : allInView
+              ? "Overview map on: it shows when the model is larger than the view (click to turn it off)"
+              : "Hide the overview map"}>
+            <MinimapIcon />
+          </ControlButton>
+        </Controls>
+        {minimapOn && !allInView && !DEBUG.has("nominimap") && <MiniMap pannable zoomable position="bottom-right" nodeComponent={MiniNode}
           nodeClassName={miniClass} nodeBorderRadius={2} />}
         {drag && <DragPreview drag={drag} />}
       </ReactFlow>
@@ -629,6 +642,16 @@ function MapInner() {
       {hint && <div className="sf-map-hint" role="status">{hint}</div>}
       <NotationDefs />
     </div>
+  );
+}
+
+/** The overview map's switch: a frame with a smaller frame in its corner. */
+function MinimapIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden>
+      <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="8" y="8" width="5" height="4" rx="0.5" />
+    </svg>
   );
 }
 

@@ -383,6 +383,27 @@ describe("MapCanvas rename, menus, keys, search", () => {
     expect(container.querySelector(".sf-map")!.className).toContain("no-motion");
   });
 
+  it("the overview map hides while the whole model is in view, and has a switch", async () => {
+    useCanvas.setState({ minimap: true });
+    const { container, getByTitle } = await renderMap("teacup");
+    const mini = () => container.querySelector(".react-flow__minimap");
+    // fitted at load: everything is on screen, so no overview
+    await vi.waitFor(() => expect(getByTitle(/it shows when the model is larger than the view/)).toBeTruthy());
+    expect(mini()).toBeNull();
+    // zoomed in: part of the model is off screen, so the overview shows
+    act(() => useCanvas.getState().requestCamera({ x: -2000, y: -1000, zoom: 3 }));
+    await vi.waitFor(() => expect(mini()).toBeTruthy());
+    const toggle = getByTitle("Hide the overview map");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(toggle);
+    expect(useCanvas.getState().minimap).toBe(false);
+    expect(localStorage.getItem("pysdstudio-minimap")).toBe("off");
+    expect(mini()).toBeNull();
+    fireEvent.click(getByTitle("Show the overview map"));
+    expect(localStorage.getItem("pysdstudio-minimap")).toBe("on");
+    await vi.waitFor(() => expect(mini()).toBeTruthy());
+  });
+
   it("a click on a node selects it; camera requests move the map", async () => {
     const { node } = await renderMap("teacup");
     fireEvent.click(node("characteristic_time"));
