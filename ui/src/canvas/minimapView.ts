@@ -8,7 +8,8 @@ const PAD_X = 90, PAD_Y = 45;
 /** A model sticking out of the view by at most this many screen pixels still counts as in view. */
 const SLACK = 4;
 
-/** Where the whole model lies on the map: every region, variable and cloud, not only those drawn. */
+/** Where the whole model lies on the map: every region, variable and cloud, not only those drawn
+ *  (the minimap hides while it is all in view; fitting the view uses it too). */
 export function modelBounds(
   project: Project, regionBoxes: Iterable<{ x: number; y: number; w: number; h: number }>, pos: (id: string) => Point | undefined,
 ): Rect | null {
@@ -20,9 +21,11 @@ export function modelBounds(
     if (by > y1) y1 = by;
   };
   for (const b of regionBoxes) add(b.x, b.y, b.x + b.w, b.y + b.h);
+  // regions already hold their variables with a margin; a model without regions needs room for the symbols
+  const pad = x0 === Infinity ? 1 : 0;
   for (const v of project.doc.variables) {
     const p = pos(v.id);
-    if (p) add(p.x - PAD_X, p.y - PAD_Y, p.x + PAD_X, p.y + PAD_Y);
+    if (p) add(p.x - PAD_X * pad, p.y - PAD_Y * pad, p.x + PAD_X * pad, p.y + PAD_Y * pad);
   }
   for (const k of Object.keys(project.layout.clouds)) {
     const p = pos("cloud:" + k);

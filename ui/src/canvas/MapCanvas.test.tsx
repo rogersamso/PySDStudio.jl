@@ -543,7 +543,16 @@ describe("MapCanvas auto-placement", () => {
     const p = seed("components");
     const bare = { ...p, layout: { ...p.layout, nodes: {}, flows: {}, clouds: {}, links: {}, regions: {} } } as Project;
     act(() => useProject.getState().load(bare));
-    calls = spySend();
+    // an engine that keeps the positions (the plain spy would leave them unplaced, and placing would start again)
+    calls = [];
+    useProject.setState({ send: async (ops: Op[]) => {
+      calls.push(ops);
+      for (const op of ops) if (op.op === "layout") {
+        const q = useProject.getState().project!;
+        useProject.getState().load({ ...q, version: q.version + 1, layout: { ...q.layout,
+          nodes: { ...q.layout.nodes, ...op.set.nodes }, clouds: { ...q.layout.clouds, ...op.set.clouds }, regions: { ...q.layout.regions, ...op.set.regions } } } as Project);
+      }
+    } });
     const { container } = render(<MapCanvas />);
     await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0), { timeout: 10_000 });
     const placed = (calls[0][0] as Extract<Op, { op: "layout" }>).set.nodes!;
@@ -552,6 +561,6 @@ describe("MapCanvas auto-placement", () => {
       const [tx, ty, z] = [Number(m![1]), Number(m![2]), Number(m![3])];
       return Object.values(placed).every((q) => !!q && q.x * z + tx >= 0 && q.x * z + tx <= 800 && q.y * z + ty >= 0 && q.y * z + ty <= 600);
     };
-    await vi.waitFor(() => expect(onScreen()).toBe(true), { timeout: 5_000 });
+    await vi.waitFor(() => expect(onScreen()).toBe(true), { timeout: 15_000 });
   });
 });

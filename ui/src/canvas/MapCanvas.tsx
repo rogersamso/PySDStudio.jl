@@ -44,6 +44,9 @@ const OPEN_W = 640, OPEN_H = 420;
 /** From this zoom on, parameters show their value after the name. */
 export const DETAIL_ZOOM = 0.9;
 const MIN_ZOOM = 0.03, MAX_ZOOM = 4;
+/** Room around the model when the view fits it. React Flow reads a bare number as pixels (0.12 was no room
+ *  at all: the model touched the edges, under the zoom buttons), so a share of the map's size. */
+const FIT_PADDING = "6%";
 
 const VAR_TOOLS: Partial<Record<Tool, VarKind>> = {
   stock: "stock", auxiliary: "auxiliary", parameter: "parameter", lookup: "lookup", initial: "initial", data: "data",
@@ -201,8 +204,21 @@ function MapInner() {
   const fitted = useRef<Project | null>(null);
   const refitAfterPlacing = useRef(false);
   const viewTouched = useRef(false);
+  // fit to every node: first draw all regions (only those near the old view are drawn), then fit once
+  // they are measured (nodes just placed aren't yet); fitting right away fitted part of the model
+  // (a camera request meanwhile, from a story, a search or a lens, wins)
+  const cameraSeq = useRef(0);
   const fitAll = useCallback(() => {
-    requestAnimationFrame(() => rf.fitView({ padding: 0.12, duration: 0, maxZoom: 1.1 }).then(updateVisibleRegions));
+    const seq = cameraSeq.current;
+    setVisibleRegions(null);
+    const touched = viewTouched.current;
+    const fit = () => void rf.fitView({ padding: FIT_PADDING, duration: 0, maxZoom: 1.1 }).then(updateVisibleRegions);
+    requestAnimationFrame(() => setTimeout(() => {
+      if (seq !== cameraSeq.current) return;
+      fit();
+      // again once regions have taken the size of what was just placed in them (unless the user moved the map)
+      setTimeout(() => { if (seq === cameraSeq.current && viewTouched.current === touched) fit(); }, 250);
+    }, 30));
   }, [rf, updateVisibleRegions]);
   useEffect(() => {
     if (!project || !nodes.length) return;
@@ -491,7 +507,7 @@ function MapInner() {
   }, []);
   const onNodeDoubleClick = useCallback((_e: React.MouseEvent, n: MapNode) => {
     if (n.type === "region") {
-      if (n.data.collapsed) rf.fitBounds({ x: n.position.x, y: n.position.y, width: n.width ?? 400, height: n.height ?? 300 }, { padding: 0.08, duration: 500 });
+      if (n.data.collapsed) rf.fitBounds({ x: n.position.x, y: n.position.y, width: n.width ?? 400, height: n.height ?? 300 }, { padding: "4%", duration: 500 });
       return;
     }
     if (n.type === "cloud") return;
@@ -512,7 +528,7 @@ function MapInner() {
     if (n.type === "region") {
       title = n.data.title;
       items.push({ label: "Select region", onSelect: () => useProject.getState().select([nodeId]) });
-      items.push({ label: "Zoom to it", onSelect: () => rf.fitBounds({ x: n.position.x, y: n.position.y, width: n.width ?? 400, height: n.height ?? 300 }, { padding: 0.08, duration: 500 }) });
+      items.push({ label: "Zoom to it", onSelect: () => rf.fitBounds({ x: n.position.x, y: n.position.y, width: n.width ?? 400, height: n.height ?? 300 }, { padding: "4%", duration: 500 }) });
       items.push({ label: "Tidy up", hint: "Lay out the region again", onSelect: () => {
         useProject.getState().select([nodeId]);
         tidyAndFit([nodeId]);
@@ -579,13 +595,16 @@ function MapInner() {
     if (!flyTo || !project) return;
     const q = placed[flyTo.id] ?? project.layout.nodes[flyTo.id];
     if (!q) return;
+    cameraSeq.current++;
     rf.setCenter(q.x, q.y, { zoom: Math.max(rf.getZoom(), 1.1), duration: 500 });
   }, [flyTo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // camera requests (stories)
   const camera = useCanvas((s) => s.camera);
   useEffect(() => {
-    if (camera) rf.setViewport({ x: camera.x, y: camera.y, zoom: camera.zoom }, { duration: 700 });
+    if (!camera) return;
+    cameraSeq.current++;
+    rf.setViewport({ x: camera.x, y: camera.y, zoom: camera.zoom }, { duration: 700 });
   }, [camera, rf]);
   const onMoveEnd = useCallback((e: unknown, vp: { x: number; y: number; zoom: number }) => {
     if (e) viewTouched.current = true;          // the user's own pan or zoom (a fit or a fly has no event)

@@ -14,6 +14,8 @@ describe("minimap view", () => {
     const pos = (id: string) => at[id];
     expect(modelBounds(project(["a", "b", "ghost"], ["f:sink"]), [], pos)).toEqual({ x: -90, y: -45, w: 1320, h: 590 });
     expect(modelBounds(project([]), [{ x: -500, y: -500, w: 100, h: 100 }], pos)).toEqual({ x: -500, y: -500, w: 100, h: 100 });
+    // with regions, a variable counts as its position (its region has the margin)
+    expect(modelBounds(project(["b"]), [{ x: 0, y: 0, w: 100, h: 100 }], pos)).toEqual({ x: 0, y: 0, w: 1000, h: 500 });
     expect(modelBounds(project(["ghost"]), [], pos)).toBeNull();
   });
 

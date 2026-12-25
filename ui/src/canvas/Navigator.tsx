@@ -49,7 +49,7 @@ export function Navigator({ builder, version }: { builder: RefObject<SceneBuilde
   };
   const fit = (key: string) => {
     const b = box(key);
-    if (b) rf.fitBounds({ x: b.x, y: b.y, width: b.w, height: b.h }, { padding: 0.08, duration: 600 });
+    if (b) rf.fitBounds({ x: b.x, y: b.y, width: b.w, height: b.h }, { padding: "4%", duration: 600 });
   };
   const s = q.trim().toLowerCase();
   const matches = (n: TreeNode): boolean => !s || n.title.toLowerCase().includes(s) || n.key.toLowerCase().includes(s) || n.children.some(matches);
