@@ -14,6 +14,8 @@ export const Icon = {
   New: (p: P) => <Svg {...p}><path d="M9 1.5H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5.5z" /><path d="M9 1.5v4h4M8 8v4M6 10h4" /></Svg>,
   Open: (p: P) => <Svg {...p}><path d="M1.5 4.5v8a1 1 0 0 0 1 1h10l2-6h-11l-2 6" /><path d="M1.5 4.5v-1a1 1 0 0 1 1-1h3l1.5 1.5h5a1 1 0 0 1 1 1v2" /></Svg>,
   Import: (p: P) => <Svg {...p}><path d="M8 1.5v8M5 6.5l3 3 3-3" /><path d="M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2" /></Svg>,
+  Upload: (p: P) => <Svg {...p}><path d="M8 10.5v-8M5 5.5l3-3 3 3" /><path d="M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2" /></Svg>,
+  Download: (p: P) => <Svg {...p}><path d="M8 2.5v8M5 7.5l3 3 3-3" /><path d="M2.5 12.5h11" /></Svg>,
   Save: (p: P) => <Svg {...p}><path d="M2.5 2.5a1 1 0 0 1 1-1h7.5l2.5 2.5v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z" /><path d="M5 1.5v3.5h5V1.5M4.5 14.5V9.5h7v5" /></Svg>,
   Undo: (p: P) => <Svg {...p}><path d="M5 3.5 2 6.5l3 3" /><path d="M2 6.5h7.5a4 4 0 0 1 0 8H7" /></Svg>,
   Redo: (p: P) => <Svg {...p}><path d="m11 3.5 3 3-3 3" /><path d="M14 6.5H6.5a4 4 0 0 0 0 8H9" /></Svg>,

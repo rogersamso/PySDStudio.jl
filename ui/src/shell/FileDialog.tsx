@@ -7,6 +7,7 @@ import { openProject, importModel, save, newProject } from "./actions";
 import type { DialogMode } from "./ui";
 import { isIdentifier } from "../panels/lib/util";
 import { clickAction, coarsePointer } from "./fileClicks";
+import { useTransfer } from "./transfer";
 
 const IMPORT_EXT = /\.(mdl|xmile|stmx|itmx)$/i;
 const OPEN_EXT = /\.jl$/i;
@@ -132,6 +133,10 @@ export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>;
           {mode === "open" && <span className="muted">Open a folder with one tap; pick a project folder or its main .jl file.</span>}
           {mode === "import" && <span className="muted">Translated with PySD (needs Python PySD with the Julia builder).</span>}
           <div className="tb-spacer" />
+          {(mode === "open" || mode === "import") && (
+            <button className="btn" title="The files are on this device, not on the engine's machine"
+              onClick={() => { onClose(); useTransfer.getState().open("upload"); }}>From this device…</button>
+          )}
           <button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn primary" onClick={primary} disabled={busy || ((mode === "saveAs" || mode === "new") && !nameOk) || (mode === "import" && !sel)}>
             {busy ? "Working…" : primaryLabel}

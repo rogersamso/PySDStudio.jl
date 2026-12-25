@@ -161,6 +161,8 @@ input[type=checkbox] { accent-color: var(--accent); margin: 0; }
   .fd-item { padding: 10px 10px; min-height: 44px; }
   .fd-path input { min-height: 40px; }
   .fd-up { gap: 4px; padding: 0 10px; width: auto; }
+  .modal a.btn { min-height: 40px; display: inline-flex; align-items: center; padding-left: 14px; padding-right: 14px; }
+  .tr-list li { min-height: 36px; }
   .statusbar { height: 32px; }
   .sb-autosave, .sb-theme, .sb-diag { height: 28px; padding: 0 10px; }
   .side-resize { width: 16px; left: 0; }
@@ -202,6 +204,29 @@ input[type=checkbox] { accent-color: var(--accent); margin: 0; }
 .fd-empty { padding: 16px; text-align: center; }
 .fd-name { display: flex; flex-direction: column; gap: 4px; padding: 10px 16px; }
 .fd-name > span { font-size: 12px; color: var(--muted); }
+/* upload / download (shell/TransferDialog.tsx) */
+.tr-modal { overflow: auto; }
+.tr-drop { margin: 4px 12px 8px; padding: 16px; border: 2px dashed var(--line); border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; color: var(--muted); }
+.tr-drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.tr-drop p { margin: 0; color: var(--text); }
+.tr-pick { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.tr-list { list-style: none; margin: 0; padding: 4px 12px; max-height: 30vh; overflow: auto; border-top: 1px solid var(--line-2); }
+.tr-list li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.tr-list li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-list li svg { color: var(--muted); flex: none; }
+.tr-list li.refused { color: var(--error); }
+.tr-choose, .tr-done { padding: 6px 16px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tr-choose p, .tr-done { margin: 0; }
+.tr-done code { word-break: break-all; }
+.tr-section { padding: 6px 16px 12px; display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid var(--line-2); }
+.tr-section h3 { font-size: 12.5px; margin: 0; }
+.tr-section p { margin: 0; }
+.tr-big { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.tr-runs { list-style: none; margin: 0; padding: 0; max-height: 30vh; overflow: auto; }
+.tr-runs li { display: flex; align-items: center; gap: 6px; padding: 3px 0; flex-wrap: wrap; }
+.tr-runs li span { flex: 1; min-width: 80px; }
+.tr-runs a.btn, .tr-big { text-decoration: none; }
+.tr-runs a.btn { color: var(--fg); }
 
 /* ---- code view ---- */
 .codeview { position: fixed; top: 41px; bottom: 25px; right: var(--side-w, 400px); width: min(720px, 55vw); background: var(--panel);

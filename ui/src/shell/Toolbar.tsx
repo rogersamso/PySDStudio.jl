@@ -9,6 +9,8 @@ import { installAutosave, installUnsavedGuard } from "./autosave";
 import { fullscreenSupported, toggleFullscreen, useLayout } from "./layout";
 import { save, undo, redo, confirmDiscard } from "./actions";
 import { FileDialog } from "./FileDialog";
+import { TransferDialog } from "./TransferDialog";
+import { installDropUpload, useTransfer } from "./transfer";
 import { CodeView } from "./CodeView";
 import { RunButton } from "../results/RunButton";
 import { copySelection, cutSelection, duplicateSelection, pasteClipboard } from "../canvas/copyPaste";
@@ -64,6 +66,7 @@ export function Toolbar() {
   useEffect(() => installShortcuts(), []);
   useEffect(() => installUnsavedGuard(), []);
   useEffect(() => installAutosave(), []);
+  useEffect(() => installDropUpload(), []);
   useEffect(() => {
     document.title = project ? `${project.dirty ? "● " : ""}${project.name} — PySDStudio` : "PySDStudio";
   }, [project?.name, project?.dirty, project]);
@@ -83,6 +86,10 @@ export function Toolbar() {
         <Btn title="Import .mdl / XMILE…" short="Import" onClick={() => confirmDiscard() && setDialog("import")}><Icon.Import /></Btn>
         <Btn title={`Save (${MOD}S)`} short="Save" onClick={() => void save()} disabled={!project} className={project?.dirty ? "attn" : ""}><Icon.Save /></Btn>
         <Btn title="Save as…" onClick={() => setDialog("saveAs")} disabled={!project} label="Save as" />
+        <Btn title="Upload from this device… (a model, a project folder or .zip, data files)" short="Upload"
+          onClick={() => useTransfer.getState().open("upload")}><Icon.Upload /></Btn>
+        <Btn title="Download to this device… (the project as a .zip, run results)" short="Download"
+          onClick={() => useTransfer.getState().open("download")} disabled={!project}><Icon.Download /></Btn>
       </div>
       <div className="tb-group">
         <Btn title={`Undo (${MOD}Z)`} short="Undo" onClick={() => void undo()} disabled={!project}><Icon.Undo /></Btn>
@@ -114,6 +121,7 @@ export function Toolbar() {
       <div className="tb-group tb-run"><RunButton showError={focus} /></div>
       {dialog && <FileDialog mode={dialog} onClose={() => setDialog(null)} />}
       {codeOpen && <CodeView onClose={toggleCode} />}
+      <TransferDialog />
     </div>
   );
 }

@@ -118,7 +118,9 @@ To change a parameter for good, edit its value in the Inspector.
 ## Export a run
 
 Each finished run has a **CSV** link in the runs list, and a **▾** button
-next to it with the other formats:
+next to it with the other formats (the **Download** button of the toolbar
+lists the same links for every run, handy on a tablet: see
+[Work from another device](import-export.md#Work-from-another-device:-upload-and-download)):
 
 - **CSV** (the link, and first in the menu): a *long* table, one row per
   variable, element and saved time, with the columns `variable`, `element`

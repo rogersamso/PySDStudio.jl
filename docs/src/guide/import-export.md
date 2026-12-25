@@ -128,9 +128,95 @@ gives a column per variable and element. PySD.jl's manual explains the rest:
 
 The `.studio.json` file isn't needed to run the model; PySD.jl ignores it.
 
+## Work from another device: upload and download
+
+The file dialogs (**Open…**, **Import…**, **Save as…**) browse the disk of
+the machine the editor's engine runs on. When your browser is on another
+device, a tablet or a colleague's laptop reaching your engine, its files
+aren't there. Two toolbar buttons move files between that device and the
+engine:
+
+- **Upload** (arrow up) sends files from the device you are on.
+- **Download** (arrow down) saves the model or run results on it.
+
+On a touch screen they show the labels "Upload" and "Download" under their
+icons; swipe the toolbar sideways if they don't fit. Files dropped
+anywhere on the editor's window open the upload dialog with them, and
+**From this device…** in the Open and Import dialogs leads there too.
+
+### Upload a model or data
+
+![The upload dialog](../assets/guide/upload-dialog.png)
+
+1. Click **Upload**, then **Choose files…** or **Choose a folder…**, or
+   drop files or a folder on the dashed box.
+2. Check the list: files the editor won't take are in red with the reason.
+3. Click **Upload and open**.
+
+What you can send:
+
+- an `.mdl` or XMILE model (`.xmile`, `.stmx`, `.itmx`), with its data
+  files if it reads some (pick them together): it is imported as with
+  **Import…** (see above), so Python PySD is needed on the engine's machine;
+- a PySD.jl project: its folder (its `.jl` files and its `.studio.json`),
+  or a `.zip` of it, such as the one **Download** makes;
+- data files alone (`.xlsx`, `.csv`, `.nc` and the other data types).
+
+The files go into a folder of the engine's machine kept for uploads,
+`~/.pysdstudio/uploads` (one folder per upload), and the model opens from
+there. **Save** then writes it in that folder; download it to keep a copy
+on your device. When an upload holds more than one model or project, the
+dialog shows a button for each: tap the one to open.
+
+Data files uploaded alone go into the open model's folder when that model
+was uploaded too, so the model finds them by their name. Otherwise they go
+into an upload folder of their own, and the dialog shows their full path
+on the engine's machine: type that path in the
+[Inputs tab](equations.md).
+
+To start the editor with another upload folder or size limit:
+
+```julia
+studio(; workspace = "/data/pysdstudio-uploads", upload_limit = 500 * 2^20)   # 500 MiB a file
+```
+
+**Safety.** An upload needs the editor's token, like everything else. A
+file larger than the limit (100 MiB by default) is refused; so is a `.zip`
+that unpacks to more than four times the limit or to more than 5000
+files. Only model, PySD.jl and data files are kept: other types are
+refused (in a `.zip`, they are left out, as are hidden files). A name that
+would put a file outside the upload's folder (`../`, a full path) is
+refused, and a `.zip` holding one is refused as a whole, before anything is
+written. Uploads never replace files outside the upload folder. Opening an
+uploaded project runs its Julia files, like **Open…**: upload only models
+you trust.
+
+### Download the model and results
+
+![The download dialog](../assets/guide/download-dialog.png)
+
+Click **Download**:
+
+- **`<model>.zip`**: the model's DSL files, its `.studio.json` layout and
+  the data files next to it (and those its inputs name in nearby folders),
+  as the model is in the editor now, unsaved changes included. Upload the
+  `.zip` on another device's editor to go on there, or unpack it and run it
+  with PySD.jl alone (see below).
+- **Run results**: each finished run as CSV (a row per variable, element
+  and time), wide CSV or Excel, the same files as the export menu of the
+  runs list ([Running and results](running.md)).
+
+The downloads are plain links, so a tablet's browser saves them in its
+downloads folder like any other file.
+
 ## Current limitations
 
 - Export to XMILE is planned for a later release.
 - Opening `.py` models translated by Python PySD is planned.
 - Imports always go into a new `<name>_studio` folder next to the model;
   the interface can't choose another folder yet.
+- Pictures of the map or of the plots can't be downloaded yet (take a
+  screenshot), and results download as CSV or Excel only (no Parquet).
+- An upload is read whole by the engine before its size is checked: the
+  limit protects the disk, not the engine's memory during the upload.
+- Uploads stay in `~/.pysdstudio/uploads` until you delete them.
