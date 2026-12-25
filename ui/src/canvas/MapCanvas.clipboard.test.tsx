@@ -105,6 +105,9 @@ describe("map copy and paste", () => {
 
   it("a keyboard paste goes to the pointer over the map, else the centre of the view", async () => {
     const { container } = await renderMap(["room_temperature"]);
+    // let the view settle first: the map fits the model, then fits it again 250 ms later, and a fit
+    // between two pastes moves the centre (on a slow machine)
+    await act(() => new Promise((r) => setTimeout(r, 500)));
     const f = selectionFragment(["room_temperature"])!;
     const map = container.querySelector(".sf-map")!;
     fireEvent.pointerMove(map, { clientX: 100, clientY: 100 });
