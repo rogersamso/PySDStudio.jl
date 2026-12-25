@@ -293,9 +293,15 @@ describe("MapCanvas rename, menus, keys, search", () => {
     fireEvent.click(getByText("Tidy up"));
     expect(useProject.getState().error).toMatch(/Tidy up: select a region/);
     act(() => useProject.getState().select(["room_temperature", "characteristic_time"]));
+    // the model sticks out of the view: after tidying, the view fits it
+    act(() => useCanvas.getState().requestCamera({ x: -3000, y: -3000, zoom: 3 }));
+    const zoom = () => Number(/scale\(([\d.]+)\)/.exec((document.querySelector(".react-flow__viewport") as HTMLElement).style.transform)?.[1]);
+    await vi.waitFor(() => expect(zoom()).toBe(3));
+    useProject.setState({ error: null });
     fireEvent.click(getByText("Tidy up"));
     await vi.waitFor(() => expect(calls.length).toBe(1), { timeout: 10_000 });
     expect(Object.keys((calls[0][0] as Extract<Op, { op: "layout" }>).set.nodes!).sort()).toEqual(["characteristic_time", "room_temperature"]);
+    await vi.waitFor(() => expect(zoom()).toBeLessThanOrEqual(1.1));
   });
 
   it("Tidy overlaps needs a selection; with a region it moves the overlapping variables apart", async () => {
@@ -408,6 +414,17 @@ describe("MapCanvas rename, menus, keys, search", () => {
     fireEvent.click(getByTitle("Show the overview map"));
     expect(localStorage.getItem("pysdstudio-minimap")).toBe("on");
     await vi.waitFor(() => expect(mini()).toBeTruthy());
+  });
+
+  it("a selection survives panning it out of view (not drawn) and a click on empty space clears it", async () => {
+    const { container, node } = await renderMap("teacup");
+    fireEvent.click(node("room_temperature"));
+    await vi.waitFor(() => expect(useProject.getState().selection).toEqual(["room_temperature"]));
+    act(() => useCanvas.getState().requestCamera({ x: -30000, y: -30000, zoom: 1 }));
+    await vi.waitFor(() => expect(node("room_temperature")).toBeNull());          // far away: not drawn
+    expect(useProject.getState().selection).toEqual(["room_temperature"]);
+    fireEvent.click(container.querySelector(".react-flow__pane")!);
+    expect(useProject.getState().selection).toEqual([]);
   });
 
   it("a click on a node selects it and asks for the inspector; camera requests move the map", async () => {

@@ -140,7 +140,8 @@ a cloud or a region's title.
 - A region grows when you drop a variable at its edge.
 
 **Tidy up** (bottom left of the map) lays things out again: select a region
-(click its title), or at least two variables, and click it.
+(click its title), or at least two variables, and click it. When the tidied
+model no longer fits on the screen, the view zooms out to show all of it.
 
 ### Tidy overlaps
 

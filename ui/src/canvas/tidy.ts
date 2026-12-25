@@ -5,7 +5,8 @@ import { layeredLayout } from "./autolayout";
 import { REGION_PAD, REGION_TITLE, type SceneBuilder } from "./build";
 import { cloudKey, flowEnds } from "./model";
 
-export async function tidyUp(p: Project, vars: Map<string, Variable>, selection: string[], b: SceneBuilder) {
+/** Lay the selection (or the selected region) out again. Resolves to whether it did. */
+export async function tidyUp(p: Project, vars: Map<string, Variable>, selection: string[], b: SceneBuilder): Promise<boolean> {
   const sc = b.scene;
   let ids: string[];
   let region: string | null = null;
@@ -18,7 +19,7 @@ export async function tidyUp(p: Project, vars: Map<string, Variable>, selection:
   }
   if (ids.length < 2) {
     useProject.getState().setError("Tidy up: select a region (click its title) or at least two variables");
-    return;
+    return false;
   }
   const L = p.layout;
   const placedIds = ids.filter((id) => L.nodes[id]);
@@ -57,4 +58,5 @@ export async function tidyUp(p: Project, vars: Map<string, Variable>, selection:
     set.regions = { [region]: { ...r, w: Math.round(res.w + 2 * REGION_PAD), h: Math.round(res.h + 2 * REGION_PAD + REGION_TITLE) } };
   }
   await useProject.getState().send([{ op: "layout", set }]);
+  return true;
 }

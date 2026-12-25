@@ -133,6 +133,8 @@ function MapInner() {
   const minimapOn = useCanvas((s) => s.minimap);
   const bounds = useMemo(() => (project && scene ? modelBounds(project, scene.regionBoxes.values(), pos) : null), [project, scene, pos]);
   const allInView = useViewportStore((s) => fitsView(bounds, s.transform, s.width, s.height));
+  const inView = useRef(true);
+  useEffect(() => { inView.current = allInView; }, [allInView]);
   const runData = useRunViewSync();
   const rf = useReactFlow<MapNode, MapEdge>();
   const storeApi = useReactFlowStoreApi<MapNode, MapEdge>();
@@ -211,6 +213,14 @@ function MapInner() {
     refitAfterPlacing.current = unplaced(project, useCanvas.getState().placed).length > 0;
     fitAll();
   }, [project, nodes.length, fitAll]);
+
+  // Tidy up; a tidied region is often larger: when the model then sticks out of the view, fit it
+  const tidyAndFit = useCallback((selection: string[]) => {
+    setHint(null);                    // an earlier "Moved n symbols apart" no longer describes the map
+    const s = useProject.getState();
+    if (s.project) void tidyUp(s.project, s.vars, selection, builder.current)
+      .then((done) => { if (done) setTimeout(() => { if (!inView.current) fitAll(); }, 100); });
+  }, [fitAll]);
 
   // ---- auto-placement of variables with no position -------------------------------
   const placing = useRef(false);
@@ -331,10 +341,18 @@ function MapInner() {
     setEdges((es) => changes.applyTo(es));
   }, []);
 
+  // selected things that aren't drawn right now: off screen (only what is near the view is drawn) or
+  // inside a card when zoomed out. React Flow forgets their selection when they go; the map doesn't.
+  const hiddenSelection = useCallback(() => {
+    const drawn = new Set(storeApi.nodesStore.getState().nodes.map((n) => n.id));
+    const { selection, vars } = useProject.getState();
+    return selection.filter((id) => !drawn.has(id) && (vars.has(id) || id.startsWith("region:")));
+  }, [storeApi]);
   const onSelectionChange = useCallback(({ nodes: sel, edges: selEdges }: OnSelectionChangeParams<MapNode, MapEdge>) => {
-    const next = selectionFromFlow(sel, selEdges, useProject.getState().selection, true);
-    if (next) useProject.getState().select(next);
-  }, []);
+    const hidden = hiddenSelection();
+    const next = selectionFromFlow(sel, selEdges, useProject.getState().selection.filter((id) => !hidden.includes(id)), true);
+    if (next) useProject.getState().select([...hidden, ...next.filter((id) => !hidden.includes(id))]);
+  }, [hiddenSelection]);
 
   const regionDrag = useRef(new Map<string, Point>());
   // Alt-drag on a valve slides it along its pipe: the routes at drag start, and which flows slid
@@ -411,11 +429,13 @@ function MapInner() {
   const onPaneClick = useCallback((e: React.MouseEvent) => {
     const kind = VAR_TOOLS[useTool.getState().tool];
     const p = useProject.getState().project;
+    // a click on empty space clears the selection, also the part of it that isn't drawn now
+    if (!kind && useTool.getState().tool === "select" && hiddenSelection().length) useProject.getState().select([]);
     if (!kind || !p || touch.justPinched()) return;
     const at = flowPos(e);
     addVariableAt(p, kind, at, builder.current);
     if (!e.shiftKey) useTool.getState().setTool("select");
-  }, [flowPos, touch]);
+  }, [flowPos, touch, hiddenSelection]);
 
   const nodeUnder = (e: { clientX: number; clientY: number }): MapNode | undefined => {
     const el = document.elementFromPoint(e.clientX, e.clientY)?.closest(".react-flow__node");
@@ -495,9 +515,8 @@ function MapInner() {
       items.push({ label: "Select region", onSelect: () => useProject.getState().select([nodeId]) });
       items.push({ label: "Zoom to it", onSelect: () => rf.fitBounds({ x: n.position.x, y: n.position.y, width: n.width ?? 400, height: n.height ?? 300 }, { padding: 0.08, duration: 500 }) });
       items.push({ label: "Tidy up", hint: "Lay out the region again", onSelect: () => {
-        const s = useProject.getState();
-        s.select([nodeId]);
-        if (s.project) tidyUp(s.project, s.vars, [nodeId], builder.current);
+        useProject.getState().select([nodeId]);
+        tidyAndFit([nodeId]);
       } });
       items.push({ label: "Tidy overlaps", hint: "Move overlapping variables apart, as little as possible", onSelect: () => {
         useProject.getState().select([nodeId]);
@@ -520,7 +539,7 @@ function MapInner() {
         onSelect: () => { const ops = deleteOps(many ? snapshot : [nodeId]); if (ops.length) useProject.getState().send(ops); } });
     }
     setMenu({ at, title, items });
-  }, [storeApi, rf]);
+  }, [storeApi, rf, tidyAndFit]);
 
   const startBox = (hit: LongPressHit) => {
     const start = flowPos({ clientX: hit.client.x, clientY: hit.client.y });
@@ -584,11 +603,7 @@ function MapInner() {
     updateVisibleRegions();
   }, [updateVisibleRegions]);
 
-  const tidy = () => {
-    setHint(null);                    // an earlier "Moved n symbols apart" no longer describes the map
-    const p = useProject.getState().project;
-    if (p) tidyUp(p, useProject.getState().vars, useProject.getState().selection, builder.current);
-  };
+  const tidy = () => tidyAndFit(useProject.getState().selection);
   const tidyApart = () => {
     const s = useProject.getState();
     const scope = scopeOf(s.selection, s.vars);
