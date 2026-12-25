@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { simulate, SimError } from "./sim.mjs";
 import { fragment, paste } from "./paste.mjs";
+import { makeUploads } from "./uploads.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixture = process.argv[2] ?? path.join(here, "../../test/fixtures/teacup.project.json");
@@ -419,14 +420,30 @@ const FUNCTIONS = [
 ].map(([name, signature, aka, category]) => ({ name, signature, aka, category, doc: signature }));
 
 project.doc.variables.forEach(recompute);
+// uploads land in $HOME/.pysdstudio/uploads (MOCK_UPLOAD_LIMIT bytes a file, default 1 MB)
+const uploads = makeUploads({ fixture, send });
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
-  let body = "";
-  for await (const c of req) body += c;
-  const json = body ? JSON.parse(body) : {};
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const raw = Buffer.concat(chunks);
   const p = url.pathname, by = req.headers["x-client"] ?? "?";
+  if (p === "/api/files/upload") return uploads.upload(req, res, url, raw);
+  const body = raw.toString("utf8");
+  const json = body ? JSON.parse(body) : {};
   try {
+    if (p === "/api/files/info") return send(res, 200, uploads.info());
+    if (p === "/api/files/open") {
+      const r = uploads.open(json);
+      if (r.error) return send(res, r.status, { error: r.error, details: r.details });
+      replaceProject(r.project, by);
+      return send(res, 200, project);
+    }
+    if (p === "/api/project/export") {
+      res.writeHead(200, { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${project.name}.zip"` });
+      return res.end(uploads.zip(project, generate()));
+    }
     if (p === "/api/health") return send(res, 200, { ok: true, version: "mock", pysd: "mock" });
     if (p === "/api/project") return send(res, 200, project);
     if (p === "/api/events") {

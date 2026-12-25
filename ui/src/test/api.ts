@@ -43,6 +43,13 @@ export const api = {
   deleteRun: vi.fn(async (_id: string) => ({ ok: true })),
   exportUrl: (id: string, format: string, layout?: string) =>
     `/api/runs/${id}/export?format=${format}${layout ? `&layout=${layout}` : ""}&token=t`,
+  filesInfo: vi.fn(async () => ({ workspace: "/home/u/.pysdstudio/uploads", limit: 100 * 2 ** 20,
+    extensions: [".csv", ".itmx", ".jl", ".mdl", ".nc", ".stmx", ".studio.json", ".toml", ".xlsx", ".xmile", ".zip"] })),
+  upload: vi.fn(async (_file: Blob, name: string, opts: { batch?: string; into?: "project" } = {}) =>
+    ({ batch: opts.into ? null : (opts.batch ?? "0123456789abcdef"), folder: "/home/u/.pysdstudio/uploads/0123456789abcdef",
+       files: [name], skipped: [] as string[] })),
+  openUpload: vi.fn(async (_batch: string, _file?: string): Promise<never> => { throw new Error("not set"); }),
+  projectZipUrl: () => "/api/project/export?token=t",
   listDir: vi.fn(async (path?: string) => ({ path: path || "/home/u", entries: [] as { name: string; dir: boolean }[] })),
 };
 

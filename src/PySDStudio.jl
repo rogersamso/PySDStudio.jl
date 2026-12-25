@@ -8,6 +8,8 @@ module PySDStudio
 
 using PySD, DimensionalData, Unitful
 using HTTP, JSON3, Sockets, SHA, Random, Dates
+using ZipArchives: ZipReader, ZipWriter, zip_nentries, zip_name, zip_isdir, zip_uncompressed_size,
+                   zip_readentry, zip_newfile, zip_commitfile
 
 export studio
 
@@ -25,6 +27,7 @@ include("import.jl")       # .mdl/XMILE → project via PySD's translator
 include("sketch.jl")       # MDL sketch / XMILE views → layout
 include("runs.jl")         # runs queue, results, export
 include("pymodel.jl")      # Python PySD models (.py): read-only, run with Python PySD
+include("files.jl")        # uploads into a workspace, the project as a .zip
 # HTTP
 include("server.jl")       # routes, auth, SSE, static UI; studio()
 

@@ -386,8 +386,9 @@ Server on `127.0.0.1:<port>` (default 8765, `studio(; port)`). Every `/api`
 request needs header `Authorization: Bearer <token>` (random token per start,
 printed, put in the URL the launcher opens as `#token=…`, written to
 `~/.pysdstudio/server.json` `{url, token, pid}` so the MCP server finds it).
-`/api/events` and `/api/runs/:id/export` also accept `?token=` (EventSource
-and download links can't send headers). JSON in and out. Errors: `{error: string, details?: any}` with 4xx/5xx.
+`/api/events` and every path ending in `/export` (`/api/runs/:id/export`,
+`/api/project/export`) also accept `?token=` (EventSource and download links
+can't send headers). JSON in and out. Errors: `{error: string, details?: any}` with 4xx/5xx.
 
 | Method, path | Body | Answer |
 |---|---|---|
@@ -413,6 +414,10 @@ and download links can't send headers). JSON in and out. Errors: `{error: string
 | DELETE `/api/runs/:id` | | `{ok}` (emits a `run` event with status `"deleted"`) |
 | GET `/api/runs/:id/export?format=csv\|xlsx&layout=wide\|long` | | file; CSV `wide` (default: a column per element) or `long` (`variable, element, <one column per dimension>, time, value`) |
 | GET `/api/fs/list?path=` | | `{path, entries: [{name, dir}]}` (open dialog; under home only) |
+| GET `/api/files/info` | | `{workspace, limit, extensions}` (where uploads go, the largest file in bytes, the types taken) |
+| POST `/api/files/upload?name=&batch=&into=` | the file's bytes | `{batch, folder, files, skipped}` (`name`: relative path, folders allowed; `batch`: an earlier answer's, to add to that upload; `into=project`: a data file into the open project's folder, when it is in the workspace) |
+| POST `/api/files/open` | `{batch, file?}` | `Project` (opens or imports what the upload holds; 400 with `details: string[]` when there are several to choose from) |
+| GET `/api/project/export` | | the project as a `.zip`: DSL files, `.studio.json`, data files next to it and those its code names |
 
 Builds are cached by a hash of the generated code; a run rebuilds only when
 the model changed.
@@ -433,6 +438,30 @@ from 1 again; opening the same project again keeps them. So a client:
 - after its event stream reconnects (EventSource retries by itself; a client
   makes a new one when the browser gives up), fetches the project and the runs,
   since events may have been lost meanwhile.
+
+**Uploads and downloads** (`src/files.jl`, UI `shell/transfer.ts`,
+`shell/TransferDialog.tsx`), for a browser on another machine than the
+engine. Uploads go into a workspace folder per server (`studio(; workspace,
+upload_limit)`, default `~/.pysdstudio/uploads`, 100 MiB a file), one folder
+per upload ("batch", 16 hex digits the engine makes); the UI sends the
+files of one upload one request each, then `files/open`. The checks: the
+token (header only, never `?token=`); size (413); type by extension (415:
+model, data, `.jl`, `.toml`, `.studio.json`, `.zip`); names split into parts
+that can't be absolute, a drive, `.`/`..` or hold control or reserved
+characters (400); every folder on the way is resolved and must stay inside
+the upload's folder, and links are never written through. A `.zip` is
+checked whole before anything is written: one unsafe entry (zip slip)
+refuses it, more than 5000 entries or more than 4 times the limit unpacked
+(a zip bomb) too; hidden files, `__MACOSX/`, nested archives and other
+types are skipped and reported. A refused upload removes the folder it
+created. `files/open` imports the one model file (into `.import/<name>/`
+of the upload, hidden from the next look) or opens the shallowest project
+folder (a `.studio.json`, else a `.jl` calling `Model`). HTTP.jl reads a
+request's body before the handler sees it, so the size limit guards the
+disk, not memory. The project `.zip` is generated from the document (as a
+save would write it) plus the data files of its folder; data named above
+the folder (`../inputs.xlsx`) moves the project down in the archive so the
+relative paths still hold.
 
 **Saving under a new name.** `save` with `name` renames the model: the project
 `name`, the main file `<name>.jl`, the `<name> = Model(…)` object and the

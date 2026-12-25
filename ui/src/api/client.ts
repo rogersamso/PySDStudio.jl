@@ -34,6 +34,23 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+/** Send a file's bytes as the body (uploads: no JSON, no form encoding). */
+async function upload<T>(path: string, body: Blob): Promise<T> {
+  const res = await fetch(path, {
+    method: "POST", body,
+    headers: { "Content-Type": "application/octet-stream", Authorization: `Bearer ${token()}`, "X-Client": clientId },
+  });
+  const text = await res.text();
+  let data: { error?: string; details?: unknown } | null = null;
+  try { data = text ? JSON.parse(text) : null; } catch { /* a proxy's HTML page */ }
+  if (!res.ok) throw new ApiError(data?.error ?? (res.status === 413 ? "the file is too large" : res.statusText), res.status, data?.details);
+  return data as T;
+}
+
+/** What an upload answers: the batch (one folder of the workspace per upload), the files written in it. */
+export interface UploadAnswer { batch: string | null; folder: string; files: string[]; skipped: string[] }
+export interface FilesInfo { workspace: string; limit: number; extensions: string[] }
+
 export const api = {
   health: () => call<{ ok: boolean; version: string; pysd: string }>("GET", "/api/health"),
   project: () => call<Project>("GET", "/api/project"),
@@ -65,6 +82,16 @@ export const api = {
   deleteRun: (id: string) => call<{ ok: boolean }>("DELETE", `/api/runs/${id}`),
   exportUrl: (id: string, format: "csv" | "xlsx", layout?: "wide" | "long") =>
     `/api/runs/${id}/export?format=${format}${layout ? `&layout=${layout}` : ""}&token=${encodeURIComponent(token())}`,
+  filesInfo: () => call<FilesInfo>("GET", "/api/files/info"),
+  /** Upload one file (`name`: its path in a folder upload) into `batch` (a new one when absent), or a
+   *  data file into the open project's folder (`into: "project"`, an uploaded project only). */
+  upload: (file: Blob, name: string, opts: { batch?: string; into?: "project" } = {}) =>
+    upload<UploadAnswer>(`/api/files/upload?name=${encodeURIComponent(name)}` +
+      (opts.batch ? `&batch=${opts.batch}` : "") + (opts.into ? `&into=${opts.into}` : ""), file),
+  /** Open or import what an upload holds (`file`: one of several models or projects in it). */
+  openUpload: (batch: string, file?: string) => call<Project>("POST", "/api/files/open", { batch, file }),
+  /** The project as a .zip (a link: the token goes in the query). */
+  projectZipUrl: () => `/api/project/export?token=${encodeURIComponent(token())}`,
   listDir: (path?: string) =>
     call<{ path: string; entries: { name: string; dir: boolean }[] }>(
       "GET", `/api/fs/list?path=${encodeURIComponent(path ?? "")}`),

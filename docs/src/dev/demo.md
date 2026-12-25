@@ -102,6 +102,15 @@ side panel starts hidden: tap **‹ Panel** at the right edge of the map for
 the Inspector. In the file dialogs one tap on a file opens it (no
 double tap).
 
+The tablet's files aren't on the laptop: **Upload** in the toolbar sends a
+model, a project folder or `.zip`, or data files from the tablet to the
+laptop's engine (they land in `~/.pysdstudio/uploads` on the laptop and
+open from there), and **Download** saves the model as a `.zip` or a run's
+CSV on the tablet (see
+[Work from another device](../guide/import-export.md#Work-from-another-device:-upload-and-download)).
+To try it during the rehearsal: Download `teacup.zip` on the tablet, then
+Upload it again; the same model opens on both screens.
+
 **Fallback:** if the tunnel doesn't come up, skip the tablet; nothing else
 depends on it.
 

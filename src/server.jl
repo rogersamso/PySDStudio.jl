@@ -345,7 +345,9 @@ open the browser (`open`) at the UI. `path` opens a project folder (or its main
 `.jl`) first. Start Julia with threads (`julia -t auto`): with a single thread
 a run or an export blocks the editor until it ends, and `studio` warns once. With threads it
 also runs a tiny model in the background ([`PySDStudio.warmup`](@ref); `warmup = false` skips it),
-so the first run of your model is quicker. In a script (`wait`) it serves until interrupted; in the REPL it
+so the first run of your model is quicker. Files uploaded from the browser (a tablet reaching
+this engine) go into `workspace` (default `~/.pysdstudio/uploads`), each upload in a folder of
+its own; `upload_limit` is the largest file accepted, in bytes (default 100 MiB). In a script (`wait`) it serves until interrupted; in the REPL it
 returns the server ([`stop_studio`](@ref) stops it).
 
 ```julia
@@ -355,11 +357,13 @@ studio(path = "models/teacup")
 """
 function studio(; port::Integer = 8765, open::Bool = true, path = nothing, host::AbstractString = "127.0.0.1",
                 wait::Bool = !isinteractive(), token::AbstractString = randstring(RandomDevice(), 40),
-                warmup::Bool = true,
+                warmup::Bool = true, workspace::AbstractString = default_workspace(),
+                upload_limit::Integer = DEFAULT_UPLOAD_LIMIT,
                 info_file::Union{Nothing,AbstractString} = joinpath(homedir(), ".pysdstudio", "server.json"))
     _advise_threads()
     s = session()
     s.token = token
+    configure_files!(s; workspace, upload_limit)
     if path !== nothing
         set_project!(s, open_project(expanduser(path)))
     end
