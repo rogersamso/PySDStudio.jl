@@ -36,6 +36,12 @@ describe("shortcuts guard", () => {
     expect(new Set(Object.values(TOOL_KEYS)).size).toBe(Object.keys(TOOL_KEYS).length);
     expect(actionFor({ key: "Escape", target: body })).toEqual({ tool: "select" });
     expect(actionFor({ key: "x", target: body })).toBeNull();
+    // Ctrl/Cmd+D duplicates (not in the side and results panels); C, X, V are the browser's clipboard events
+    expect(actionFor({ key: "d", ctrlKey: true, target: body })).toBe("duplicate");
+    expect(actionFor({ key: "d", metaKey: true, target: el('<div class="app-toolbar"><button>b</button></div>', "button") })).toBe("duplicate");
+    expect(actionFor({ key: "d", ctrlKey: true, target: el('<div class="app-side"><button>b</button></div>', "button") })).toBeNull();
+    expect(actionFor({ key: "D", ctrlKey: true, shiftKey: true, target: body })).toBeNull();
+    for (const key of ["c", "x", "v"]) expect(actionFor({ key, ctrlKey: true, target: body })).toBeNull();
   });
   it("ignores everything but Ctrl+S while typing", () => {
     const input = el("<input>");
