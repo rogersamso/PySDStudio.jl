@@ -164,7 +164,11 @@ menu, the overview map, a tablet held upright); and the **demo flow**
 other, so a change that would break the demo fails here. `E2E_SHOTS` names a folder for the screenshots some journeys take
 (default `ui/test-results`); the guide's Tidy overlaps and Auto layout pictures come from there. The mock engine opens a project folder or a model file through the
 `.project.json` file next to it, which is how these models are "read" and
-"translated" without Julia.
+"translated" without Julia. A `.py` file opens the same way; a project with
+`backend: "python"` (`test/fixtures/teacup-python.project.json`, written by
+the engine from `test/fixtures/python/teacup.py`) is read-only in the mock as
+in the engine, and its Convert opens `<name>_dsl.project.json` next to the
+source model.
 
 ## Building `ui/dist`
 

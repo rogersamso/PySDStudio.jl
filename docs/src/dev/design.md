@@ -106,6 +106,9 @@ interface Project {
   layout: Layout;
   version: number;              // incremented by every operation
   dirty: boolean;               // unsaved changes
+  backend?: "julia" | "python"; // "python": a model translated by Python PySD, read-only (§8); absent = "julia"
+  python?: { file: string; source: string | null; pysdVersion: string | null; notes: string[] };
+                                // a Python model: its .py, the .mdl/XMILE next to it (or null), PySD's version, reader notes
 }
 ```
 
@@ -391,8 +394,9 @@ and download links can't send headers). JSON in and out. Errors: `{error: string
 | GET `/api/health` | | `{ok, version, pysd}` |
 | GET `/api/project` | | `Project` |
 | POST `/api/project/new` | `{name}` | `Project` |
-| POST `/api/project/open` | `{path}` (folder or main .jl) | `Project` |
+| POST `/api/project/open` | `{path}` (folder or main .jl, or a Python PySD `.py`: §8) | `Project` |
 | POST `/api/project/import` | `{path, into?}` (.mdl/.xmile/.stmx; folder to write) | `Project` |
+| POST `/api/project/convert` | | `Project` (a Python model → PySD.jl, §8; 409 without the source file) |
 | POST `/api/project/save` | `{path?, name?}` (`name`: Save as a new model name) | `{path, name, files: string[]}` |
 | GET `/api/project/code` | | `{files: {[relpath]: string}}` (what save would write) |
 | POST `/api/ops` | `{ops, baseVersion?}` | `{version, applied: Op[], patch, results?}` (§4) |
@@ -508,7 +512,9 @@ they are live and undoable:
 - copy: `copy_variables` (`/api/fragment`: the fragment as JSON text),
   `paste_fragment` (the `paste` op; reports renames and notes),
   `duplicate_variables` (both, in the open model)
-- project: `new_model`, `open_model`, `import_model`, `save_model`
+- project: `new_model`, `open_model` (also a Python PySD `.py`, read-only),
+  `import_model`, `save_model`, `convert_model` (a Python model → PySD.jl);
+  on a Python model the edit tools refuse with the way out (§8)
 - run: `run_model` (waits, returns summary: final values, min/max of key vars)
 - layout: new variables without a position are auto-placed by the UI (a new
   region with the two-phase layout, a variable in a drawn region next to its
@@ -518,14 +524,8 @@ they are live and undoable:
 ## 8. Releases
 
 - **R1 (demo end of 2026, release January):** everything above.
-- **R1, after the demo: Python PySD models.** Open a `.py` model translated by
-  Python PySD, read-only (`backend: "python"` on the project): the engine reads
-  its structure through a Python helper (`@component.add` metadata,
-  `depends_on`, `Integ`/stateful objects parsed with `ast`, `_subscript_dict`,
-  `_modules.json` → groups) without running it, and runs it with
-  `model.run(params=…)`. Same map, lenses, modules and results panel; runs of
-  the Python and Julia versions of a model can be plotted together.
-  "Convert to PySD.jl": re-translate from the original .mdl/.xmile when found.
+- **R1, after the demo: Python PySD models.** Built (`src/pymodel.jl`,
+  `src/python/pysd_model.py`); described in "Python PySD models" below.
 - **R1.x: Python → DSL converter** (this repo, a Python `ast` script): maps the
   code PySD generates to the DSL (Integ → ∂t, stateful objects → smooth/delay/
   trend/…, if_then_else → ifelse, Hardcoded* → piecewise_linear, Ext* →
@@ -564,6 +564,75 @@ they are live and undoable:
 - **R3, state charts for agents:** agent behaviour drawn as states and
   transitions (rates, conditions, timeouts on the arrows), generating the
   Agents.jl step rules; the code stays editable.
+
+### Python PySD models
+
+A `.py` model translated by Python PySD opens read-only: the Project has
+`backend: "python"` and `python: {file, source, pysdVersion, notes}`
+(§3.1).
+
+- **Reading.** `POST /api/project/open` with a `.py` path runs the helper
+  `src/python/pysd_model.py structure <file>` (Python's `ast`, standard
+  library only: PySD needn't be installed, and the model is never run). It
+  reads every `@component.add(...)` function (name, units, limits,
+  subscripts, comp_type/comp_subtype, depends_on/other_deps, docstring, the
+  returned expression), the module-level objects (`Integ`, `Smooth`,
+  `Delay*`, `Trend`, `SampleIfTrue`, `Forecast`, `Initial`,
+  `HardcodedLookups`, `Ext*`), `_subscript_dict` (or
+  `_subscripts_<name>.json`), `_control_vars`, and the module files of
+  `modules_<name>/_modules.json`. The engine maps it onto the same document:
+  Integ → `stock` (`initialValue`; `inflows`/`outflows` when the rate is a
+  plain sum/difference of auxiliaries of its component, which become
+  `flow`s, else `rate`), Initial → `initial`, Constant → `parameter`,
+  Lookup → `lookup` (`piecewise_linear(x => y, …)` for plain lists), Data
+  → `data`, other statefuls → `auxiliary` with `extra.operators`,
+  Auxiliary → `auxiliary`. Ids and names are PySD's Python identifiers,
+  `title` the original name, `deps` from `depends_on` (through
+  `other_deps` for statefuls), `extra.python` = `{type, subtype, object}`.
+  Expressions are Python, made readable (`x()` → `x`, `__data["time"]()`
+  → `time`, `xr.DataArray(v, coords, dims)` → `v`). Subscript ranges become
+  dimensions with Julia-friendly names (`description` = the original name;
+  `subrangeOf` when another range holds all the elements); element labels
+  stay as written. Modules: one component per leaf module (id
+  `<path>_view`, `title` the leaf, `group` the parents, `file` its `.py`),
+  plus one for the main file when it defines variables. Time: start, stop,
+  dt and saveat from `_control_vars` (saveat `time_step()` → dt), unit
+  from the time step's units. `doc.numerics = "python"`.
+- **Layout.** `<name>.studio.json` next to the `.py` when it is there;
+  else, when the source `.mdl`/XMILE (same name, next to it) is there,
+  `layout_from_source` of that file; else none (the UI places it).
+- **Read-only.** `apply_ops!` refuses (409) any batch holding an operation
+  other than `layout`, `setLenses`, `setStories`; `/api/fragment` refuses
+  (Python equations must not travel into Julia models); `save` writes only
+  the layout file next to the `.py` (409 for another folder or name);
+  `/api/project/code` answers the `.py` files; `/api/check` answers ok with
+  an info diagnostic (it doesn't build). The UI: a banner under the toolbar
+  (what it is, Convert or why not), drawing tools, Save as, Cut, Copy,
+  Paste and Duplicate disabled, the side panel's controls disabled except
+  navigation (`panels/readOnlyFields.ts`), every equation editor read-only
+  and without the name check, the store refusing editing operations
+  before they're sent.
+- **Runs.** `submit_run` on a Python project queues a job that runs
+  `pysd_model.py run <file> <request.json> <results.json>`: `pysd.load`,
+  `model.run(params, return_columns, flatten_output = False, final_time,
+  time_step, saveper, initial_condition)` (params: numbers, or the numbers
+  of an array first dimension slowest, made into an `xarray.DataArray`);
+  the results (time; per variable dims, element labels and values) become
+  a `PyResults`, which has the methods `run_variables`, `run_series`,
+  `result_elements`, `export_table` and `export_long_csv`, so series and
+  exports work as for Julia runs. Run records carry `backend`
+  (`"python"`/`"julia"`); Python runs are named "Run N (Python)". Excel
+  `inputs` are refused (the model reads its own files).
+- **Convert to PySD.jl.** `POST /api/project/convert`: `import_model` of
+  `python.source` (re-checked on disk), then `set_project!(…; keep_runs =
+  true)`. Without a source: 409 explaining what to do. Comparing:
+  `set_project!` also keeps the runs when the new project has the same
+  name and the other backend (opening the `.py` after its PySD.jl version
+  or the other way round), so runs of both plot together (variables
+  match by id; array element labels may differ).
+- **Not mapped:** macros (PySD's `Macro` objects and their modules),
+  `Time` and the control variables (they are the time settings);
+  external objects and subscripted lookups show their call, not a table.
 
 ## 9. Conventions
 

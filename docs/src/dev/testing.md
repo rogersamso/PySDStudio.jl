@@ -21,7 +21,12 @@ Pkg.test(coverage = true)     # the same, writing a src/*.cov file per source fi
 The import tests and the round trip over the corpus (`test/models`) need Python
 PySD with the Julia builder (PySD 3.15 or newer). Point the tests to it with
 `PYSDSTUDIO_PYTHON` (the Python executable) and, for a source checkout,
-`PYSDSTUDIO_PYTHONPATH`; without them those tests are skipped.
+`PYSDSTUDIO_PYTHONPATH`; without them those tests are skipped. The Python
+PySD model tests (`test/test_pymodel.jl`) read the `.py` fixtures of
+`test/fixtures/python` with any Python 3, run them when that Python has PySD,
+and convert them when it has the Julia builder; each part is skipped (with a
+warning) when it can't run. `test/fixtures/python/regenerate.py` writes those
+fixtures again from the test models.
 
 After a run with coverage, `test/coverage.jl` prints a table of covered lines
 per file, writes `coverage/lcov.info` and fails when a file is under 85 %

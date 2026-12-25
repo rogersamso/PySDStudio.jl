@@ -121,7 +121,7 @@ The first buttons of the toolbar work on files:
 | Button | What it does |
 |---|---|
 | New model | Asks for a model name (a Julia name: letters, digits and `_`, not starting with a digit) and starts an empty model. |
-| Open… | Opens a project folder, or its main `.jl` file. |
+| Open… | Opens a project folder, or its main `.jl` file; or a Python PySD model (`.py`), read-only ([Import and export](import-export.md#Open-a-Python-PySD-model)). |
 | Import .mdl / XMILE… | Translates a model from another SD tool into a new project (see [Import and export](import-export.md)). |
 | Save | Saves the model (Ctrl+S). |
 | Save as… | Saves the model into a new project folder, optionally under a new name. |

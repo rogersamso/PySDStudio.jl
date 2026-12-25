@@ -35,3 +35,15 @@ s = PySDStudio.session()
 f = fragment(s.project, ["population", "births"])
 PySDStudio.apply_ops!(s, [Dict("op" => "paste", "fragment" => f, "at" => Dict("x" => 400, "y" => 300))])
 ```
+
+## Python PySD models
+
+A model translated by Python PySD (a `.py` file) opens read-only; see
+[Import and export](../guide/import-export.md#Open-a-Python-PySD-model) and the
+[design](../dev/design.md), section 8.
+
+```@docs
+PySDStudio.read_python_project
+PySDStudio.python_structure
+PySDStudio.run_python
+```

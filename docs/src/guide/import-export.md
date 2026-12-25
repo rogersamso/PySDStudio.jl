@@ -30,7 +30,8 @@ studio()
 ```
 
 or in the terminal before starting Julia. Python is only needed for
-importing; drawing, editing and running don't use it.
+importing and for Python PySD models (below); drawing, editing and
+running PySD.jl models don't use it.
 
 ### Import a model
 
@@ -97,6 +98,99 @@ written: `for` loops inside `@equations` are read as the equations they
 produce, and components written as functions are read as the equation sets
 they produce. Saving writes them out that way.
 
+## Open a Python PySD model
+
+Python PySD translates `.mdl` and XMILE models into Python code: a `.py`
+file (plus a `modules_<name>` folder when the model was split into its
+views). PySDStudio can open such a file to look at the model and run it,
+without converting it first.
+
+1. Click **Open…** in the toolbar.
+2. Find the `.py` file (the dialog lists `.py` files next to project
+   folders and `.jl` files) and double-click it.
+
+![A Python PySD model, open read-only](../assets/guide/python-model.png)
+
+The model opens **read-only**: a banner under the toolbar says so.
+
+### What you can do with it
+
+- **Explore it**: the map, lenses, the navigator and modules work as for
+  any model. Stocks, flows, auxiliaries, constants and lookups are drawn
+  as usual; the links come from the dependencies PySD recorded. A model
+  split into views shows each view as a component, grouped into modules
+  and submodules as PySD's folders are.
+- **Read the equations**: the inspector shows each variable's equation,
+  unit, limits and description, as Python code the way PySD wrote it
+  (with `teacup_temperature` instead of `teacup_temperature()`). The
+  **Code** button shows the `.py` files.
+- **Run it**: **Run** runs it with Python PySD, and the results go to the
+  results panel as usual (the run's name ends in "(Python)" and it has a
+  small *Py* tag). Sliders work for the constants that have limits, and
+  you can export the results to CSV or Excel.
+- **Arrange it**: you can move things on the map and make lenses.
+  **Save** then writes only the layout, to `<name>.studio.json` next to
+  the `.py` file, so the arrangement is there the next time you open it.
+  When the original `.mdl` or XMILE file is next to the `.py`, the first
+  opening lays the map out from that model's own diagram.
+
+### What you can't do
+
+You can't change the model: the drawing tools are switched off, the
+inspector's fields are greyed out, and Delete, Cut, Copy, Paste and
+Duplicate do nothing (a message says why). **Save as** is off too: a
+Python model can only be saved as a PySD.jl project after converting it.
+
+Running needs Python with **PySD** installed (`PYSDSTUDIO_PYTHON`, as for
+importing, above). Reading the model needs only Python itself: the editor
+reads the code without running it.
+
+### Convert to PySD.jl
+
+To edit the model, convert it: click **Convert to PySD.jl** in the banner.
+PySDStudio translates the **original model** (the `.mdl` or XMILE file the
+`.py` was made from) again, exactly as **Import .mdl / XMILE** does, and
+opens the result, which you can edit and save.
+
+- This works when the original file is **next to the `.py` file, with the
+  same name** (`teacup.py` and `teacup.mdl`). If it isn't there, the
+  banner says so instead of offering the button: put the original model
+  there and open the `.py` again, or import the original model directly.
+- PySDStudio can't translate Python code itself yet, so a `.py` file whose
+  original model is lost can be explored and run, but not converted.
+
+### Compare the Python and Julia versions
+
+The runs you made with the Python model **stay** after converting, so
+you can run the PySD.jl version and plot both together: tick the Python
+run's box in the runs list to overlay it on the newest run. The runs also
+stay when you open the `.py` file again after its PySD.jl version (the two
+have the same model name). Opening any other model clears them, as
+always.
+
+Variables are matched by name. A scalar variable has the same name in
+both versions; the elements of an array may be named differently (the
+Python model keeps the original names, "Entry 1", where the Julia model
+may use `entry_1`), so for arrays the plot can show the two runs as
+separate lines.
+
+### What is shown, and what isn't
+
+- Stocks (PySD's integrals) with their initial value and their flows,
+  when the stock's rate is a sum and difference of auxiliaries; otherwise
+  the stock keeps its rate as an expression and has no pipes.
+- Smooth, delay, trend, forecast and sample-if-true variables are drawn
+  as auxiliaries with a badge for the operator; their equations show the
+  operator and its arguments.
+- Lookups written in the model show their points (and the lookup's chart
+  in the inspector); lookups and data read from Excel files show the call
+  that reads them.
+- Subscript ranges become dimensions (a range whose elements another one
+  holds is shown as a subrange of it).
+- Macros and the "Time" and control variables (initial and final time,
+  time step, saving interval) are not drawn: the time settings are in the
+  Model tab.
+
 ## Save as PySD.jl code
 
 **Save** and **Save as…** write the model as PySD.jl DSL code (see
@@ -131,6 +225,7 @@ The `.studio.json` file isn't needed to run the model; PySD.jl ignores it.
 ## Current limitations
 
 - Export to XMILE is planned for a later release.
-- Opening `.py` models translated by Python PySD is planned.
+- Python PySD models (`.py`) open read-only; converting them needs the
+  original `.mdl`/XMILE file next to them.
 - Imports always go into a new `<name>_studio` folder next to the model;
   the interface can't choose another folder yet.
