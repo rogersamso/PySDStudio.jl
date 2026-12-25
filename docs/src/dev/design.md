@@ -36,9 +36,10 @@ mcp/                   MCP server (TypeScript, @modelcontextprotocol/sdk, stdio)
 docs/                  documentation site (Documenter): docs/src = guide, reference, this file
 ```
 
-The engine serves `ui/dist` at `/`. A release ships `ui/dist` inside the
-package (built in CI), so users need Julia only. Node is needed to develop the
-UI and to run the MCP server (`npx pysdstudio-mcp`).
+The engine serves the built UI at `/`: `ui/dist` of a checkout, or the release
+assets, which an installed package downloads as a lazy artifact on the first
+start (see [Releases](release.md)), so users need Julia only. Node is needed to
+develop the UI and to run the MCP server (a single file in the same assets).
 
 ## 2. Files on disk: a project folder
 

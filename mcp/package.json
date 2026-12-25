@@ -1,10 +1,11 @@
 {
   "name": "pysdstudio-mcp",
-  "version": "0.1.0",
+  "version": "0.1.0-dev",
   "description": "MCP server for PySDStudio: lets Claude or Codex build and run stock-and-flow models in the open app",
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "bundle": "rolldown src/index.ts --platform node --format esm --no-codeSplitting --minify --file dist/pysdstudio-mcp.mjs",
     "test": "vitest run",
     "prepare": "tsc -p tsconfig.json",
     "start": "node dist/index.js"
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
+    "rolldown": "^1.5.1",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },

@@ -9,18 +9,27 @@ and you can undo it there (Ctrl+Z) like your own edits.
 Claude / Codex ──stdio── pysdstudio-mcp ──HTTP── PySDStudio engine ──events── your browser
 ```
 
-## Install and build
+## Install
 
-You need Node.js 20 or newer.
+You need Node.js 20 or newer. The server is one self-contained JavaScript file:
+
+- **With PySDStudio installed in Julia** (the usual way): the file comes with the release
+  assets, downloaded on the first `studio()`. `PySDStudio.mcp_config()` prints the commands
+  below with its path filled in; `PySDStudio.mcp_server()` returns the path.
+- **Without Julia's copy**: download `pysdstudio-mcp-<version>.mjs` from the
+  [releases](https://github.com/rogersamso/PySDStudio.jl/releases) (the `assets-v…` release of a
+  version) and run it with `node`.
+- **From a checkout** (development):
 
 ```sh
 cd mcp
-npm install        # also builds dist/ (prepare script)
+npm install        # also builds dist/index.js (prepare script)
 npm run build      # rebuild after changes
+npm run bundle     # the single-file dist/pysdstudio-mcp.mjs of the releases
 npm test           # starts the mock engine on a free port and calls every tool
 ```
 
-Later, once published: `npx -y pysdstudio-mcp`.
+It isn't published on npm.
 
 ## How it finds the app
 
@@ -37,7 +46,8 @@ on every call, so restarting the app is fine. To point somewhere else, set
 
 ## Configure your client
 
-Replace `/path/to/PySDStudio.jl` with your checkout.
+Replace `/path/to/PySDStudio.jl/mcp/dist/index.js` with the path of your server file
+(`PySDStudio.mcp_server()` in Julia), or of your checkout's build.
 
 ### Claude Code
 
@@ -45,8 +55,6 @@ Replace `/path/to/PySDStudio.jl` with your checkout.
 claude mcp add --transport stdio pysdstudio -- node /path/to/PySDStudio.jl/mcp/dist/index.js
 # for all your projects:
 claude mcp add --transport stdio --scope user pysdstudio -- node /path/to/PySDStudio.jl/mcp/dist/index.js
-# once published on npm:
-claude mcp add --transport stdio pysdstudio -- npx -y pysdstudio-mcp
 # a fixed engine instead of ~/.pysdstudio/server.json (put an option between --env and the name):
 claude mcp add --env PYSDSTUDIO_URL=http://127.0.0.1:8765 --env PYSDSTUDIO_TOKEN=… --transport stdio pysdstudio \
   -- node /path/to/PySDStudio.jl/mcp/dist/index.js

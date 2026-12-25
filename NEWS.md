@@ -1,0 +1,50 @@
+# News
+
+What changes for you in each release of PySDStudio. The newest release comes first.
+
+## 0.1.0 (January 2027)
+
+The first release. PySDStudio is a stock-and-flow editor for
+[PySD.jl](https://github.com/SDXorg/PySD.jl) models that runs in your browser,
+started from Julia with `studio()`.
+
+### Installing
+
+- Julia 1.11 or later is all you need to draw, edit and run models. The
+  ready-built editor is downloaded once, on the first `studio()`, and checked
+  against the checksum recorded in the release. No Node.js, no npm.
+- PySD.jl and PySDStudio are installed from GitHub until they are in Julia's
+  General registry (see the
+  [Getting started](https://rogersamso.github.io/PySDStudio.jl/dev/guide/getting-started/)
+  guide).
+- Importing `.mdl` and XMILE models needs Python with PySD 3.15 or later.
+- The MCP server for AI assistants comes with the editor; it needs Node.js 20
+  or later. `PySDStudio.mcp_config()` prints how to register it with Claude
+  Code, Claude Desktop or Codex.
+
+### What you can do
+
+- Draw the whole model on one map: stocks, flows with valves and clouds,
+  auxiliaries, parameters, lookups and links. Each equation set is a region;
+  regions group into modules and submodules, with zoom levels that fold them
+  into labelled boxes.
+- Write equations in Julia, with completion of names, functions and units and
+  a live check of unknown names. Units, dimensions (arrays), lookups and Excel
+  inputs have their own editors.
+- Lenses (what drives a variable, what it drives, paths, filters) and stories
+  show parts of the model with their own layout, without moving the map.
+- Run with one click, plot and tabulate results, compare runs, try parameter
+  values with sliders, and replay the last run on the map. Export results to
+  CSV or XLSX.
+- Import `.mdl` and XMILE models with their diagram layout.
+- Models are saved as plain PySD.jl code. An unchanged model saves to the same
+  bytes, so project folders work well with git.
+- Undo and redo every edit, also the edits of an AI assistant. Undoing back to
+  the model as it was opened or last saved clears "unsaved changes" again.
+- An optional autosave, a light and a dark theme, and a touch-friendly layout
+  for tablets.
+
+### Known limitations
+
+- One model is open at a time in an editor.
+- The Open, Import and Save as dialogs only browse your home folder.

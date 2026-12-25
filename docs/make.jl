@@ -47,6 +47,7 @@ makedocs(;
             "Tests and coverage" => "dev/testing.md",
             "Corpus round trip" => "dev/corpus.md",
             "Demo script" => "dev/demo.md",
+            "Releases" => "dev/release.md",
         ],
     ],
     checkdocs = :exports,

@@ -13,9 +13,15 @@ SD tools can be imported with their diagrams.
 
 ```julia
 using Pkg
-Pkg.develop(path = "path/to/PySD.jl")         # not registered yet
-Pkg.develop(path = "path/to/PySDStudio.jl")   # then build the UI once: cd ui && npm install && npm run build
+Pkg.develop(url = "https://github.com/SDXorg/PySD.jl")                        # not registered yet
+Pkg.add(url = "https://github.com/rogersamso/PySDStudio.jl", rev = "v0.1.0")
 ```
+
+You need Julia 1.11 or later, nothing else: the first `studio()` downloads the
+ready-built editor once. (A source checkout builds it with Node.js instead:
+`cd ui && npm ci && npm run build`.) Importing .mdl/XMILE models also needs
+Python PySD 3.15+; the MCP server needs Node.js 20+. See
+[Getting started](https://rogersamso.github.io/PySDStudio.jl/dev/guide/getting-started/).
 
 Start Julia with threads (`julia -t auto`; on Julia 1.11 `julia -t auto,1`),
 so that runs and exports don't freeze the editor, then:
@@ -48,7 +54,8 @@ the [user guide](https://rogersamso.github.io/PySDStudio.jl/dev/guide/getting-st
 the Julia API and developer notes (design, UI development). Its sources are in
 [docs/src](docs/src).
 
-**Status: early development.** The first release is planned for January 2027.
+**Status: early development.** The first release, 0.1.0, is planned for January 2027;
+see [NEWS.md](NEWS.md).
 
 Licence: MIT. The models in `test/models` come from the
 [SDXorg test-models](https://github.com/SDXorg/test-models) (MIT).

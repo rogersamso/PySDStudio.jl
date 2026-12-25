@@ -60,10 +60,17 @@ npx vitest run --coverage      # the same, with the coverage thresholds
   with coverage, and `test/coverage.jl` as the gate
 - **UI** on Linux, macOS and Windows: `tsc -b`, lint, unit tests (with the
   coverage thresholds on Linux)
-- **MCP server**: type check and tests with the coverage thresholds
+- **MCP server**: type check, tests with the coverage thresholds, and the
+  single-file bundle of the releases (`npm run bundle`)
 - **End-to-end**: Playwright with Chromium against the mock engine
 
 The coverage summaries are printed in the job logs; the HTML reports are
 uploaded as the artifacts `coverage-julia`, `coverage-ui` and `coverage-mcp`.
 PySD.jl is checked out next to the repository and dev'd, as for the docs
 (`docs.yml`), since it isn't registered yet.
+
+The engine's suite also checks the release side (`test/test_release.jl`):
+that the versions in `Project.toml`, `ui/` and `mcp/` agree, that every
+dependency has a `[compat]` bound, and the release assets' packing, download
+and fallbacks (see [Releases](release.md)). The release workflow
+(`release.yml`) only runs when started by hand or by an `assets-v*` tag.

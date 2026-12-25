@@ -25,9 +25,48 @@ The tools it gets:
 
 ## Set it up
 
-The MCP server needs Node.js 20 or newer. You build it once and register it
-with your assistant; the steps for Claude Code, Claude Desktop and Codex
-are in
+The MCP server is a single JavaScript file that comes with PySDStudio
+(it is downloaded with the web page on the first `studio()`). It needs
+**Node.js 20 or newer**: install it from [nodejs.org](https://nodejs.org),
+then check in a terminal that `node --version` says v20 or more.
+
+Julia tells you where the file is and how to register it with your
+assistant, with the path already filled in:
+
+```julia
+using PySDStudio
+PySDStudio.mcp_config()
+```
+
+It prints something like this (with your own path):
+
+```
+The MCP server needs Node.js 20 or newer (https://nodejs.org).
+
+Claude Code:
+    claude mcp add --transport stdio --scope user pysdstudio -- node "/home/me/.julia/artifacts/3f…/mcp/pysdstudio-mcp.mjs"
+
+Codex CLI:
+    codex mcp add pysdstudio -- node "/home/me/.julia/artifacts/3f…/mcp/pysdstudio-mcp.mjs"
+
+Claude Desktop (Settings > Developer > Edit Config, then restart it):
+    {
+      "mcpServers": {
+        "pysdstudio": { "command": "node", "args": ["/home/me/.julia/artifacts/3f…/mcp/pysdstudio-mcp.mjs"] }
+      }
+    }
+```
+
+Run the line for your assistant in a terminal once. For Claude Desktop,
+add the `pysdstudio` entry under `mcpServers` in its configuration file
+(next to any servers already there) and restart it.
+`PySDStudio.mcp_server()` gives just the path. The path changes with each
+release: after updating PySDStudio, run `PySDStudio.mcp_config()` again
+and register the new path.
+
+The file is also attached to each release on GitHub
+(`pysdstudio-mcp-<version>.mjs`), for a computer without Julia's copy. More
+options (Codex's configuration file, a fixed engine address) are in
 [mcp/README.md](https://github.com/rogersamso/PySDStudio.jl/blob/main/mcp/README.md).
 
 Start the editor first (`using PySDStudio; studio()`). The MCP server finds

@@ -3,7 +3,8 @@
 The editor you see in the browser lives in `ui/`. It is a single-page web app
 that talks to the Julia engine over HTTP and Server-Sent Events (the API is
 section 5 of the [design](design.md)). Users never need Node: `studio()` serves
-the built UI from `ui/dist`. You need Node only to work on the UI itself.
+the built UI that comes with each release (see [Releases](release.md)), or
+`ui/dist` of a checkout. You need Node only to work on the UI itself.
 
 ## Stack
 
@@ -173,9 +174,11 @@ npm run build     # tsc -b, then vite build → ui/dist
 ```
 
 `studio()` serves `ui/dist` at `/` on the engine's port (default
-http://127.0.0.1:8765). Without it the engine answers "the UI isn't built".
-`ui/dist` is not committed; a release will ship it inside the package, built
-in CI, so that users need Julia only.
+http://127.0.0.1:8765). `ui/dist` comes before any downloaded release assets,
+so what you build is what you see. Without either, the engine starts anyway,
+warns, and the browser gets a page that says how to build the UI.
+`ui/dist` is not committed; releases ship it as a lazy artifact built by the
+release workflow (see [Releases](release.md)), so that users need Julia only.
 
 ## Layout of `ui/src`
 

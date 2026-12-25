@@ -23,18 +23,16 @@ studio()                          # opens the editor in your browser
 studio(path = "models/teacup")    # or open a project folder directly
 ```
 
-Neither PySDStudio nor PySD.jl is registered yet. Until the first release,
-install both from local checkouts, and build the UI once (this needs
-[Node.js](https://nodejs.org)):
+Neither PySDStudio nor PySD.jl is registered yet: install both from GitHub
+(Julia 1.11 or later; no Node.js or Python needed to draw and run models):
 
 ```julia
 using Pkg
-Pkg.develop(path = "path/to/PySD.jl")
-Pkg.develop(path = "path/to/PySDStudio.jl")
-run(Cmd(`npm install`; dir = "path/to/PySDStudio.jl/ui"))
-run(Cmd(`npm run build`; dir = "path/to/PySDStudio.jl/ui"))
+Pkg.develop(url = "https://github.com/SDXorg/PySD.jl")
+Pkg.add(url = "https://github.com/rogersamso/PySDStudio.jl", rev = "v0.1.0")
 ```
 
+The first `studio()` downloads the ready-built editor once.
 The [Getting started](guide/getting-started.md) guide walks through a first
 model.
 

@@ -10,7 +10,7 @@ import {
 } from "./format.js";
 import type { Component, Fragment, FunctionInfo, Op, OpsAnswer, PasteResult, Project, RunInfo, RunRecord, Series, Variable } from "./types.js";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.0-dev";
 
 export const INSTRUCTIONS = `PySDStudio is a stock-and-flow (system dynamics) model editor open in the user's browser.
 Every edit you make through these tools appears live on their canvas and is undoable (tool \`undo\`, or Ctrl+Z there).

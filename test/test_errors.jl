@@ -111,12 +111,12 @@ end
 
 @testset "the UI's files" begin
     s = P.Session()
-    made = !isdir(P.UI_DIST)
-    if made
-        mkpath(joinpath(P.UI_DIST, "assets"))
-        write(joinpath(P.UI_DIST, "index.html"), "<!doctype html><title>PySDStudio</title>")
-        write(joinpath(P.UI_DIST, "assets", "app-1.js"), "console.log(1)")
-    end
+    dist = mktempdir()                       # a built UI, wherever find_ui found it (test_release.jl: where)
+    mkpath(joinpath(dist, "assets"))
+    write(joinpath(dist, "index.html"), "<!doctype html><title>PySDStudio</title>")
+    write(joinpath(dist, "assets", "app-1.js"), "console.log(1)")
+    saved = P._UI[]
+    P._UI[] = P.UISource(dist, :env)
     try
         r = P.handle(s, HTTP.Request("GET", "/"))
         @test r.status == 200 && occursin("PySDStudio", bodytext(r))
@@ -124,16 +124,17 @@ end
         @test HTTP.header(r, "Content-Type") == "text/html; charset=utf-8"
         r = P.handle(s, HTTP.Request("GET", "/some/app/route"))        # the app's own routes get index.html
         @test r.status == 200
-        js = first(filter(endswith(".js"), readdir(joinpath(P.UI_DIST, "assets"))))
-        r = P.handle(s, HTTP.Request("GET", "/assets/$js"))
+        r = P.handle(s, HTTP.Request("GET", "/assets/app-1.js"))
         @test r.status == 200 && occursin("immutable", HTTP.header(r, "Cache-Control"))
         @test P.handle(s, HTTP.Request("GET", "/../Project.toml")).status == 404
+        # no UI anywhere: a page that says how to get one
+        rm(dist; recursive = true)
+        if P.find_ui(; download = false) === nothing
+            r = P.handle(s, HTTP.Request("GET", "/"))
+            @test r.status == 404 && occursin("web interface is missing", bodytext(r))
+        end
     finally
-        made && rm(P.UI_DIST; recursive = true)
-    end
-    if !isdir(P.UI_DIST)
-        r = P.handle(s, HTTP.Request("GET", "/"))
-        @test r.status == 404 && occursin("isn't built", bodytext(r))
+        P._UI[] = saved
     end
 end
 
