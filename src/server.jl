@@ -244,6 +244,7 @@ function save_project!(s::Session, path = nothing; name = nothing, by::AbstractS
         q["dirty"] = false
         q["version"] = p["version"] + 1
         s.project = q
+        s.saved = length(s.undo)
         (dir, q["name"], files, q["version"])
     end
     dir, newname, files, version = res

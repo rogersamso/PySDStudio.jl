@@ -146,8 +146,12 @@ function apply_ops!(s::Session, ops::AbstractVector; by::AbstractString = "?")
         else
             work["dirty"] = true
             patch["dirty"] = true
+            s.saved > length(s.undo) && (s.saved = -1)      # the saved state was undone: it goes with the redos
             push!(s.undo, before)
-            length(s.undo) > 500 && popfirst!(s.undo)
+            if length(s.undo) > 500
+                popfirst!(s.undo)
+                s.saved = s.saved > 0 ? s.saved - 1 : -1
+            end
             empty!(s.redo)
         end
         out = Dict{String,Any}("version" => work["version"], "applied" => ops, "patch" => patch)
@@ -208,7 +212,8 @@ end
     undo!(s::Session; by = "?") -> Dict
 
 Undo the last batch: `{version}`; emits an `ops` event with the inverse
-patch (and no ops). Nothing to undo: the version, unchanged.
+patch (and no ops). Nothing to undo: the version, unchanged. The patch's
+`dirty` is false when the project is back as it was saved or opened.
 """
 undo!(s::Session; by::AbstractString = "?") = _undo_redo!(s, s.undo, s.redo, by)
 
@@ -227,11 +232,11 @@ function _undo_redo!(s, from, to, by)
         push!(to, current)
         new = snapshot(prev)
         new["version"] = current["version"] + 1
-        new["dirty"] = true
+        new["dirty"] = length(s.undo) != s.saved         # back at the saved state: clean again
         new["path"] = current["path"]
         new["name"] = current["name"]
         patch = diff_patch(current, new)
-        patch["dirty"] = true
+        patch["dirty"] = new["dirty"]
         s.project = new
         (new["version"], patch)
     end

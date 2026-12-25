@@ -98,6 +98,17 @@ describe("project events", () => {
     const p = useProject.getState().project!;
     expect([p.name, p.path, p.dirty, p.version]).toEqual(["cup2", "/home/u/cup2", false, 6]);
   });
+
+  it("an undo back to the saved state is clean again but not a new save", () => {
+    useProject.setState({ savedAt: 1000 });
+    onEvent({ type: "ops", ops: [], version: 6, by: "ui", patch: { dirty: true } });
+    expect(useProject.getState().project!.dirty).toBe(true);
+    onEvent({ type: "ops", ops: [], version: 7, by: "ui", patch: { dirty: false } });
+    expect(useProject.getState().project!.dirty).toBe(false);
+    expect(useProject.getState().savedAt).toBe(1000);        // still "saved … ago" from the real save
+    onEvent({ type: "ops", ops: [], version: 8, by: "ui", patch: { dirty: false, path: "/p", name: "old" } });
+    expect(useProject.getState().savedAt).not.toBe(1000);
+  });
 });
 
 describe("pings", () => {
