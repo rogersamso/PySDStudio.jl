@@ -127,9 +127,10 @@ function xmile_row(name, project)
     end
     notes = String[]
     x = r.export
-    for n in x.notes
-        n["severity"] == "warning" && push!(notes, (haskey(n, "variable") ? "`$(n["variable"])`: " : "") * _xrt_short(n["message"]; n = 90))
-    end
+    warns = [(haskey(n, "variable") ? "`$(n["variable"])`: " : "") * _xrt_short(n["message"]; n = 80)
+             for n in x.notes if n["severity"] == "warning"]
+    append!(notes, first(warns, 3))
+    length(warns) > 3 && push!(notes, "and $(length(warns) - 3) more warnings")
     append!(notes, _xrt_short.(r.notes))
     res = !r.runs ? "n/a" : r.worst <= XMILE_RTOL && isempty(r.missing) ? "yes" : "no"
     r.runs && r.worst > 0 && push!(notes, "max rel diff $(round(r.worst; sigdigits = 3))" * (isempty(r.at) ? "" : " ($(r.at))"))

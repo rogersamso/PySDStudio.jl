@@ -276,10 +276,14 @@ Python PySD reads as `rem(x, m)` (they differ for negative values).
 
 The repository's tests export models, import the files again with Python
 PySD's XMILE translator (as **Import .mdl / XMILE…** does), run both and
-compare the results. The demo and test models give the same results after
-the round trip (the largest relative difference is 0, or a few
-billionths where Python's maths functions differ in the last digit); the
-table, with the corpus models, is in
+compare the results. On the last run, all 35 models tried (the repository's
+demo and test models, and the 28 test-set models Python PySD translates)
+were exported and imported again, and 27 gave the same results (the largest
+difference is a rounding error, 3 in 10¹⁶). The 4 that differ use what XMILE
+can't say (priority allocation, `sample_if_true`, subscript mappings,
+vector sorting: their warnings list them). Of the other 4, three don't run
+before the export either, and the fourth reads Excel data, which XMILE
+can't hold. The table is in
 [the corpus table](../dev/corpus.md#XMILE-export).
 
 From Julia:
