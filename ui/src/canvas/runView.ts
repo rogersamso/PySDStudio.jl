@@ -69,16 +69,16 @@ export function useRunViewSync() {
   const { data } = useSeries(runId, ids);
   // ranges over the whole run (independent of the cursor)
   const ranges = useMemo(() => {
-    const stocks = new Map<string, [number, number]>();
+    const own = new Map<string, [number, number]>();   // each series' range: what its noise is measured against
     let flowMax = 0;
     if (data) for (const id of ids) {
       const s = data.series[id];
       if (!s) continue;
       const r = range(s);
-      if (vars.get(id)?.kind === "stock") stocks.set(id, r);
-      else flowMax = Math.max(flowMax, Math.abs(r[0]), Math.abs(r[1]));
+      own.set(id, r);
+      if (vars.get(id)?.kind !== "stock") flowMax = Math.max(flowMax, Math.abs(r[0]), Math.abs(r[1]));
     }
-    return { stocks, flowMax };
+    return { own, flowMax };
   }, [data, ids, vars]);
 
   useEffect(() => {
@@ -95,13 +95,15 @@ export function useRunViewSync() {
       const raw = total(data.series[id], i);
       if (!v || raw === null) continue;
       if (v.kind === "stock") {
-        const r = ranges.stocks.get(id) ?? [raw, raw];
+        const r = ranges.own.get(id) ?? [raw, raw];
         const value = snapZero(raw, r[0], r[1]);       // a stock at 2.2e-16 is empty
         const level = stockLevel(value, r, v);
         const old = prev.stocks.get(id);
         stocks.set(id, old && old.value === value && old.level === level ? old : { value, level });
       } else {
-        const value = snapZero(raw, -ranges.flowMax, ranges.flowMax);
+        // against the flow's own range, not the largest flow's: a small flow next to a big one keeps its value
+        const r = ranges.own.get(id) ?? [raw, raw];
+        const value = snapZero(raw, r[0], r[1]);
         const width = ribbonWidth(value, ranges.flowMax);
         const old = prev.flows.get(id);
         flows.set(id, old && old.value === value && old.width === width ? old : { value, width });

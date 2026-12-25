@@ -51,6 +51,25 @@ describe("useRunViewSync", () => {
     expect(s.flows.get("drain")!.value).toBe(0);
     expect(s.stocks.get("tiny")!.value).toBe(3e-9);
   });
+  it("measures a flow's noise against its own run, not the largest flow's", () => {
+    const vars = [v("big", "flow"), v("small", "flow"), v("settles", "flow")];
+    useProject.setState({ activeRun: "r1", vars: new Map(vars.map((x) => [x.id, x])) });
+    useCanvas.setState({ timeIndex: null });
+    series.data = {
+      time: [0, 1],
+      series: {
+        big: { "": [1e6, 2e6] },
+        small: { "": [2e-7, 1e-7] },          // real, if small: shown
+        settles: { "": [3, 4e-16] },          // noise next to its own scale: 0
+      },
+    };
+    renderHook(() => useRunViewSync());
+    const s = useRunView.getState();
+    expect(s.flows.get("small")!.value).toBe(1e-7);
+    expect(s.flows.get("settles")!.value).toBe(0);
+    expect(s.flows.get("big")!.width).toBe(RIBBON_MAX);
+    expect(s.flows.get("small")!.width).toBeCloseTo(RIBBON_MIN);
+  });
   it("no data: inactive", () => {
     series.data = null;
     renderHook(() => useRunViewSync());
