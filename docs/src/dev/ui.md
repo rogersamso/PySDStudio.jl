@@ -153,9 +153,11 @@ both are stopped when the tests end. The journeys: a new model with a stock and
 a flow drawn on the map, equations typed in the inspector, a run, its plot and
 its long CSV export; Open (a model without positions stays clean), Save as and
 Import through the file dialogs; the Initial and Data tools; Tidy overlaps (an
-imported diagram tidied once, undo, a selection); and a touch screen smoke
+imported diagram tidied once, undo, a selection); a touch screen smoke
 test (labels under the toolbar icons, tap to select, long-press for a node's
-menu). `E2E_SHOTS` names a folder for the screenshots some journeys take
+menu, the overview map, a tablet held upright); and the **demo flow**
+(`demo-flow.e2e.ts`), the steps of the [demo script](demo.md) one after the
+other, so a change that would break the demo fails here. `E2E_SHOTS` names a folder for the screenshots some journeys take
 (default `ui/test-results`); the guide's Tidy overlaps pictures come from there. The mock engine opens a project folder or a model file through the
 `.project.json` file next to it, which is how these models are "read" and
 "translated" without Julia.
