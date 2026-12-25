@@ -6,6 +6,7 @@ const DSL = joinpath(FIXTURES, "dsl")
 
 # the engine's own tests; the other parts add theirs to `test/` and here
 @testset "PySDStudio" begin
+    include("test_aqua.jl")
     include("test_deps.jl")
     include("test_document.jl")
     include("test_ops.jl")
