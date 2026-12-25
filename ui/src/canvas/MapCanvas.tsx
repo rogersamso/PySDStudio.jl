@@ -33,6 +33,7 @@ import { deleteOps } from "./keys";
 import { swallowClickAfterLift, useTouchGestures, type LongPressHit } from "./useTouch";
 import { boxSelection, nodesInBox, toggleInSelection, type Pt } from "./touch";
 import { NodeMenu, type MenuItem, type MenuState } from "./NodeMenu";
+import { copySelection, cutSelection, duplicateSelection, pasteClipboard, registerMap } from "./copyPaste";
 
 const DEBUG = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
 
@@ -148,6 +149,8 @@ function MapInner() {
   }, []);
   useEffect(() => () => { if (hintTimer.current) clearTimeout(hintTimer.current); }, []);
   const closeMenu = useCallback(() => setMenu(null), []);
+  // what a copy or paste did (canvas state: the actions run outside the map)
+  useEffect(() => useCanvas.subscribe((st, prev) => { if (st.notice && st.notice !== prev.notice) say(st.notice.text); }), [say]);
 
   const selSet = useMemo(() => new Set(selection), [selection]);
   // regions near the viewport: only their contents go to React Flow (fluid with thousands of variables)
@@ -477,6 +480,9 @@ function MapInner() {
         useProject.getState().select([nodeId]);
         void tidyOverlapsSaying({ region: n.data.key }, say);
       } });
+      items.push({ label: "Copy region", hint: "The region and everything in it", onSelect: () => void copySelection([nodeId]) });
+      items.push({ label: "Duplicate region", onSelect: () => void duplicateSelection([nodeId]) });
+      items.push({ label: "Paste here", onSelect: () => void pasteClipboard(rf.screenToFlowPosition({ x: client.x, y: client.y })) });
     } else {
       const v = useProject.getState().vars.get(nodeId);
       if (!v) return;
@@ -490,6 +496,13 @@ function MapInner() {
         onSelect: () => { useProject.getState().select([nodeId]); slideArmed.current = nodeId; setHint("Drag the valve: it slides along its pipe"); },
       });
       const many = inSel && snapshot.length > 1;
+      // copy, cut, duplicate: the selection when the node is in it, else the node alone
+      const which = many ? snapshot : [nodeId];
+      const sel = () => { if (!many) useProject.getState().select([nodeId]); };
+      const n2 = many ? ` ${snapshot.length} selected` : "";
+      items.push({ label: `Copy${n2}`, onSelect: () => { sel(); void copySelection(which); } });
+      items.push({ label: `Cut${n2}`, onSelect: () => void cutSelection(which) });
+      items.push({ label: `Duplicate${n2}`, onSelect: () => void duplicateSelection(which) });
       items.push({ label: many ? `Delete ${snapshot.length} selected` : "Delete", danger: true,
         onSelect: () => { const ops = deleteOps(many ? snapshot : [nodeId]); if (ops.length) useProject.getState().send(ops); } });
     }
@@ -550,6 +563,42 @@ function MapInner() {
 
   useCanvasKeys(builder);
 
+  // copy and paste: where a paste goes (the pointer over the map, else the centre of the view) and
+  // the component there
+  const pointer = useRef<Pt | null>(null);
+  useEffect(() => registerMap({
+    anchor: (where) => {
+      const el = wrapper.current;
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const q = pointer.current;
+      const inside = where === "pointer" && q && q.x >= r.left && q.x <= r.right && q.y >= r.top && q.y <= r.bottom;
+      const c = inside ? q : { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      return rf.screenToFlowPosition(c);
+    },
+    target: (at) => {
+      const p = useProject.getState().project;
+      const sc = builder.current.scene;
+      if (!p) return {};
+      const { component, region } = componentAt(p, sc?.regionBoxes.values() ?? [], at, sc?.regionOfVar ?? new Map());
+      return { ...(component ? { component: component.id } : {}), ...(region ? { region } : {}) };
+    },
+  }), [rf]);
+  const onPointerMove = (e: React.PointerEvent) => { pointer.current = { x: e.clientX, y: e.clientY }; };
+  const onPointerLeave = () => { pointer.current = null; };
+
+  // right-click on the empty map: paste there
+  const onPaneContextMenu = useCallback((e: React.MouseEvent | MouseEvent) => {
+    e.preventDefault();
+    const el = wrapper.current;
+    if (!el || performance.now() - touch.lastTouch() < 1500) return;
+    const r = el.getBoundingClientRect();
+    const at = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+    const items: MenuItem[] = [{ label: "Paste here", onSelect: () => void pasteClipboard(at) }];
+    if (useProject.getState().selection.length) items.push({ label: "Duplicate selection", onSelect: () => void duplicateSelection() });
+    setMenu({ at: { x: e.clientX - r.left + 8, y: e.clientY - r.top + 8 }, title: "Map", items });
+  }, [rf, touch]);
+
   // keep the inverse zoom in a CSS variable: collapsed cards scale their text with it
   const onMove = useCallback((_: unknown, vp: { zoom: number }) => {
     if (!DEBUG.has("noinv")) wrapper.current?.style.setProperty("--inv-zoom", String(1 / vp.zoom));
@@ -582,6 +631,8 @@ function MapInner() {
       ref={wrapper}
       className={`sf-map tool-${tool}${detail ? " zoom-detail" : ""}${motion ? "" : " no-motion"}`}
       onPointerDownCapture={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerLeave={onPointerLeave}
       style={{ ["--inv-zoom" as string]: 1 }}
     >
       <ReactFlow<MapNode, MapEdge>
@@ -598,7 +649,7 @@ function MapInner() {
         onPaneClick={onPaneClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onNodeContextMenu={onNodeContextMenu}
-        onPaneContextMenu={(e) => e.preventDefault()}
+        onPaneContextMenu={onPaneContextMenu}
         onMove={onMove}
         onMoveEnd={onMoveEnd}
         nodeOrigin={[0.5, 0.5]}

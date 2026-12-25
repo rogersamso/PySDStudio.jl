@@ -11,6 +11,7 @@ import { save, undo, redo, confirmDiscard } from "./actions";
 import { FileDialog } from "./FileDialog";
 import { CodeView } from "./CodeView";
 import { RunButton } from "../results/RunButton";
+import { copySelection, cutSelection, duplicateSelection, pasteClipboard } from "../canvas/copyPaste";
 
 const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 const MOD = isMac ? "⌘" : "Ctrl+";
@@ -49,6 +50,7 @@ function Btn(props: {
 export function Toolbar() {
   const project = useProject((s) => s.project);
   const tool = useTool((s) => s.tool);
+  const selected = useProject((s) => s.selection.length > 0);
   const setTool = useTool((s) => s.setTool);
   const codeOpen = useUi((s) => s.codeOpen);
   const toggleCode = useUi((s) => s.toggleCode);
@@ -85,6 +87,12 @@ export function Toolbar() {
       <div className="tb-group">
         <Btn title={`Undo (${MOD}Z)`} short="Undo" onClick={() => void undo()} disabled={!project}><Icon.Undo /></Btn>
         <Btn title={`Redo (${MOD}Shift+Z / ${MOD}Y)`} short="Redo" onClick={() => void redo()} disabled={!project}><Icon.Redo /></Btn>
+      </div>
+      <div className="tb-group tb-edit" role="group" aria-label="Clipboard">
+        <Btn title={`Cut (${MOD}X)`} short="Cut" onClick={() => void cutSelection()} disabled={!project || !selected}><Icon.Cut /></Btn>
+        <Btn title={`Copy (${MOD}C)`} short="Copy" onClick={() => void copySelection()} disabled={!project || !selected}><Icon.Copy /></Btn>
+        <Btn title={`Paste (${MOD}V): in the middle of the view`} short="Paste" onClick={() => void pasteClipboard("centre")} disabled={!project}><Icon.Paste /></Btn>
+        <Btn title={`Duplicate (${MOD}D)`} short="Dup" onClick={() => void duplicateSelection()} disabled={!project || !selected}><Icon.Duplicate /></Btn>
       </div>
       <div className="tb-group tb-tools" role="radiogroup" aria-label="Canvas tools">
         {TOOLS.map((t) => (

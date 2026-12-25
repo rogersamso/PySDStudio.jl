@@ -112,8 +112,8 @@ components and modules.
 - Shift+drag on the map draws a selection box.
 - Click a region's title to select the region.
 - Right-click a variable (or long-press it on a touch screen) for its
-  menu: Rename, Add to selection or Remove from selection, Delete, and for
-  a flow's valve "Slide along its pipe".
+  menu: Rename, Add to selection or Remove from selection, Copy, Cut,
+  Duplicate, Delete, and for a flow's valve "Slide along its pipe".
 
 With several variables selected, the Inspector offers "Move to…" another
 component and "Delete all". "Delete all" removes the same things as the
@@ -229,6 +229,66 @@ Delete and Backspace do nothing while the keyboard is in the side panel,
 the toolbar or the results panel, so you can't delete a variable by
 accident while editing a field.
 
+## Copy, cut, paste and duplicate
+
+Select what you want to copy (variables, stocks, flows, a box of them, or a
+region by its title), then:
+
+| Keys | Toolbar | Action |
+|---|---|---|
+| Ctrl+C | Copy | Copy the selection |
+| Ctrl+X | Cut | Copy it, then delete it (as the Delete key does) |
+| Ctrl+V | Paste | Paste what you copied |
+| Ctrl+D | Duplicate | Paste a copy right next to the selection, without touching the clipboard |
+
+The same entries are in the menus: right-click (or long-press) a variable
+for Copy, Cut and Duplicate (of the selection when the variable is in it);
+a region's menu has Copy region, Duplicate region and Paste here; a
+right-click on an empty spot of the map gives Paste here.
+
+**Where a paste lands.** With Ctrl+V, at the mouse pointer when it is over
+the map; with the toolbar button, in the middle of the view; with Paste
+here, where you clicked. Pasting the same thing again at the same spot
+puts each copy a little further right and down, so they don't pile up.
+The pasted things go into the region (component) they land in, and they
+are selected, ready to be dragged somewhere else.
+
+**What a copy takes with it.** The variables with their equations, units,
+descriptions, limits and positions; the arrows between them; the
+dimensions they use (and, for a subrange, the dimension it belongs to);
+units the model defines itself. A copied region takes everything inside
+it and is pasted as a new region.
+
+**Names.** A name that is already taken gets the next free one:
+`population` becomes `population_2`, a copy of `population_2` becomes
+`population_3`, and a region titled "Teacup" becomes "Teacup 2". Equations
+inside the pasted things are rewritten to follow, so a copy of a stock and
+its flow use each other, not the originals. An equation that uses
+something you didn't copy keeps that name: it works when the model has a
+variable of that name, and otherwise the variable shows the usual "not a
+variable of the model" warning. The message over the map lists what was
+renamed and what is missing.
+
+**Flows and stocks.** A flow copied without its stock gets a cloud where
+the stock was. A stock copied without one of its flows leaves that flow
+out of its rate (copy them together to keep them connected).
+
+![A stock, its flow and a parameter pasted next to the originals: renamed, using each other, selected](../assets/guide/copy-paste.png)
+
+A paste is one step of the history: Ctrl+Z takes it all back. Cut followed
+by Undo puts back what you cut, and the cut copy stays on the clipboard.
+
+**Between models.** The copy goes to the computer's clipboard as text (a
+small JSON document), so you can paste it into another model: open the
+other model, in the same tab or another tab or window, and paste. If the
+model you paste into has a dimension of the same name with other elements,
+it keeps its own and the message says so.
+
+When the browser doesn't let the page use the clipboard (the app opened as
+`http://` from another computer on the network, for instance), Ctrl+C and
+Ctrl+V still work. The Copy and Paste buttons then use a copy the app keeps
+itself, shared by the tabs of the same app address.
+
 ## Undo and redo
 
 Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes (Cmd on a Mac), and the
@@ -334,8 +394,8 @@ The map works with fingers alone (a tablet with no keyboard and no mouse):
 | Tap | Select a stock, flow, variable, pipe, link or region title; tap empty space to clear the selection |
 | Drag (Select tool) | Move what is under the finger; on empty space, pan the map |
 | Two fingers | Pinch to zoom, move them together to pan, with any tool |
-| Long-press a variable | Its menu: Rename, Add to selection / Remove from selection, Delete; for a valve, Slide along its pipe |
-| Long-press a region's title or card | Select region, Zoom to it, Auto layout, Tidy overlaps |
+| Long-press a variable | Its menu: Rename, Add to selection / Remove from selection, Copy, Cut, Duplicate, Delete; for a valve, Slide along its pipe |
+| Long-press a region's title or card | Select region, Zoom to it, Auto layout, Tidy overlaps, Copy region, Duplicate region, Paste here |
 | Long-press empty space, then drag | Draw a selection box (the box starts once the hint "Drag to draw a selection box" shows) |
 | Tap (Stock, Auxiliary, Parameter, Lookup, Initial, Data tool) | Add one there |
 | Drag (Flow, Link or Region tool) | Draw, as with the mouse |
@@ -348,7 +408,11 @@ never gets in the way of drawing.
 
 ## Current limitations
 
-- No copy and paste of variables yet.
+- Paste takes model fragments only: Julia code (DSL text) on the
+  clipboard isn't read; add such code in the Code tab.
+- A variable of a named component pasted into another component keeps its
+  equations as they were: references to other components may need fixing
+  (the message lists them).
 - Regions can't be resized by hand (they grow when you drop a variable at
   their edge) or renamed on the map (use the Comps tab).
 - Variables are added one at a time with the mouse.

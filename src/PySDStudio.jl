@@ -17,6 +17,7 @@ include("document.jl")     # Model (PySD.jl) → document; open a project folder
 include("codegen.jl")      # document → DSL files; save
 include("deps.jl")         # expressions: dependencies, renames
 include("ops.jl")          # operations → patches, undo
+include("paste.jl")        # copy and paste: fragments, the paste operation
 include("check.jl")        # build the Model from the document, units, diagnostics
 include("functions.jl")    # function catalogue for autocompletion
 # Import, runs (import/runs agent)

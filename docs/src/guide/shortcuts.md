@@ -11,6 +11,10 @@ On a Mac, use Cmd (⌘) wherever this page says Ctrl.
 | Ctrl+Shift+Z or Ctrl+Y | Redo | As for undo. |
 | Ctrl+Enter | Run the model | Inside an equation or a code block: saves it, then runs. |
 | Delete or Backspace | Delete the selection | Variables (with their pipes, clouds and links) and empty regions. Not while the keyboard is in the side panel, the toolbar or the results panel. |
+| Ctrl+C | Copy the selection | To the clipboard, as text another model can paste. Not while typing, nor when text on the page is selected (then the text is copied). |
+| Ctrl+X | Cut the selection | Copy, then delete. |
+| Ctrl+V | Paste | At the mouse pointer over the map (else in the middle of the view); the pasted things are selected. |
+| Ctrl+D | Duplicate the selection | A copy next to it; the clipboard is left alone. |
 | / | Find a variable | Opens the search box on the map. |
 | Ctrl+Shift+F | Focus map | Hides the side and results panels so the map fills the window; again to bring them back. |
 
@@ -112,7 +116,8 @@ only Ctrl+S and the dialog's own keys work.
 | Drag (Link tool) | Use the first variable in the second one's equation |
 | Drag (Region tool) | Draw a new region |
 | Shift held when you click or release | Keep the tool for another one |
-| Right-click a variable, valve or region | Its menu (rename, add to or remove from the selection, slide a valve, delete; for a region: select, zoom to it, tidy up) |
+| Right-click a variable, valve or region | Its menu (rename, add to or remove from the selection, copy, cut, duplicate, slide a valve, delete; for a region: select, zoom to it, tidy up, copy, duplicate, paste here) |
+| Right-click an empty spot | Paste here (and Duplicate selection) |
 | Drag or scroll in the overview map | Pan or zoom the map |
 | Drag the time cursor | Choose the moment of the run shown in tanks and ribbons |
 
@@ -123,8 +128,9 @@ only Ctrl+S and the dialog's own keys work.
 | Tap | Select; on empty space, clear the selection |
 | Drag (Select tool) | Move a stock, variable, valve, cloud or region title; on empty space, pan |
 | Two fingers (any tool) | Pinch to zoom, move to pan |
-| Long-press a variable or valve | Its menu: Rename, Add to selection / Remove from selection, Slide along its pipe (valves), Delete |
-| Long-press a region's title or card | Select region, Zoom to it, Auto layout, Tidy overlaps |
+| Long-press a variable or valve | Its menu: Rename, Add to selection / Remove from selection, Copy, Cut, Duplicate, Slide along its pipe (valves), Delete |
+| Long-press a region's title or card | Select region, Zoom to it, Auto layout, Tidy overlaps, Copy region, Duplicate region, Paste here |
+| Toolbar Cut, Copy, Paste, Dup | The clipboard without a keyboard; Paste puts things in the middle of the view |
 | Long-press empty space, then drag | Selection box |
 | Tap (Stock, Auxiliary, Parameter, Lookup tool) | Add one there |
 | Drag (Flow, Link, Region tool) | Draw a flow, a link or a region |

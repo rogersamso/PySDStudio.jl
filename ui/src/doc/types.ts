@@ -135,6 +135,44 @@ export interface Layout {
 
 // ---- operations --------------------------------------------------------------
 
+// ---- copy and paste: a model fragment (design §3.5) ------------------------------
+
+/** What Copy puts on the clipboard (as JSON text) and the `paste` operation adds to a model.
+ *  Ids and components are the source model's; the paste renames what clashes. */
+export interface Fragment {
+  format: "pysdstudio-fragment/1";
+  /** the model it was copied from (information only) */
+  model?: string;
+  /** without deps/diagnostics; a stock lists only the flows copied with it */
+  variables: Variable[];
+  /** components copied whole (a selected region): pasted as new components */
+  components: Component[];
+  /** every dimension the variables use, subrange parents first */
+  dimensions: Dimension[];
+  /** custom units the variables' units name */
+  units: CustomUnit[];
+  /** keyed by source ids; a flow whose stock stayed behind has a cloud where the stock was */
+  layout: {
+    nodes: Record<string, NodeLayout>;
+    flows: Record<string, FlowLayout>;
+    clouds: Record<string, Point>;
+    links: Record<string, LinkLayout>;
+    regions: Record<string, Region>;
+  };
+}
+
+/** The `paste` operation's answer (in `results` of POST /api/ops). */
+export interface PasteResult {
+  /** the new variables' ids, in the fragment's order */
+  ids: string[];
+  /** the new components' ids */
+  components: string[];
+  /** source id → new id, for the variables that got another id */
+  renamed: Record<string, string>;
+  /** what the user should know: names not in this model, dimensions/units kept, flows left out */
+  notes: { severity: "warning" | "info"; message: string }[];
+}
+
 export type Op =
   | { op: "addVariable"; variable: Variable; layout?: NodeLayout }
   | { op: "updateVariable"; id: string; set: Partial<Omit<Variable, "id" | "deps" | "diagnostics">> }
@@ -171,7 +209,15 @@ export type Op =
   | { op: "setLenses"; lenses: Lens[] }
   | { op: "setStories"; stories: Story[] }
   /** components without a group whose titles start with a module ("CLIMATE-Carbon cycle"): group + title from it (§3.4) */
-  | { op: "groupByTitlePrefix"; seps?: string[] };
+  | { op: "groupByTitlePrefix"; seps?: string[] }
+  /** add a fragment: variables go to `component` (default the first; a copied component's to a new one),
+   *  their nodes to layout `region` (a view region) when given; the fragment's centre lands on `at`
+   *  (default: 40 px right and down of where it was). Answers a PasteResult. */
+  | { op: "paste"; fragment: Fragment; component?: string; region?: string; at?: Point };
+
+/** The answer of POST /api/ops. `results`: one entry per operation (null for most), present when an
+ *  operation answers something (`paste`: a PasteResult). */
+export interface OpsAnswer { version: number; applied: Op[]; patch: Patch; results?: (PasteResult | null)[] }
 
 // ---- API answers ---------------------------------------------------------------
 

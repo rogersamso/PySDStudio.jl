@@ -150,6 +150,12 @@ route!("POST", "/api/ops") do req, params, s
     apply_ops!(s, ops; by = client_id(req))
 end
 
+route!("POST", "/api/fragment") do req, params, s
+    ids = get(json_body(req), "ids", nothing)
+    ids isa AbstractVector || throw(ApiError(400, "give ids: the variables to copy (\"region:<key>\" for a whole region)"))
+    lock(() -> fragment(s.project, collect(Any, ids)), s.lock)
+end
+
 route!((req, params, s) -> undo!(s; by = client_id(req)), "POST", "/api/undo")
 route!((req, params, s) -> redo!(s; by = client_id(req)), "POST", "/api/redo")
 

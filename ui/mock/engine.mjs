@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { simulate, SimError } from "./sim.mjs";
+import { fragment, paste } from "./paste.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixture = process.argv[2] ?? path.join(here, "../../test/fixtures/teacup.project.json");
@@ -176,7 +177,32 @@ function apply(op, patch) {
       break;
     case "setLenses": L.lenses = op.lenses; patch.lenses = op.lenses; break;
     case "setStories": L.stories = op.stories; patch.stories = op.stories; break;
+    case "paste": {
+      const before = clone(project);
+      const result = paste(project, op);
+      for (const v of project.doc.variables) if (result.ids.includes(v.id)) {
+        recompute(v);
+        const unk = [...new Set([v.equation, v.value, v.rate, v.initialValue, ...(v.parts ?? []).map((x) => x.equation)].flatMap((e) => unknownNames(e, v.component)))];
+        if (unk.length) result.notes.push({ severity: "warning", message: `\`${v.id}\` uses ${unk.map((u) => `\`${u}\``).join(", ")}, not in this model` });
+      }
+      diffInto(patch, before, project);
+      return result;
+    }
     default: throw new Error(`mock engine: ${op.op} not implemented`);
+  }
+}
+
+// the patch from one project state to another (as the engine's diff_patch)
+function diffInto(patch, a, b) {
+  const by = (xs, k) => new Map(xs.map((x) => [x[k], x]));
+  for (const [name, key] of [["variables", "id"], ["components", "id"], ["dimensions", "name"], ["units", "symbol"]]) {
+    const ia = by(a.doc[name], key), ib = by(b.doc[name], key);
+    for (const k of ia.keys()) if (!ib.has(k)) (patch[name] ??= {})[k] = null;
+    for (const [k, y] of ib) if (JSON.stringify(ia.get(k)) !== JSON.stringify(y)) (patch[name] ??= {})[k] = y;
+  }
+  for (const m of ["nodes", "flows", "clouds", "regions", "links"]) {
+    for (const k of Object.keys(a.layout[m])) if (!(k in b.layout[m])) ((patch.layout ??= {})[m] ??= {})[k] = null;
+    for (const [k, y] of Object.entries(b.layout[m])) if (JSON.stringify(a.layout[m][k]) !== JSON.stringify(y)) ((patch.layout ??= {})[m] ??= {})[k] = y;
   }
 }
 
@@ -386,13 +412,14 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === "/api/ops") {
       const before = clone(project), patch = {};
-      try { for (const op of json.ops) apply(op, patch); } catch (e) { project = before; throw e; }
+      let results;
+      try { results = json.ops.map((op) => apply(op, patch) ?? null); } catch (e) { project = before; throw e; }
       // automatic layout (positions for unplaced nodes) is not an edit: no dirty, no undo
       const auto = json.ops.length > 0 && json.ops.every((op) => op.op === "layout" && op.auto === true);
       if (!auto) { undo.push(before); redo.length = 0; project.dirty = true; patch.dirty = true; }
       project.version += 1;
       emit("ops", { type: "ops", ops: json.ops, version: project.version, by, patch });
-      return send(res, 200, { version: project.version, applied: json.ops, patch });
+      return send(res, 200, { version: project.version, applied: json.ops, patch, ...(results.some((r) => r) ? { results } : {}) });
     }
     if (p === "/api/undo" || p === "/api/redo") {
       const [from, to] = p === "/api/undo" ? [undo, redo] : [redo, undo];
@@ -401,6 +428,10 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { version: project.version });
     }
     if (p === "/api/project/code") return send(res, 200, { files: generate() });
+    if (p === "/api/fragment") {
+      if (!Array.isArray(json.ids)) return send(res, 400, { error: "give ids" });
+      return send(res, 200, fragment(project, json.ids));
+    }
     if (p === "/api/project/save") {
       if (json.name != null && json.name !== project.name) {
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(json.name)) return send(res, 400, { error: "the model name must be a valid Julia name" });

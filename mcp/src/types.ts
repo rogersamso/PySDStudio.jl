@@ -26,7 +26,14 @@ export interface Project {
 }
 export type Op = { op: string; [k: string]: unknown };
 export interface Patch { variables?: Record<string, Variable | null>; [k: string]: unknown }
-export interface OpsAnswer { version: number; applied: Op[]; patch: Patch }
+/** The `paste` operation's answer (ui/src/doc/types.ts PasteResult). */
+export interface PasteResult {
+  ids: string[]; components: string[]; renamed: Record<string, string>;
+  notes: { severity: string; message: string }[];
+}
+export interface OpsAnswer { version: number; applied: Op[]; patch: Patch; results?: (PasteResult | null)[] }
+/** A model fragment (design §3.5): what copy_variables gives and paste_fragment takes. */
+export interface Fragment { format: string; model?: string; variables: Variable[]; components: Component[]; [k: string]: unknown }
 export type RunStatus = "queued" | "running" | "done" | "error" | "deleted";
 export interface RunRecord {
   id: string; name: string; status: RunStatus; createdAt: string;

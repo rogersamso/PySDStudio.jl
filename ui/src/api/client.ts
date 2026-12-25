@@ -1,6 +1,6 @@
 // HTTP client for the engine (docs/src/dev/design.md §5).
 import type {
-  FunctionInfo, Op, Patch, Project, RunRecord, RunVariables, Series, ServerEvent, Diagnostic, TimeSettings,
+  FunctionInfo, Op, OpsAnswer, Project, RunRecord, RunVariables, Series, ServerEvent, Diagnostic, TimeSettings,
 } from "../doc/types";
 
 function token(): string {
@@ -45,7 +45,7 @@ export const api = {
     call<{ path: string; name: string; files: string[] }>("POST", "/api/project/save", { path, name }),
   code: () => call<{ files: Record<string, string> }>("GET", "/api/project/code"),
   ops: (ops: Op[], baseVersion?: number) =>
-    call<{ version: number; applied: Op[]; patch: Patch }>("POST", "/api/ops", { ops, baseVersion }),
+    call<OpsAnswer>("POST", "/api/ops", { ops, baseVersion }),
   undo: () => call<{ version: number }>("POST", "/api/undo"),
   redo: () => call<{ version: number }>("POST", "/api/redo"),
   check: (units = true) =>
