@@ -17,7 +17,7 @@ Every edit you make through these tools appears live on their canvas and is undo
 
 System dynamics in brief:
 - stock: an accumulation (population, money, CO2 in the air). d/dt(stock) = inflows − outflows. Needs an initial value.
-- flow: a rate that fills or drains stocks (births, spending). Unit = stock unit / time unit (e.g. "person/yr").
+- flow: a rate that fills or drains stocks (births, spending). Unit = stock unit / time unit (e.g. "people/yr").
   A flow goes from a stock or a cloud (outside the model, null) to a stock or a cloud.
 - auxiliary: computed every step from other variables (e.g. birth_rate * population).
 - parameter: a constant (number or array). Give it limits [min, max, step] and the user gets a slider.
@@ -27,7 +27,9 @@ System dynamics in brief:
 Equations are Julia expressions: + - * / ^, \`ifelse(cond, a, b)\`, \`min(a, b)\`, \`max\`, \`exp\`, \`log\`,
 \`smooth(x, τ)\` (first-order smoothing), \`delay(x, τ)\`, \`x(t₀)\` (value of x at the start), \`t\` (current time),
 \`sum_over(x, dim)\` for arrays. Call list_functions for the full list.
-Units are Unitful strings: "kg", "kg/yr", "person", "1/yr", "°C", "" (dimensionless). Keep units consistent.
+Units are Unitful strings: "kg", "kg/yr", "people", "1/yr", "°C", "" (dimensionless). Keep units consistent.
+Unitful and PySD.jl know the physical units plus people, dollar and month. Any other unit ("animal", "widget",
+"task") must be declared first with add_unit, or the model doesn't build.
 Names are Julia identifiers in snake_case (\`prey_births\`). A variable's id is its name, or "component.name" when
 it lives in a named (namespaced) component; refer to other variables by id in equations.
 
@@ -51,7 +53,7 @@ function errorText(e: unknown): string {
 const numOrExpr = z.union([z.number(), z.string()]);
 const limitsSchema = z.array(z.number().nullable()).min(2).max(3)
   .describe("[min, max] or [min, max, step]; null = unbounded. Parameters with limits get a slider in the UI.");
-const unitSchema = z.string().describe('Unitful unit string, e.g. "person", "kg/yr", "1/yr", "" for dimensionless.');
+const unitSchema = z.string().describe('Unitful unit string, e.g. "people", "kg/yr", "1/yr", "" for dimensionless. Other units: add_unit first.');
 const componentSchema = z.string().optional()
   .describe("Component id to put it in (see get_model). Default: the first component.");
 const dimsSchema = z.array(z.string()).optional().describe("Dimension names for an arrayed variable (define them with set_dimension).");
@@ -469,6 +471,20 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
       const time = Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined));
       if (!Object.keys(time).length) return fail("Give at least one of start, stop, dt, saveat, unit.");
       return edit([{ op: "setTime", time }]);
+    });
+
+  tool("add_unit",
+    "Declare a unit Unitful and PySD.jl don't have (\"animal\", \"widget\", \"task\") so variables can use it. " +
+    "Without a definition it is a kind of its own; with one it is defined from other units (\"1000 widget\").",
+    {
+      symbol: z.string().describe("The unit as written in units, a Julia identifier, e.g. \"animal\"."),
+      definition: z.string().optional().describe("Empty or omitted: a unit of its own kind. Else an expression of other units."),
+      name: z.string().optional().describe("Julia name of the unit type (default \"Unit\" + symbol)."),
+    },
+    async ({ symbol, definition, name }) => {
+      const bad = checkName(symbol) ?? (name ? checkName(name) : null);
+      if (bad) return fail(bad);
+      return edit([{ op: "setUnit", unit: { symbol, name: name ?? `Unit${symbol}`, definition: definition ?? "" } }]);
     });
 
   tool("set_input", "Declare an Excel sheet the model reads (data/lookups): inputs = (; name = excel(file, sheet)).",

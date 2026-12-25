@@ -204,9 +204,12 @@ are not renamed with it.
 ## Units of your own
 
 Unitful.jl knows the usual units (s, minute, yr, m, kg, °F…). The **Units**
-tab adds the ones it doesn't have, such as people or widgets: a symbol, a
-name and a definition. Leave the definition empty for a unit of its own
-kind. They are saved in `units.jl`.
+tab adds the ones it doesn't have, such as widgets or animals (PySD.jl
+already adds `people`, `dollar` and `month`): a symbol, a name and a
+definition. Leave the definition empty for a unit of its own
+kind. They are saved in `units.jl`. A unit that nothing defines stops the
+model from building, with the message "unknown unit `animal` (the unit of
+`prey`, …)" on the variables that use it.
 
 ## Julia code
 

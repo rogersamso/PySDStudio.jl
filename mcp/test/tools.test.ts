@@ -22,10 +22,11 @@ describe("pysdstudio MCP tools", () => {
     const names = tools.map((t) => t.name).sort();
     for (const n of ["get_model", "get_variable", "list_functions", "get_code", "check_model", "list_runs", "get_results",
       "add_stock", "add_flow", "add_variable", "update_variable", "rename_variable", "delete_variable", "connect_flow",
-      "add_component", "set_dimension", "set_time", "set_input", "apply_ops", "undo", "new_model", "open_model",
+      "add_component", "set_dimension", "set_time", "set_input", "add_unit", "apply_ops", "undo", "new_model", "open_model",
       "import_model", "save_model", "run_model", "list_dimensions", "redo"]) expect(names).toContain(n);
     for (const t of tools) expect(t.description!.length).toBeGreaterThan(20);
     expect(c.client.getInstructions()).toMatch(/ifelse/);
+    expect(c.client.getInstructions()).toMatch(/add_unit/);            // units the engine doesn't know need declaring
   });
 
   it("get_model summarises the open model", async () => {
@@ -145,6 +146,12 @@ describe("pysdstudio MCP tools", () => {
     expect((await project()).doc.dimensions[0]).toEqual({ name: "region", elements: ["north", "south"] });
     r = await c.call("set_input", { name: "hist", file: "data.xlsx", sheet: "History" });
     expect((await project()).doc.inputs[0].sheet).toBe("History");
+    r = await c.call("add_unit", { symbol: "animal" });
+    expect(r.isError, r.text).toBe(false);
+    expect((await project()).doc.units.find((u: { symbol: string }) => u.symbol === "animal")).toEqual({ symbol: "animal", name: "Unitanimal", definition: "" });
+    await c.call("add_unit", { symbol: "herd", definition: "50 animal", name: "Herd" });
+    expect((await project()).doc.units.find((u: { symbol: string }) => u.symbol === "herd").definition).toBe("50 animal");
+    expect((await c.call("add_unit", { symbol: "bad unit" })).isError).toBe(true);
     r = await c.call("add_variable", { name: "effect", kind: "lookup", points: [[0, 1], [10, 0.5]] });
     expect(r.text).toMatch(/piecewise_linear\(0 => 1, 10 => 0.5\)/);
     r = await c.call("apply_ops", { ops: [{ op: "updateVariable", id: "effect", set: { unit: "1" } }] });
