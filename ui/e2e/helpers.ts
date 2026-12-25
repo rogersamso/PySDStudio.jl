@@ -12,7 +12,11 @@ let browser: Browser | null = null;
 export const openPages = new Set<Page>();
 
 export async function openApp(options: BrowserContextOptions = {}): Promise<Page> {
-  browser ??= await chromium.launch();
+  // pages of later contexts count as background windows on some machines (CI): Chromium then stops
+  // their animation frames, React Flow never measures the nodes and they stay hidden
+  browser ??= await chromium.launch({
+    args: ["--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling"],
+  });
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, ...options });
   const page = await ctx.newPage();
   openPages.add(page);
