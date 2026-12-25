@@ -8,6 +8,8 @@ export default defineConfig({
     include: ["e2e/**/*.e2e.ts"],
     environment: "node",
     globalSetup: ["e2e/global-setup.ts"],
+    setupFiles: ["e2e/setup.ts"],
+    sequence: { hooks: "list" },  // e2e/setup.ts's afterEach first, while the test's pages are open
     fileParallelism: false,        // one engine: journeys run one at a time
     testTimeout: 60_000,
     hookTimeout: 120_000,

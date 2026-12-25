@@ -8,10 +8,14 @@ export const env = () => inject("e2e");
 
 let browser: Browser | null = null;
 
+/** The pages opened in the current test (e2e/setup.ts keeps a picture of them when it fails). */
+export const openPages = new Set<Page>();
+
 export async function openApp(options: BrowserContextOptions = {}): Promise<Page> {
   browser ??= await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, ...options });
   const page = await ctx.newPage();
+  openPages.add(page);
   page.on("pageerror", (e) => { throw e; });
   await page.goto(env().app);
   await page.getByRole("toolbar", { name: "Main toolbar" }).waitFor();
