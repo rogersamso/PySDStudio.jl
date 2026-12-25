@@ -533,7 +533,7 @@ describe("MapCanvas auto-placement", () => {
     const onScreen = () => {
       const m = /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([\d.]+)\)/.exec((container.querySelector(".react-flow__viewport") as HTMLElement).style.transform);
       const [tx, ty, z] = [Number(m![1]), Number(m![2]), Number(m![3])];
-      return Object.values(placed).every((q) => q.x * z + tx >= 0 && q.x * z + tx <= 800 && q.y * z + ty >= 0 && q.y * z + ty <= 600);
+      return Object.values(placed).every((q) => !!q && q.x * z + tx >= 0 && q.x * z + tx <= 800 && q.y * z + ty >= 0 && q.y * z + ty <= 600);
     };
     await vi.waitFor(() => expect(onScreen()).toBe(true), { timeout: 5_000 });
   });
