@@ -119,7 +119,7 @@ function MapInner() {
   }, [project, placed]);
   const scene = useMemo(() => (project ? computeScene(project, vars, pos) : null), [project, vars, pos]);
   const sceneRef = useRef(scene);
-  sceneRef.current = scene;
+  useEffect(() => { sceneRef.current = scene; }, [scene]);
   // semantic zoom by size: a module opens when its card would be big on screen; variables from FULL_ZOOM
   const openKey = useViewportStore((s) => {
     const z = s.transform[2];
@@ -161,8 +161,7 @@ function MapInner() {
   }, []);
   useEffect(() => () => { if (hintTimer.current) clearTimeout(hintTimer.current); }, []);
   // a message about the previous model ("moved 8 symbols apart") goes when another one is loaded
-  const loads = useProject((s) => s.loads);
-  useEffect(() => setHint(null), [loads]);
+  useEffect(() => useProject.subscribe((s, prev) => { if (s.loads !== prev.loads) setHint(null); }), []);
   const closeMenu = useCallback(() => setMenu(null), []);
   // what a copy or paste did (canvas state: the actions run outside the map)
   useEffect(() => useCanvas.subscribe((st, prev) => { if (st.notice && st.notice !== prev.notice) say(st.notice.text); }), [say]);
