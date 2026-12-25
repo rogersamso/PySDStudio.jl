@@ -11,6 +11,9 @@
 // the variables closest to it, and each group of variables that touches no stock. Blocks are laid
 // out one by one and then arranged by ELK (layered, top to bottom, so linked blocks sit together).
 //
+// For lenses (LOptions): the focus of a block with no stock goes in the middle, and a small graph is
+// also drawn with the plain layered layout (layeredDrawing), the one with fewer crossings kept.
+//
 // Pure (no DOM, no store): it runs in a web worker (layout.worker.ts) or, in tests, in the page.
 import type { ELK, ElkExtendedEdge, ElkNode } from "elkjs/lib/elk-api";
 import { Layout as Cola, type InputNode, type Link } from "webcola/dist/src/layout";

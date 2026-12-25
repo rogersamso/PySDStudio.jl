@@ -189,7 +189,10 @@ Tidy overlaps.
 **Tidy overlaps** (next to Auto layout, and in a region's menu) moves
 overlapping symbols apart, as little as it can, so that the drawing stays
 the one you know: each symbol only moves as far as it must, and what was
-left of, above or next to what stays so. Select a region to tidy all of it,
+left of, above or next to what stays so. Pipes stay straight: a valve level
+with its stock (or cloud) stays level with it and moves only along the
+pipe, so a valve dropped on its tank goes back beside it, never above or
+below it with the pipe bent round the tank. Select a region to tidy all of it,
 or some variables to move only those (the others stay put and the chosen
 ones make room). A selection without overlaps says "No overlaps here" and
 changes nothing. One Ctrl+Z puts everything back.
@@ -426,5 +429,6 @@ never gets in the way of drawing.
   stocks and flows), the second step of the automatic layout places each
   variable near its neighbours without the finer spacing, so links can be
   longer there.
-- A stock moved by Tidy overlaps can leave a small bend in a pipe drawn in
-  the imported diagram; drag the valve to straighten it.
+- A stock moved by Tidy overlaps can leave a small bend in a pipe that
+  already had an elbow (only straight pipes are kept straight); drag the
+  valve to straighten it.

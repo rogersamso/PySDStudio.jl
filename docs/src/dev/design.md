@@ -450,7 +450,7 @@ layout there, so the folder keeps one model.
   small chart icon, data = clock icon, initial = name with "t₀" badge;
   info links = thin curved arrows. Arrays show a stacked shadow and dims tag.
   Memory operators show a badge (smooth/delay/…). Diagnostics: red outline.
-- **Lenses** (`Lens`): a query drawn with its own automatic layout (ELK) in a
+- **Lenses** (`Lens`): a query drawn with its own automatic layout (two-phase, see [Automatic layout](layout.md)) in a
   panel over the map, without touching map positions; everything stays
   editable.
 
