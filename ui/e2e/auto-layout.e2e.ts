@@ -8,7 +8,7 @@ import type { Page } from "playwright";
 import type { Project, Variable } from "../src/doc/types";
 import { layoutMetrics } from "../src/canvas/layoutMetrics";
 import { countOverlaps, overlapBoxes } from "../src/canvas/tidyOverlaps";
-import { closeBrowser, engineProject, env, openApp, resetEngine } from "./helpers";
+import { closeBrowser, engineProject, env, openApp, resetEngine, viewSettled } from "./helpers";
 
 let page: Page;
 afterEach(async () => { await page.context().close(); });
@@ -91,5 +91,25 @@ describe("auto layout on request", () => {
     for (const b of boxes) if (b !== mine && b.group === mine.group) {
       expect(Math.abs(b.x - mine.x) * 2 >= b.w + mine.w || Math.abs(b.y - mine.y) * 2 >= b.h + mine.h).toBe(true);
     }
+  });
+});
+
+describe("a small model on a small screen", () => {
+  beforeEach(async () => { await resetEngine("workforce-import"); page = await openApp({ viewport: { width: 1093, height: 614 } }); });
+
+  it("opens with its variables drawn, never as a lone card (a laptop at 125 %)", async () => {
+    await page.locator('.react-flow__node[data-id="rookies"]').waitFor();
+    // laid out again, the model is taller than the map can show at the zoom that draws variables
+    await page.getByRole("button", { name: "Auto layout" }).click();
+    await page.getByRole("menuitem", { name: "Whole map" }).click();
+    await page.getByRole("status").filter({ hasText: /Laid out 25 variables/ }).waitFor({ timeout: 30_000 });
+    await page.reload();
+    await page.getByRole("toolbar", { name: "Main toolbar" }).waitFor();
+    await viewSettled(page);
+    const zoom = await page.evaluate(() => Number(/scale\(([\d.]+)\)/.exec((document.querySelector(".react-flow__viewport") as HTMLElement).style.transform)?.[1]));
+    expect(zoom).toBeGreaterThanOrEqual(0.45);
+    expect(await page.locator(".sf-island-card").count()).toBe(0);
+    await page.locator('.react-flow__node[data-id="hiring"]').waitFor();
+    await page.locator(".app-canvas").screenshot({ path: path.join(shots, "small-screen-open.png") });
   });
 });

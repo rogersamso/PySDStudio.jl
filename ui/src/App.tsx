@@ -13,6 +13,7 @@ import { SidePanel } from "./panels/SidePanel";
 import { ResultsPanel } from "./results/ResultsPanel";
 import { StatusBar } from "./shell/StatusBar";
 import { installLayout, useLayout } from "./shell/layout";
+import { installModelSwitch } from "./shell/modelSwitch";
 import "./index.css";
 
 export default function App() {
@@ -24,6 +25,7 @@ export default function App() {
   const setSideCollapsed = useLayout((s) => s.setSideCollapsed);
   const sideHidden = focus || sideCollapsed;
   useEffect(() => installLayout(), []);
+  useEffect(() => installModelSwitch(), []);
   // the map measures its box with a ResizeObserver; a resize event also tells anything that
   // only listens to the window (plots) that the space changed
   useEffect(() => {

@@ -36,7 +36,8 @@ export type Action =
   | { type: "setLive"; live: boolean }
   | { type: "started"; id: string; bySlider: boolean }
   | { type: "keep"; id: string }
-  | { type: "dismissError"; id: string };
+  | { type: "dismissError"; id: string }
+  | { type: "modelChanged" };
 
 export const initialResults: ResultsState = {
   open: true, height: 300, view: "plot", side: "variables", localNames: {}, compare: [], followSelection: true,
@@ -81,6 +82,10 @@ export function reduce(s: ResultsState, a: Action): ResultsState {
     case "keep":
       return { ...s, kept: s.kept.includes(a.id) ? s.kept : [...s.kept, a.id], sliderRun: s.sliderRun === a.id ? null : s.sliderRun };
     case "dismissError": return { ...s, dismissedError: a.id };
+    // another model (or the same one opened again): its runs are gone, so are their names, the
+    // compared runs and the slider settings; the panel's own layout (open, height, tabs) stays
+    case "modelChanged":
+      return { ...s, localNames: {}, compare: [], picked: [], followSelection: true, elements: {}, sliderValues: {}, sliderRun: null, kept: [], myRuns: [], dismissedError: null };
   }
 }
 

@@ -1,5 +1,5 @@
 // Open / Import / Save as / New: a small file browser over api.listDir (folders + model files).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useProject } from "../store/project";
 import { Icon } from "./icons";
@@ -33,19 +33,22 @@ export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>;
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  // only the newest listing counts: the first folder's answer must not overwrite one typed meanwhile
+  // only the newest listing counts: the first folder's answer must not overwrite one typed meanwhile;
+  // nor does an answer replace the folder field's text when it was edited after the request
   const latest = useRef(0);
+  const edits = useRef(0);
   const load = (p?: string) => {
     setErr(null);
-    const n = ++latest.current;
+    const n = ++latest.current, e0 = edits.current;
     api.listDir(p).then((r) => {
       if (n !== latest.current) return;
-      setDir(r.path);
+      if (edits.current === e0) setDir(r.path);
       setEntries([...r.entries].filter((e) => !e.name.startsWith(".")).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name)));
       setSel(null);
     }, (e) => { if (n === latest.current) setErr((e as Error).message); });
   };
-  useEffect(() => {
+  // before the first paint: nothing typed can come before the first listing's request
+  useLayoutEffect(() => {
     if (mode === "new") return;
     const start = project?.path ? (mode === "saveAs" ? parent(project.path) : parent(project.path)) : undefined;
     load(start);
@@ -87,7 +90,7 @@ export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>;
             <div className="fd-path">
               <button className="icon-btn fd-up" title="Parent folder" aria-label="Parent folder" onClick={() => load(parent(dir))}>
                 <Icon.Up /><span className="tb-label tb-touch" aria-hidden="true">Up</span></button>
-              <input value={dir} onChange={(e) => setDir(e.target.value)} onKeyDown={(e) => e.key === "Enter" && load(dir)}
+              <input value={dir} onChange={(e) => { edits.current++; setDir(e.target.value); }} onKeyDown={(e) => e.key === "Enter" && load(dir)}
                 aria-label="Folder" spellCheck={false} />
             </div>
             <div className="fd-list" tabIndex={0} role="listbox" aria-label="Files"

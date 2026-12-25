@@ -96,6 +96,11 @@ describe("demo flow", () => {
     await equation("equation", "(teacup_temperature - room_temperature) / characteristic_time");
     await run();
     expect(await page.getByTestId("run-error").count()).toBe(0);
+    // Check model: the Problems tab says when it was checked (until another model is opened)
+    await page.getByRole("tab", { name: /^Problems/ }).click();
+    await page.getByRole("button", { name: /Check model/ }).click();
+    await page.getByText(/^Checked .*: builds$/).waitFor();
+    await page.getByRole("tab", { name: "Inspector" }).click();
   });
 
   it("5. a model from scratch: stock, flows, parameters, a link, equations, units, run", async () => {
@@ -127,6 +132,7 @@ describe("demo flow", () => {
     await node("birth_rate").click();
     await page.keyboard.press("ControlOrMeta+d");
     await node("birth_rate_2").waitFor();
+    await page.getByRole("status").filter({ hasText: "Duplicated birth_rate → birth_rate_2" }).waitFor();
     await expect.poll(() => node("birth_rate_2").getAttribute("class")).toContain("selected");
     await page.keyboard.press("F2");
     await nameIt("lifetime");
@@ -159,6 +165,12 @@ describe("demo flow", () => {
     await node("population").click();                                   // the plot follows the selection
     await expect.poll(() => page.getByTestId("results-plot").locator(".u-legend").innerText()).toContain("population");
     expect(await page.locator(".res-runs li input[aria-label='run name']").first().inputValue()).toBe("Run 1");
+    // nothing left over from teacup: no run compared, the time cursor at the end, no check result
+    expect(await page.locator(".res-active").innerText()).toBe("Run 1");
+    expect(await page.getByLabel("time", { exact: true }).evaluate((e) => (e as HTMLInputElement).value === (e as HTMLInputElement).max)).toBe(true);
+    await page.getByRole("tab", { name: /^Problems/ }).click();
+    await page.getByText("Builds the model and checks units.").waitFor();
+    await page.getByRole("tab", { name: "Inspector" }).click();
   });
 
   it("6. an .mdl import: tidied once, the whole diagram in view, Ctrl+Z shows it as drawn", async () => {
@@ -181,6 +193,26 @@ describe("demo flow", () => {
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(async () => (await engineProject()).version).toBeGreaterThan(v0);
     await page.keyboard.press("ControlOrMeta+Shift+z");
+    await run();
+  });
+
+  it("6b. another model opened: a message about the map of the previous one goes", async () => {
+    await node("hiring").click();
+    await page.getByRole("button", { name: "Tidy overlaps" }).click();
+    await page.locator(".sf-map-hint").waitFor();
+    page.once("dialog", (d) => void d.accept());                     // "continue without saving?"
+    await page.getByTitle(/^Open…/).click();
+    const open = page.getByRole("dialog", { name: "Open a model" });
+    const folder = open.getByLabel("Folder", { exact: true });
+    await folder.fill(`${env().home}/models/arrays`);
+    await folder.press("Enter");
+    await open.getByRole("button", { name: /Open this folder/ }).click();
+    await open.waitFor({ state: "detached" });
+    await page.locator(".tb-project", { hasText: "arrays" }).waitFor();
+    expect(await page.locator(".sf-map-hint").count()).toBe(0);
+    await resetEngine("workforce-import");                              // back to the import for the lens
+    await page.locator(".tb-project", { hasText: /workforce/ }).waitFor();
+    await node("hiring").waitFor();
     await run();
   });
 

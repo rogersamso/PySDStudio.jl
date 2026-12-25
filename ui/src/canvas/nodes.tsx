@@ -164,6 +164,11 @@ export const StockNode = memo(function StockNode({ data, selected, height }: Nod
 
 const ARROWS = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"];
 /** Arrow for a direction (radians, screen coordinates: y down). */
+/** "1 stock", "3 stocks": a count on a region card. */
+function Count({ n, what }: { n: number; what: string }) {
+  return <span><b>{n}</b> {n === 1 ? what : `${what}s`}</span>;
+}
+
 export function arrowFor(angle: number): string {
   const k = Math.round(((angle % (2 * Math.PI)) + 2 * Math.PI) / (Math.PI / 4)) % 8;
   return ARROWS[k];
@@ -254,11 +259,11 @@ export const RegionNodeView = memo(function RegionNodeView({ data, selected }: N
           {data.isModule && <div className="sf-card-kind">{data.depth ? "submodule" : "module"}</div>}
           <div className="sf-card-title">{data.title}</div>
           <div className="sf-card-counts">
-            {data.isModule && !!data.submodules && <span><b>{data.submodules}</b> submodules</span>}
-            {data.isModule && <span><b>{data.components}</b> components</span>}
-            <span><b>{data.stocks}</b> stocks</span>
-            <span><b>{data.flows}</b> flows</span>
-            {!data.isModule && <span><b>{data.vars}</b> variables</span>}
+            {data.isModule && !!data.submodules && <Count n={data.submodules} what="submodule" />}
+            {data.isModule && <Count n={data.components ?? 0} what="component" />}
+            <Count n={data.stocks} what="stock" />
+            <Count n={data.flows} what="flow" />
+            {!data.isModule && <Count n={data.vars} what="variable" />}
           </div>
         </div>
       </div>

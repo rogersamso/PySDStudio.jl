@@ -83,14 +83,15 @@ export async function cutSelection(selection = useProject.getState().selection):
   return true;
 }
 
-/** What a paste did, in a few words. */
-export function pasteSummary(r: { ids: string[]; components: string[]; renamed: Record<string, string>; notes: { message: string }[] }): string {
-  const parts = [`Pasted ${plural(r.ids.length, "variable")}`];
-  if (r.components.length) parts[0] += ` in ${plural(r.components.length, "new region")}`;
+/** What a paste did, in a few words. A Duplicate (`verb` "Duplicated") always renames: it names
+ *  the copies ("Duplicated birth_rate → birth_rate_2") rather than calling them renamed. */
+export function pasteSummary(r: { ids: string[]; components: string[]; renamed: Record<string, string>; notes: { message: string }[] },
+  verb: "Pasted" | "Duplicated" = "Pasted"): string {
   const ren = Object.entries(r.renamed);
-  if (ren.length) {
-    parts.push("renamed " + ren.slice(0, 3).map(([a, b]) => `${a} → ${b}`).join(", ") + (ren.length > 3 ? ` and ${ren.length - 3} more` : ""));
-  }
+  const list = ren.slice(0, 3).map(([a, b]) => `${a} → ${b}`).join(", ") + (ren.length > 3 ? ` and ${ren.length - 3} more` : "");
+  const parts = [verb === "Duplicated" && ren.length && !r.components.length ? `Duplicated ${list}` : `${verb} ${plural(r.ids.length, "variable")}`];
+  if (r.components.length) parts[0] += ` in ${plural(r.components.length, "new region")}`;
+  if (ren.length && !parts[0].includes(" → ")) parts.push("renamed " + list);
   for (const n of r.notes.slice(0, 2)) parts.push(n.message);
   if (r.notes.length > 2) parts.push(`${r.notes.length - 2} more notes`);
   return parts.join("; ");
@@ -101,7 +102,8 @@ export function pasteSummary(r: { ids: string[]; components: string[]; renamed: 
  * the pointer isn't over the map) or the centre of the view (toolbar). Repeated pastes at the same
  * spot step aside; `first` = 1 starts aside (Duplicate). The pasted variables are selected.
  */
-export async function pasteFragment(f: Fragment, where: Point | "pointer" | "centre", first = 0): Promise<boolean> {
+export async function pasteFragment(f: Fragment, where: Point | "pointer" | "centre", first = 0,
+  verb: "Pasted" | "Duplicated" = "Pasted"): Promise<boolean> {
   const s = useProject.getState();
   if (!s.project) return false;
   if (!f.variables.length) { say("Nothing to paste"); return false; }
@@ -112,7 +114,7 @@ export async function pasteFragment(f: Fragment, where: Point | "pointer" | "cen
   const res = r?.results?.[0];
   if (!res) return false;
   useProject.getState().select([...res.ids, ...res.components.map((c) => `region:${c}`)]);
-  say(pasteSummary(res));
+  say(pasteSummary(res, verb));
   return true;
 }
 
@@ -133,7 +135,7 @@ export async function duplicateSelection(selection = useProject.getState().selec
   const f = selectionFragment(selection);
   if (!f) { say("Select something to duplicate"); return false; }
   const c = fragmentCentre(f);
-  return pasteFragment(f, c ?? "centre", c ? 1 : 0);
+  return pasteFragment(f, c ?? "centre", c ? 1 : 0, "Duplicated");
 }
 
 // ---- Ctrl/Cmd+C, X, V: the browser's clipboard events ------------------------------------

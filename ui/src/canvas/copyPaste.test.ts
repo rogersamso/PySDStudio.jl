@@ -157,6 +157,15 @@ describe("paste", () => {
     expect(pasteSummary({ ids: ["x"], components: [], renamed, notes }))
       .toBe("Pasted 1 variable; renamed a → a_2, b → b_2, c → c_2 and 2 more; n1; n2; 2 more notes");
   });
+
+  it("a Duplicate names its copies instead of calling them renamed", () => {
+    const none = { ids: ["a"], components: [], renamed: {}, notes: [] };
+    expect(pasteSummary({ ...none, renamed: { birth_rate: "birth_rate_2" } }, "Duplicated")).toBe("Duplicated birth_rate → birth_rate_2");
+    expect(pasteSummary(none, "Duplicated")).toBe("Duplicated 1 variable");
+    // a region duplicated: its new name, the variables renamed inside it
+    expect(pasteSummary({ ids: ["a_2", "b"], components: ["c_2"], renamed: { a: "a_2" }, notes: [] }, "Duplicated"))
+      .toBe("Duplicated 2 variables in 1 new region; renamed a → a_2");
+  });
 });
 
 describe("duplicate", () => {
@@ -166,6 +175,7 @@ describe("duplicate", () => {
     expect(await duplicateSelection()).toBe(true);
     expect((calls[0][0] as Extract<Op, { op: "paste" }>).at).toEqual({ x: 580, y: 410 });
     expect(useProject.getState().selection).toEqual(["room_temperature_2"]);    // the copy is selected
+    expect(said()).toMatch(/^Duplicated /);
     await duplicateSelection(["room_temperature", "characteristic_time"]);
     expect((calls[1][0] as Extract<Op, { op: "paste" }>).at).toEqual({ x: 610, y: 440 });
     expect(recalled()).toBe("mine");
