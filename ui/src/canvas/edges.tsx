@@ -116,7 +116,7 @@ export const LinkEdgeView = memo(function LinkEdgeView({ source, target, data, s
 });
 
 /** Thickness of a bundle of `count` links, in screen pixels. */
-export function aggWidth(count: number): number {
+function aggWidth(count: number): number {
   return Math.round((2 + 2.2 * Math.log2(Math.max(1, count))) * 10) / 10;
 }
 
