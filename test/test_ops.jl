@@ -189,6 +189,57 @@ end
         @test s2.project["dirty"] && length(s2.undo) == 1
     end
 
+    @testset "undo back to the saved state is clean" begin
+        s = newsession()
+        num(x) = Dict("op" => "setNumerics", "numerics" => x)
+        ch = P.subscribe!(s)
+        ops!(s, num("python")); take_event(ch)
+        @test s.project["dirty"]
+        P.undo!(s)                                               # back as opened
+        @test !s.project["dirty"]
+        _, json = take_event(ch)
+        @test JSON3.read(json).patch.dirty == false
+        P.redo!(s)
+        @test s.project["dirty"]
+        # saved after two edits: undo makes it dirty, redo clean again
+        ops!(s, num("julia"))
+        mktempdir() do dir
+            P.save_project!(s, joinpath(dir, "cup"))
+            @test !s.project["dirty"] && s.saved == 2
+            P.undo!(s)
+            @test s.project["dirty"] && s.project["path"] == joinpath(dir, "cup")
+            P.redo!(s)
+            @test !s.project["dirty"]
+            ops!(s, num("python"))
+            P.undo!(s)
+            @test !s.project["dirty"]
+            # an edit after undoing past the save: the saved state is gone for good
+            P.undo!(s)
+            ops!(s, num("python"))
+            @test s.saved == -1
+            P.undo!(s); P.undo!(s)
+            @test s.project["dirty"] && isempty(s.undo)
+        end
+        # an imported (dirty) project never becomes clean by undoing
+        imp = deepcopy(base); imp["dirty"] = true
+        P.set_project!(s, imp)
+        @test s.saved == -1
+        ops!(s, num("python")); P.undo!(s)
+        @test s.project["dirty"]
+        @test P.Session(deepcopy(imp)).saved == -1
+        # the 500-step cap shifts the saved depth, and drops it when it falls off
+        s = newsession()
+        for k in 1:500
+            ops!(s, num(isodd(k) ? "python" : "julia"))
+        end
+        s.saved = 2
+        ops!(s, num("python"))
+        @test length(s.undo) == 500 && s.saved == 1
+        s.saved = 0
+        ops!(s, num("julia"))
+        @test s.saved == -1
+    end
+
     @testset "renames across components" begin
         s = P.Session(P.read_project(joinpath(DSL, "supply_chain")))
         ops!(s, Dict("op" => "renameVariable", "id" => "retailer.orders_placed", "newName" => "orders"))

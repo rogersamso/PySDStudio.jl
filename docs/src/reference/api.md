@@ -17,6 +17,20 @@ PySDStudio.stop_studio
 PySDStudio.warmup
 ```
 
+## The web interface and the MCP server
+
+Where the built web interface and the MCP server come from: a source
+checkout's builds, or the release assets that Julia downloads on the first
+start (see [Releases](../dev/release.md)).
+
+```@docs
+PySDStudio.find_ui
+PySDStudio.UISource
+PySDStudio.assets_dir
+PySDStudio.mcp_server
+PySDStudio.mcp_config
+```
+
 ## Project helpers
 
 A project is a `Dict` in the document format of the [design](../dev/design.md)

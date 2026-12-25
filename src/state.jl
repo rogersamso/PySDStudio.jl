@@ -29,7 +29,10 @@ The engine's state: the open `project` (Project JSON of docs/src/dev/design.md Â
 `Dict{String,Any}` with String keys), the `undo`/`redo` stacks (snapshots),
 the `clients` that receive events (SSE streams or `Channel`s), a `lock`
 serialising changes, and `cache` (builds, by the hash of their code; other
-parts may keep their own keys there, prefixed with their name).
+parts may keep their own keys there, prefixed with their name). `saved` is the
+depth of the undo stack at which the project is as saved (or as opened), `-1`
+when that state can't come back: undo and redo then tell whether the project
+is dirty.
 """
 mutable struct Session
     project::Dict{String,Any}
@@ -40,10 +43,12 @@ mutable struct Session
     cache::Dict{String,Any}
     token::String
     server::Any
+    saved::Int
 end
 
 Session(project::Dict{String,Any} = empty_project("model")) =
-    Session(project, Any[], Any[], ReentrantLock(), Any[], Dict{String,Any}(), "", nothing)
+    Session(project, Any[], Any[], ReentrantLock(), Any[], Dict{String,Any}(), "", nothing,
+            get(project, "dirty", false) === true ? -1 : 0)
 
 "The engine's one session (see [`session`](@ref))."
 const SESSION = Ref{Session}()
@@ -125,6 +130,7 @@ function set_project!(s::Session, project::Dict{String,Any}; by::AbstractString 
         s.project = project
         empty!(s.undo)
         empty!(s.redo)
+        s.saved = get(project, "dirty", false) === true ? -1 : 0
         # another model (not the same project opened again): its runs don't belong to this one,
         # unless it is the other version (Python PySD / PySD.jl) of the same model: runs to compare
         other_version = project["name"] == old["name"] && get(project, "backend", "julia") != get(old, "backend", "julia")

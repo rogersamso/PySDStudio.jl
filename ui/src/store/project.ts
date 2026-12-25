@@ -206,8 +206,9 @@ export function onEvent(e: ServerEvent) {
         return;
       }
       const np = applyPatch(p, e.patch, e.version);
-      useProject.setState(e.patch.dirty === false
-        ? { project: np, vars: index(np), savedAt: Date.now() }          // a save (ours or another client's)
+      // a save (ours or another client's) carries the path; an undo back to the saved state doesn't
+      useProject.setState(e.patch.dirty === false && e.patch.path !== undefined
+        ? { project: np, vars: index(np), savedAt: Date.now() }
         : { project: np, vars: index(np) });
       break;
     }

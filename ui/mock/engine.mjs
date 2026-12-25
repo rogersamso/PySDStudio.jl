@@ -16,6 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const fixture = process.argv[2] ?? path.join(here, "../../test/fixtures/teacup.project.json");
 let project = JSON.parse(fs.readFileSync(fixture, "utf8"));
 const undo = [], redo = [];
+let savedDepth = 0;        // the undo depth at which the project is as saved/opened (-1: gone), as the engine's Session.saved
 const clients = new Set();
 const runs = [];
 
@@ -265,7 +266,7 @@ function replaceProject(next, by, keepRuns = false) {
   const otherVersion = next.name === project.name && (next.backend ?? "julia") !== (project.backend ?? "julia");
   const other = !keepRuns && !otherVersion && (next.path == null || next.path !== project.path || next.name !== project.name);
   project = { ...next, version: project.version + 1 };
-  undo.length = 0; redo.length = 0;
+  undo.length = 0; redo.length = 0; savedDepth = project.dirty ? -1 : 0;
   if (other) {
     for (const r of runs.splice(0)) emit("run", { type: "run", run: { ...publicRun(r), status: "deleted" } });
     runNumber = 0;
@@ -458,15 +459,19 @@ const server = http.createServer(async (req, res) => {
       try { results = json.ops.map((op) => apply(op, patch) ?? null); } catch (e) { project = before; throw e; }
       // automatic layout (positions for unplaced nodes) is not an edit: no dirty, no undo
       const auto = json.ops.length > 0 && json.ops.every((op) => op.op === "layout" && op.auto === true);
-      if (!auto) { undo.push(before); redo.length = 0; project.dirty = true; patch.dirty = true; }
+      if (!auto) {
+        if (savedDepth > undo.length) savedDepth = -1;
+        undo.push(before); redo.length = 0; project.dirty = true; patch.dirty = true;
+      }
       project.version += 1;
       emit("ops", { type: "ops", ops: json.ops, version: project.version, by, patch });
       return send(res, 200, { version: project.version, applied: json.ops, patch, ...(results.some((r) => r) ? { results } : {}) });
     }
     if (p === "/api/undo" || p === "/api/redo") {
       const [from, to] = p === "/api/undo" ? [undo, redo] : [redo, undo];
-      if (from.length) { to.push(clone(project)); const v = project.version + 1; project = from.pop(); project.version = v;
-        emitProject(by); }
+      if (from.length) { to.push(clone(project)); const v = project.version + 1; const { path: keepPath, name: keepName } = project;
+        project = from.pop(); project.version = v; project.path = keepPath; project.name = keepName;
+        project.dirty = undo.length !== savedDepth; emitProject(by); }
       return send(res, 200, { version: project.version });
     }
     if (p === "/api/project/code") {
@@ -506,6 +511,7 @@ const server = http.createServer(async (req, res) => {
         project.name = json.name;
       }
       project.path = json.path ?? project.path ?? "/tmp/mock-" + project.name; project.dirty = false;
+      savedDepth = undo.length;
       project.version += 1;
       const patch = { dirty: false, path: project.path, name: project.name };
       emit("ops", { type: "ops", ops: [], version: project.version, by, patch });

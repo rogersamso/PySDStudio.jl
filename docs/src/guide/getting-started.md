@@ -25,35 +25,89 @@ projector.
 
 ## Install
 
-You need **Julia 1.11 or later**.
+You need three things; the last two are optional.
 
-PySDStudio and PySD.jl are not in Julia's General registry yet, so you
-install both from GitHub. In the Julia REPL:
+| What | Needed for | How |
+|---|---|---|
+| Julia 1.11 or later | everything | from [julialang.org](https://julialang.org/downloads/) (the `juliaup` installer is the easiest) |
+| Python with PySD 3.15 or later | importing `.mdl` and XMILE models | `pip install --upgrade pysd`, see [Import and export](import-export.md) |
+| Node.js 20 or later | the AI assistants' MCP server | from [nodejs.org](https://nodejs.org), see [AI assistants](ai-assistants.md) |
+
+Drawing, editing and running models need Julia only: no Python and no
+Node.js.
+
+### 1. Install Julia
+
+Install Julia with the instructions on
+[julialang.org](https://julialang.org/downloads/). Then open a terminal
+and type `julia`: you get the Julia prompt `julia>`. The commands below go
+there.
+
+### 2. Install PySD.jl and PySDStudio
+
+PySDStudio and PySD.jl, the library that runs the models, are not in
+Julia's General registry yet, so you install both from GitHub. PySD.jl
+comes first:
 
 ```julia
 using Pkg
 Pkg.develop(url = "https://github.com/SDXorg/PySD.jl")
-Pkg.develop(url = "https://github.com/rogersamso/PySDStudio.jl")
+Pkg.add(url = "https://github.com/rogersamso/PySDStudio.jl", rev = "v0.1.0")
 ```
 
-PySD.jl has to be installed with `Pkg.develop` (its own README explains
-why). PySDStudio is installed the same way for now because, until the first
-release, the web interface is not shipped ready-built: you build it once
-with [Node.js](https://nodejs.org) (version 20 or newer). In a terminal:
+PySD.jl is installed with `Pkg.develop` (its README explains why: its test
+models are a git submodule, which `Pkg.add` can't fetch). It lands in
+`~/.julia/dev/PySD`. `rev = "v0.1.0"` picks the release; leave it out for
+the newest development version, which may be less stable.
+
+The first `using PySDStudio` takes a few minutes: Julia compiles the
+packages once.
+
+Once both packages are registered, this becomes:
+
+```julia
+using Pkg
+Pkg.add("PySDStudio")
+```
+
+### 3. The first start
+
+The editor itself is a web page that comes ready-built with each release.
+The first time you run `studio()` (see below), Julia downloads it (about
+2 MB) and keeps it, so you need an internet connection once. Julia checks
+the download against the checksum recorded in the release, and later starts
+work offline.
+
+If the download fails (no connection, a firewall), Julia says so and
+prints what to do, and the browser shows a page that explains it: connect,
+stop the editor with `PySDStudio.stop_studio()` and start it again.
+
+### Updating
+
+```julia
+using Pkg
+Pkg.update()        # a registered PySDStudio, or one added without `rev`
+Pkg.add(url = "https://github.com/rogersamso/PySDStudio.jl", rev = "v0.2.0")   # another release
+```
+
+A new release downloads its own web page on its first start. Update PySD.jl
+with `git pull` in `~/.julia/dev/PySD`, or as its README says.
+
+### From a source checkout (developers)
+
+A checkout of the repository has no ready-built web page. Build it once
+with Node.js 20 or newer, and again after changing the UI:
 
 ```sh
-cd ~/.julia/dev/PySDStudio/ui
-npm install
+cd PySDStudio.jl/ui
+npm ci
 npm run build
 ```
 
-If you skip this step, the browser shows "PySDStudio: the UI isn't built
-(cd ui && npm run build)". Released versions will include the built
-interface, so Julia alone will be enough.
-
-Importing `.mdl` and XMILE models needs one more piece, Python PySD; see
-[Import and export](import-export.md). Drawing, editing and running models
-don't need Python.
+`studio()` uses `ui/dist` when it is there, before any downloaded
+release. Another folder holding a built interface can be named with the
+environment variable `PYSDSTUDIO_UI`. See
+[UI development](../dev/ui.md) and [Releases](../dev/release.md).
 
 ## Start the editor
 
@@ -214,8 +268,6 @@ another tab or an AI assistant.
 
 ## Current limitations
 
-- Installation needs Node.js to build the interface until the first
-  release.
 - One model is open at a time per editor.
 - The Open, Import and Save as dialogs can't browse outside your home
   folder.

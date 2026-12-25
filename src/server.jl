@@ -2,7 +2,6 @@
 # `studio()` starts it all.
 
 const PKGDIR = dirname(@__DIR__)
-const UI_DIST = joinpath(PKGDIR, "ui", "dist")
 const _MIME = Dict(".html" => "text/html; charset=utf-8", ".js" => "text/javascript; charset=utf-8",
                    ".mjs" => "text/javascript; charset=utf-8", ".css" => "text/css; charset=utf-8",
                    ".svg" => "image/svg+xml", ".png" => "image/png", ".ico" => "image/x-icon",
@@ -21,7 +20,7 @@ _error_response(status, msg, details = nothing) =
     handle(s::Session, req::HTTP.Request) -> HTTP.Response
 
 Answer a request: `/api/…` through [`ROUTES`](@ref) (after the token), other
-paths from `ui/dist`.
+paths from the built web interface (see [`find_ui`](@ref)).
 """
 function handle(s::Session, req::HTTP.Request)
     uri = HTTP.URIs.URI(req.target)
@@ -52,12 +51,12 @@ function _authorized(s::Session, req, path)
 end
 
 function _static(path)
-    isdir(UI_DIST) || return HTTP.Response(404, ["Content-Type" => "text/plain"],
-                                           "PySDStudio: the UI isn't built (cd ui && npm run build)")
+    dist = ui_dir()
+    dist === nothing && return HTTP.Response(404, ["Content-Type" => "text/html; charset=utf-8"], _UI_MISSING_PAGE)
     rel = HTTP.URIs.unescapeuri(lstrip(path, '/'))
     occursin("..", rel) && return HTTP.Response(404)
-    f = joinpath(UI_DIST, rel)
-    isfile(f) || (f = joinpath(UI_DIST, "index.html"))       # the app's own routes
+    f = joinpath(dist, rel)
+    isfile(f) || (f = joinpath(dist, "index.html"))       # the app's own routes
     isfile(f) || return HTTP.Response(404)
     cache = startswith(rel, "assets/") ? "public, max-age=31536000, immutable" : "no-cache"
     return HTTP.Response(200, ["Content-Type" => get(_MIME, lowercase(splitext(f)[2]), "application/octet-stream"),
@@ -259,6 +258,7 @@ function save_project!(s::Session, path = nothing; name = nothing, by::AbstractS
         q["dirty"] = false
         q["version"] = p["version"] + 1
         s.project = q
+        s.saved = length(s.undo)
         (dir, q["name"], files, q["version"])
     end
     dir, newname, files, version = res
@@ -348,7 +348,8 @@ also runs a tiny model in the background ([`PySDStudio.warmup`](@ref); `warmup =
 so the first run of your model is quicker. Files uploaded from the browser (a tablet reaching
 this engine) go into `workspace` (default `~/.pysdstudio/uploads`), each upload in a folder of
 its own; `upload_limit` is the largest file accepted, in bytes (default 100 MiB). In a script (`wait`) it serves until interrupted; in the REPL it
-returns the server ([`stop_studio`](@ref) stops it).
+returns the server ([`stop_studio`](@ref) stops it). The web interface comes from
+[`find_ui`](@ref): an installed release downloads it on its first start.
 
 ```julia
 using PySDStudio
@@ -375,6 +376,7 @@ function studio(; port::Integer = 8765, open::Bool = true, path = nothing, host:
     info_file === nothing || _write_info(info_file, url, token)
     println("PySDStudio: $url")
     println("  token: $token")
+    _locate_ui!()
     open && _open_browser("$url/#token=$token")
     # compile the engine's code paths while the user looks around (never on the only thread: it would block the server)
     warmup && Threads.nthreads() > 1 && Threads.@spawn try

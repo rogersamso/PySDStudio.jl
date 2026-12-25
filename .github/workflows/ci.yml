@@ -135,6 +135,8 @@ jobs:
         run: npx tsc -p tsconfig.json --noEmit
       - name: Tests with coverage (thresholds in vitest.config.ts)
         run: npx vitest run --coverage
+      - name: Single-file bundle (the release asset, release.yml)
+        run: npm run bundle
       - uses: actions/upload-artifact@v4
         if: always()
         with:

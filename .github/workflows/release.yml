@@ -1,0 +1,93 @@
+# Builds the release assets of a version and prepares the release (docs/src/dev/release.md).
+# Runs only when asked: from the Actions tab ("Run workflow", with the version), or by pushing a
+# tag assets-vX.Y.Z. Never on ordinary pushes or pull requests.
+#
+#   1. checks that Project.toml, ui/package.json, mcp/package.json (and their locks, and the MCP
+#      server's VERSION) all say the version, a release (no -dev suffix)
+#   2. builds the web UI (ui/dist) and the single-file MCP server (mcp/dist/pysdstudio-mcp.mjs)
+#   3. packs them into pysdstudio-assets-X.Y.Z.tar.gz and binds it in Artifacts.toml
+#      (release/make_assets.jl): the lazy artifact an installed PySDStudio downloads on its first start
+#   4. publishes the GitHub release assets-vX.Y.Z (a pre-release) with the tarball, the MCP server
+#      alone and SHA256SUMS, and checks the uploaded tarball against its SHA-256
+#   5. opens a pull request "Release X.Y.Z: bind the release assets" with the new Artifacts.toml.
+#      Merge it, then register that merge commit (see release.md).
+name: Release assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, as in Project.toml (e.g. 0.1.0)"
+        required: true
+  push:
+    tags: ["assets-v*"]
+
+concurrency:
+  group: release-assets
+  cancel-in-progress: false
+
+permissions:
+  contents: write          # the assets release and the branch of the pull request
+  pull-requests: write     # the pull request that binds Artifacts.toml
+
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then v="${GITHUB_REF_NAME#assets-v}"; else v="${{ inputs.version }}"; fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          echo "TAG=assets-v$v" >> "$GITHUB_ENV"
+          echo "ASSET_URL=https://github.com/$GITHUB_REPOSITORY/releases/download/assets-v$v/pysdstudio-assets-$v.tar.gz" >> "$GITHUB_ENV"
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1"
+      - name: Versions in step, and a release
+        run: julia release/versions.jl check "$VERSION"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            ui/package-lock.json
+            mcp/package-lock.json
+      - name: Build the web UI
+        working-directory: ui
+        run: npm ci && npm run build
+      - name: Bundle the MCP server
+        working-directory: mcp
+        run: |
+          npm ci && npm run bundle
+          # it starts on its own (no node_modules beside it) and says the version
+          cp dist/pysdstudio-mcp.mjs "$RUNNER_TEMP/" && cd "$RUNNER_TEMP"
+          out=$( { echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'; sleep 3; } \
+                 | timeout 20 node pysdstudio-mcp.mjs || true)
+          echo "$out" | grep -q "\"serverInfo\":{\"name\":\"pysdstudio\",\"version\":\"$VERSION\"}"
+      - name: Pack the assets and bind them in Artifacts.toml
+        run: julia release/make_assets.jl "$VERSION" "$ASSET_URL" build/release
+      - name: Publish the assets release
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 && { echo "::error::release $TAG exists already"; exit 1; }
+          gh release create "$TAG" build/release/* --target "$GITHUB_SHA" --prerelease \
+            --title "PySDStudio $VERSION: release assets" \
+            --notes "The built web interface and MCP server of PySDStudio $VERSION. Julia downloads them by itself on the first \`studio()\`; you don't need to download anything here. The MCP server alone: \`pysdstudio-mcp-$VERSION.mjs\` (run it with Node.js 20 or newer)."
+      - name: Check the published tarball
+        run: |
+          want=$(grep "pysdstudio-assets-$VERSION.tar.gz" build/release/SHA256SUMS | cut -d' ' -f1)
+          curl -fsSL --retry 5 --retry-delay 5 "$ASSET_URL" -o /tmp/assets.tar.gz
+          echo "$want  /tmp/assets.tar.gz" | sha256sum -c -
+      - name: Open the pull request that binds Artifacts.toml
+        run: |
+          branch="release/assets-v$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add Artifacts.toml
+          git commit -m "Release $VERSION: bind the release assets"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --title "Release $VERSION: bind the release assets" \
+            --body "Points Artifacts.toml at the assets of release $TAG (web UI and MCP server, $ASSET_URL). Merge, then register the merge commit (docs/src/dev/release.md). CI doesn't start by itself on a pull request opened by a workflow: run CI from the Actions tab on this branch, or close and reopen the pull request."
