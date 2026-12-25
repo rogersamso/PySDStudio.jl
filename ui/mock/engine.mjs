@@ -190,7 +190,8 @@ function fullPatch() {
 
 const RUN_MS = Number(process.env.MOCK_RUN_MS ?? 300);
 const publicRun = (r) => ({ ...r, time: undefined, data: undefined });
-let runCounter = 0;
+let runCounter = 0;      // ids: never reused (the UI caches series by run id)
+let runNumber = 0;       // names: "Run 1" again after another model is opened
 
 function arrayValue(value, j) {
   if (Array.isArray(value)) return Number(value[j]) || 1;
@@ -231,11 +232,24 @@ function computeRun(run, body, doc) {
   }
 }
 
+/** Open `next` (new, open, import). Another model (not the same project again) drops the runs, as the engine does. */
+function replaceProject(next, by) {
+  const other = next.path == null || next.path !== project.path || next.name !== project.name;
+  project = { ...next, version: project.version + 1 };
+  undo.length = 0; redo.length = 0;
+  if (other) {
+    for (const r of runs.splice(0)) emit("run", { type: "run", run: { ...publicRun(r), status: "deleted" } });
+    runNumber = 0;
+  }
+  emitProject(by);
+}
+
 function fakeRun(body) {
   const id = "r" + ++runCounter;
+  ++runNumber;
   const doc = clone(project.doc);
   if (body.time) Object.assign(doc.time, body.time);
-  const run = { id, name: body.name ?? `Run ${runCounter}`, status: "queued", createdAt: new Date().toISOString(),
+  const run = { id, name: body.name ?? `Run ${runNumber}`, status: "queued", createdAt: new Date().toISOString(),
     params: body.params ?? {} };
   runs.push(run);
   emit("run", { type: "run", run: publicRun(run) });
@@ -447,17 +461,12 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === "/api/project/new") {
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(json.name ?? "")) return send(res, 400, { error: `invalid model name ${JSON.stringify(json.name)}: use a Julia identifier` });
-      project = { ...emptyProject(json.name), version: project.version + 1 }; undo.length = 0; redo.length = 0;
-      emitProject(by);
+      replaceProject(emptyProject(json.name), by);
       return send(res, 200, project);
     }
     if (p === "/api/project/open" || p === "/api/project/import") {
       const file = json.path && projectFileFor(json.path);
-      if (file) {
-        project = { ...JSON.parse(fs.readFileSync(file, "utf8")), version: project.version + 1 };
-        undo.length = 0; redo.length = 0;
-        emitProject(by);
-      }
+      if (file) replaceProject(JSON.parse(fs.readFileSync(file, "utf8")), by);
       return send(res, 200, project);
     }
     send(res, 404, { error: `mock engine: ${p} not implemented` });
