@@ -169,7 +169,10 @@ other, so a change that would break the demo fails here. `E2E_SHOTS` names a fol
 `backend: "python"` (`test/fixtures/teacup-python.project.json`, written by
 the engine from `test/fixtures/python/teacup.py`) is read-only in the mock as
 in the engine, and its Convert opens `<name>_dsl.project.json` next to the
-source model.
+source model, or, without a source model, `<name>_py2dsl.project.json` next to
+the `.py` (the stand-in for converting its code; the variables holding
+`python"…"` are the answer's `conversion.attention`). The guide's
+`python-convert.png` is the notice that conversion shows.
 
 ## Building `ui/dist`
 

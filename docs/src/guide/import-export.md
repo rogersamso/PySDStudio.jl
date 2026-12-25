@@ -148,16 +148,38 @@ reads the code without running it.
 ### Convert to PySD.jl
 
 To edit the model, convert it: click **Convert to PySD.jl** in the banner.
-PySDStudio translates the **original model** (the `.mdl` or XMILE file the
-`.py` was made from) again, exactly as **Import .mdl / XMILE** does, and
-opens the result, which you can edit and save.
+PySDStudio makes a PySD.jl project from it and opens it, which you can edit
+and save. There are two ways, and it picks the right one:
 
-- This works when the original file is **next to the `.py` file, with the
-  same name** (`teacup.py` and `teacup.mdl`). If it isn't there, the
-  banner says so instead of offering the button: put the original model
-  there and open the `.py` again, or import the original model directly.
-- PySDStudio can't translate Python code itself yet, so a `.py` file whose
-  original model is lost can be explored and run, but not converted.
+- **From the original model**, when the `.mdl` or XMILE file the `.py` was
+  made from is **next to the `.py` file, with the same name** (`teacup.py`
+  and `teacup.mdl`). PySDStudio translates that model again, exactly as
+  **Import .mdl / XMILE** does.
+- **From the Python code**, when the original model isn't there. PySDStudio
+  reads the Python code PySD wrote and writes the same model in Julia:
+  stocks, flows, smooths and delays, lookups, Excel inputs, subscripted
+  variables and so on. The banner says that this is what will happen.
+
+![After converting from the Python code: what is left to do](../assets/guide/python-convert.png)
+
+After converting, a notice under the toolbar says which way was used. When
+the model came from its Python code, the notice also says how many
+variables **need attention**: the few equations PySDStudio couldn't write in
+Julia (macros, for instance). Each of them is a link to the variable. Such
+a variable keeps its Python code as a placeholder, `python"…"`, with an
+error on it:
+
+```julia
+leaving_rate ~ python"some_function(population)"
+```
+
+Write the equation in Julia instead (the Python code shows what it
+computes) and the error goes away. The model can't run until no
+placeholder is left. The new project is in a `teacup_studio` folder next to
+the `.py` file; save it there or elsewhere with **Save as…**.
+
+Check the conversion by comparing runs (next section): a run of the
+converted model should give the same numbers as the Python run.
 
 ### Compare the Python and Julia versions
 

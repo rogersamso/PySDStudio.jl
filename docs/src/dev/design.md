@@ -110,6 +110,8 @@ interface Project {
   backend?: "julia" | "python"; // "python": a model translated by Python PySD, read-only (§8); absent = "julia"
   python?: { file: string; source: string | null; pysdVersion: string | null; notes: string[] };
                                 // a Python model: its .py, the .mdl/XMILE next to it (or null), PySD's version, reader notes
+  conversion?: { from: "source" | "python"; file: string; variables: number; attention: string[]; notes?: string[] };
+                                // only in the answer to convert (§8): how it was converted, the variables left to finish
 }
 ```
 
@@ -398,7 +400,7 @@ can't send headers). JSON in and out. Errors: `{error: string, details?: any}` w
 | POST `/api/project/new` | `{name}` | `Project` |
 | POST `/api/project/open` | `{path}` (folder or main .jl, or a Python PySD `.py`: §8) | `Project` |
 | POST `/api/project/import` | `{path, into?}` (.mdl/.xmile/.stmx; folder to write) | `Project` |
-| POST `/api/project/convert` | | `Project` (a Python model → PySD.jl, §8; 409 without the source file) |
+| POST `/api/project/convert` | | `Project` with `conversion` (a Python model → PySD.jl, from its source file or its code, §8) |
 | POST `/api/project/save` | `{path?, name?}` (`name`: Save as a new model name) | `{path, name, files: string[]}` |
 | GET `/api/project/code` | | `{files: {[relpath]: string}}` (what save would write) |
 | POST `/api/ops` | `{ops, baseVersion?}` | `{version, applied: Op[], patch, results?}` (§4) |
@@ -556,13 +558,9 @@ they are live and undoable:
 - **R1 (demo end of 2026, release January):** everything above.
 - **R1, after the demo: Python PySD models.** Built (`src/pymodel.jl`,
   `src/python/pysd_model.py`); described in "Python PySD models" below.
-- **R1.x: Python → DSL converter** (this repo, a Python `ast` script): maps the
-  code PySD generates to the DSL (Integ → ∂t, stateful objects → smooth/delay/
-  trend/…, if_then_else → ifelse, Hardcoded* → piecewise_linear, Ext* →
-  excel constant/lookup/data, _subscript_dict → dims). Stages: scalar models,
-  then xarray subscript code. Unconverted expressions become placeholders with
-  an error diagnostic. Coverage measured on the corpus (official PySD → .py →
-  DSL → same results), reported in docs/src/dev/corpus.md.
+- **R1.x: Python → DSL converter.** Built (`src/python/py2dsl.py`); described
+  in "Python → DSL converter" below. Coverage over PySD's test models in
+  [Corpus round trip](corpus.md) (last section).
 - **R1, layout:** overlap removal for imported sketches (minimum movement,
   the author's layout kept); a two-step automatic layout for models without a
   sketch (layered stock-and-flow chains, then constrained stress placement of
@@ -654,8 +652,15 @@ A `.py` model translated by Python PySD opens read-only: the Project has
   (`"python"`/`"julia"`); Python runs are named "Run N (Python)". Excel
   `inputs` are refused (the model reads its own files).
 - **Convert to PySD.jl.** `POST /api/project/convert`: `import_model` of
-  `python.source` (re-checked on disk), then `set_project!(…; keep_runs =
-  true)`. Without a source: 409 explaining what to do. Comparing:
+  `python.source` (re-checked on disk) when it is there, else
+  `convert_python_code` (the Python → DSL converter below, into
+  `<name>_studio/<name>_dsl/` next to the `.py`, then `read_project`, the
+  Python project's layout carried over by variable id with `carry_layout`),
+  then `set_project!(…; keep_runs = true)` under the Python project's name.
+  The answer is the Project plus `conversion` (`from`, `file`, `variables`,
+  `attention`: the ids left as placeholders, `notes`), which the UI shows in a
+  notice under the toolbar (links to those variables) and MCP's
+  `convert_model` in its text; the session's project doesn't keep it. Comparing:
   `set_project!` also keeps the runs when the new project has the same
   name and the other backend (opening the `.py` after its PySD.jl version
   or the other way round), so runs of both plot together (variables
@@ -663,6 +668,68 @@ A `.py` model translated by Python PySD opens read-only: the Project has
 - **Not mapped:** macros (PySD's `Macro` objects and their modules),
   `Time` and the control variables (they are the time settings);
   external objects and subscripted lookups show their call, not a table.
+
+### Python → DSL converter
+
+`src/python/py2dsl.py`, run as `pysd_model.py convert <model.py> <folder>`
+(`python_to_dsl` in `src/pymodel.jl`): converts the code Python PySD writes
+into the DSL, as PySD's Julia DSL builder writes the same model from its
+source, without running it. It reads the model with `read_model` (the
+helper's reader: components, objects and their `.add` parts, subscripts,
+control variables, modules) and writes the same files as the builder:
+`<name>.jl` (`Model(…; numerics = :python)`), `dims.jl` (a `<dim>_elements`
+vector and a `Dim` per range), `inputs.jl` (the sheets), one file per module
+(`equations.jl` for a model in one file; a module's set has its title and
+group), `units.jl` for units Unitful and PySD.jl don't know, `names.tsv`.
+Ids are PySD's Python identifiers (the DSL's reserved names get `_var`);
+units are translated with the builder's `translate_units` when PySD is
+installed (without it they are `NoUnits`, with a note); the report on stdout
+is `{main, variables, converted, placeholders: [{id, python, reason}], notes}`.
+
+- **Kinds.** Constants of numbers (also defined by parts) → parameters
+  (`[a, b]`, `[a b; c d]`, a vector of those for more dimensions, NaN where
+  no part defines); lookups (`HardcodedLookups`, with `.add` parts one per
+  element) → `piecewise_linear`; `ExtConstant`/`ExtLookup`/`ExtData` →
+  `constant`/`lookup`/`data` of a sheet (a cell grows to the block of the
+  variable's shape), read from several places (`.add`, or narrower coords
+  than the variable) → one equation per part (data through a parameter per
+  part); `TabData` → `data(parents, :x)`. Everything else is a variable,
+  `x(t)` when it uses time, a stateful object, data or such a variable.
+- **Equations.** `Integ`/`NonNegativeInteg` → `∂t(x) ~ rate`, `x(t₀) ~ init`
+  (by parts: an `x_initial` helper when the parts' initial values differ);
+  `Smooth`, `Delay`, `DelayN` (`lagged_times = true` when the delay time
+  changes), `DelayFixed` (`x(t - τ; init)`, a helper for an expression),
+  `Trend`, `Forecast` (the builder's smooth form), `SampleIfTrue`, `Initial`
+  (`x(t₀)`, a helper for an expression that changes) and `active_initial`
+  inline, wherever they are in an expression; `if_then_else` → `ifelse`
+  (a number as condition: `!= 0`); numpy functions, `integer`, `modulo`,
+  `quantum`, `xidz`, `zidz`, `step`, `ramp`, `pulse` (and trains), `get_time_value`
+  of the model's time, `np.interp` (an inline lookup: a helper parameter),
+  `time()` → `t`, `time_step()` → `Δt`, `initial_time()` → `t₀`, the other
+  settings their value; time settings that change → `Model(…; time = (t₀,
+  :final_time), dt = …)` with their equations.
+- **Arrays.** Every expression carries its dimensions (range, elements) in
+  order, so the xarray code maps by name: `.loc[…]` → `x[d = At(…)]` (an
+  element drops the dimension, a list or range keeps it), `.rename` → nothing
+  for a sum's `!`, `set(x, :a => :b)` (or `Dim{:b}(labels)` when the labels
+  change), `xr.DataArray(x.values, …)` → a relabel by position, `transpose`
+  and `expand_dims` → nothing (the DSL broadcasts by name; expanded dimensions
+  are remembered for VECTOR SELECT), `sum/prod/vmax/vmin(…, dim)` →
+  `sum_over`…, `len` → `length(d)`, `np.arange` positions → a helper
+  parameter, `invert_matrix`, the VECTOR functions and the ALLOCATE ones along
+  the last dimension of their argument, as Python PySD. Parts (`value.loc[sel]
+  = …`) → one equation per part; `:EXCEPT:` masks (`except_subs`, `def_subs`)
+  → rectangles of the mask; a part over a subrange keeps the declared
+  dimension (Python's rename to the subrange becomes a selection).
+- **Placeholders.** What can't be converted (macros, the computer's clock,
+  `np.random`, positional numpy arrays, lookups that don't define every
+  element, a sum over a range the expression also keeps, …) is written as
+  `python"<the Python code>"` on that variable (for a stock, in its rate or
+  initial value only): the model opens; `with_deps` gives each placeholder an
+  error diagnostic (`not converted from Python: …`), its deps are the
+  variables the Python code names (the map keeps the links), and
+  `build_model` refuses to build while any is left (`placeholder_ids`), with
+  a message naming them. Writing the equation in Julia clears the error.
 
 ## 9. Conventions
 

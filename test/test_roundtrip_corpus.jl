@@ -179,6 +179,10 @@ end
 
 function write_corpus_md(rows, path = joinpath(@__DIR__, "..", "docs", "src", "dev", "corpus.md"))
     n(f) = count(r -> getfield(r, f) == "yes", rows)
+    # the Python → DSL converter's section (test/py2dsl_corpus.jl) stays
+    old = isfile(path) ? read(path, String) : ""
+    k = findfirst("<!-- py2dsl corpus -->", old)
+    tail = k === nothing ? "" : "\n" * old[first(k):end]
     open(path, "w") do io
         println(io, "# Corpus round trip\n")
         println(io, "Every model of `test/models` (PySD's test models, MIT): translated by Python PySD")
@@ -190,6 +194,7 @@ function write_corpus_md(rows, path = joinpath(@__DIR__, "..", "docs", "src", "d
         println(io, "Totals: $(length(rows)) models; translated $(n(:translated)), read $(n(:read)), ",
                 "round trip equal $(n(:roundtrip)), results equal $(n(:results)).\n")
         print(io, corpus_table(rows))
+        print(io, tail)
     end
 end
 

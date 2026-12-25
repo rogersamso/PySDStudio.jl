@@ -20,7 +20,7 @@ The tools it gets:
 | read | `get_model`, `get_variable`, `list_dimensions`, `list_functions`, `get_code`, `check_model`, `list_runs`, `get_results` |
 | edit | `add_stock`, `add_flow`, `add_variable`, `update_variable`, `rename_variable`, `delete_variable`, `connect_flow`, `add_component`, `set_dimension`, `set_time`, `set_input`, `add_unit`, `apply_ops`, `undo`, `redo` |
 | copy | `copy_variables` (variables or whole components as a model fragment: the same JSON the map's Copy puts on the clipboard), `paste_fragment` (into the open model, renaming what clashes), `duplicate_variables` |
-| project | `new_model`, `open_model` (also a Python PySD `.py` model, read-only), `import_model`, `save_model` (with `name`, it saves the model under a new name), `convert_model` (a Python PySD model to PySD.jl) |
+| project | `new_model`, `open_model` (also a Python PySD `.py` model, read-only), `import_model`, `save_model` (with `name`, it saves the model under a new name), `convert_model` (a Python PySD model to PySD.jl: from the `.mdl`/XMILE next to it, else from its Python code, naming the variables left for you to write in Julia) |
 | run | `run_model` (with parameter values for that run only, if you like) |
 
 ## Set it up
