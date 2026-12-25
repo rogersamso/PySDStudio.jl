@@ -450,6 +450,11 @@ function MapInner() {
     cancelDraw.current = stop;
   };
 
+  // a click on a variable shows the inspector, even when the variable was already selected
+  // (a new selection does that through the side panel; re-clicking one from the Problems tab didn't)
+  const onNodeClick = useCallback((_e: React.MouseEvent, n: MapNode) => {
+    if (useProject.getState().vars.has(n.id)) window.dispatchEvent(new CustomEvent("pysdstudio:show-panel", { detail: { tab: "inspector" } }));
+  }, []);
   const onNodeDoubleClick = useCallback((_e: React.MouseEvent, n: MapNode) => {
     if (n.type === "region") {
       if (n.data.collapsed) rf.fitBounds({ x: n.position.x, y: n.position.y, width: n.width ?? 400, height: n.height ?? 300 }, { padding: 0.08, duration: 500 });
@@ -594,6 +599,7 @@ function MapInner() {
         onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         onPaneClick={onPaneClick}
+        onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onNodeContextMenu={onNodeContextMenu}
         onPaneContextMenu={(e) => e.preventDefault()}

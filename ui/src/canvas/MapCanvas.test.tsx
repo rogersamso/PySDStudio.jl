@@ -404,10 +404,18 @@ describe("MapCanvas rename, menus, keys, search", () => {
     await vi.waitFor(() => expect(mini()).toBeTruthy());
   });
 
-  it("a click on a node selects it; camera requests move the map", async () => {
+  it("a click on a node selects it and asks for the inspector; camera requests move the map", async () => {
     const { node } = await renderMap("teacup");
+    const shown: string[] = [];
+    const on = (e: Event) => shown.push((e as CustomEvent).detail.tab);
+    window.addEventListener("pysdstudio:show-panel", on);
     fireEvent.click(node("characteristic_time"));
     await vi.waitFor(() => expect(useProject.getState().selection).toEqual(["characteristic_time"]));
+    fireEvent.click(node("characteristic_time"));                     // again: still asks for the inspector
+    expect(shown).toEqual(["inspector", "inspector"]);
+    fireEvent.click(node("cloud:heat_loss_to_room:sink"));              // not a variable
+    expect(shown).toHaveLength(2);
+    window.removeEventListener("pysdstudio:show-panel", on);
     act(() => useCanvas.getState().requestCamera({ x: 10, y: 20, zoom: 0.2 }));
     act(() => useCanvas.getState().requestFly("room_temperature"));
   });
