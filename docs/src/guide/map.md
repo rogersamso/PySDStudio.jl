@@ -227,8 +227,9 @@ A region can be deleted only when it is empty: move or delete its
 variables first.
 
 Delete and Backspace do nothing while the keyboard is in the side panel,
-the toolbar or the results panel, so you can't delete a variable by
-accident while editing a field.
+the toolbar, the results panel or on a button of the lens window, so you
+can't delete a variable by accident while editing a field. In the lens's
+diagram they delete the selected variables, as on the map.
 
 ## Copy, cut, paste and duplicate
 
@@ -375,7 +376,9 @@ in the results panel):
 
 - each **tank fills** to the stock's value, compared with its lowest and
   highest values in the run (and its limits, if it has any), and shows the
-  value;
+  value: in white on the fill when the tank is full enough, just above the
+  fill line when it is low, and otherwise on a small light label, so the
+  fill line never crosses the number;
 - each **flow ribbon** is as wide as the flow is large (compared with the
   largest flow of the run), its label shows the value, and its arrow turns
   round when the flow is negative;
