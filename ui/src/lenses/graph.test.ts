@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Project, Variable } from "../doc/types";
 import {
   allCycles, buildGraph, exprSign, filterVariables, lensMembers, lookupSign, lookupSigns, loopPolarity, loopsThrough, neighbourhood,
-  shortestPath, simplePaths, sccs,
+  OTHER_LOOPS, OTHER_LOOPS_MAX_VARS, shortestPath, simplePaths, sccs,
 } from "./graph";
 
 const fixture = (name: string): Project =>
@@ -143,6 +143,24 @@ describe("lens queries", () => {
   it("neighbourhood lens", () => {
     const m = lensMembers(g, vars, { kind: "neighbourhood", of: "heat_loss_to_room", up: 1, down: 0 });
     expect([...m.ids].sort()).toEqual(["characteristic_time", "heat_loss_to_room", "room_temperature", "teacup_temperature"]);
+  });
+
+  it("loop lens: its variables in order; with `others`, the other loops through its first variable too", () => {
+    const w = fixture("workforce-import.project.json");
+    const wv = new Map(w.doc.variables.map((x) => [x.id, x] as [string, Variable]));
+    const wg = buildGraph(wv.values());
+    const loops = loopsThrough(wg, "hiring");
+    expect(loops.length).toBeGreaterThan(1);
+    const one = lensMembers(wg, wv, { kind: "loop", ids: [...loops[0], "gone"] });
+    expect(one.loop).toEqual(loops[0]);
+    expect(one.focus).toEqual(["hiring"]);
+    expect(one.ids.size).toBe(loops[0].length);
+    const all = lensMembers(wg, wv, { kind: "loop", ids: loops[0], others: true });
+    expect(all.loop).toEqual(loops[0]);
+    const expected = new Set(loops.slice(0, OTHER_LOOPS + 1).flat());
+    for (const id of all.ids) expect(expected.has(id)).toBe(true);
+    expect(all.ids.size).toBeGreaterThan(one.ids.size);
+    expect(all.ids.size).toBeLessThanOrEqual(OTHER_LOOPS_MAX_VARS + Math.max(...loops.map((l) => l.length)));
   });
 
   it("path lens", () => {

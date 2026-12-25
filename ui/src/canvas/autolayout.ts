@@ -8,7 +8,8 @@ import { CLOUD, extraWidth, layoutSize, nodeSize, type Rect } from "./geometry";
 import { MODULE_PAD, MODULE_TITLE, REGION_PAD, REGION_TITLE, computeScene } from "./build";
 import { descendants, isModule, moduleTitle, type Hierarchy } from "./hierarchy";
 import { overlappingPairs, removeOverlaps, type OBox } from "./overlaps";
-import { twoPhaseLayout, type LGraph, type LNode, type LOptions, type LResult } from "./twoPhase";
+import { type LGraph, type LNode, type LOptions, type LResult } from "./twoPhase";
+import { runLayout } from "./layoutJob";
 
 let pool: Promise<ELK[]> | null = null;
 let turn = 0;
@@ -47,7 +48,11 @@ const LAYERED = {
   "elk.spacing.componentComponent": "60",
 };
 
-export interface LayeredResult { positions: Map<string, Point>; w: number; h: number }
+export interface LayeredResult {
+  positions: Map<string, Point>; w: number; h: number;
+  /** a loop drawn as a circle (LOptions.loop): the circle and the bends of the links along it */
+  circle?: { x: number; y: number; r: number }; bends?: Record<string, number>;
+}
 
 /** Layered layout of a set of variables (plus clouds for open flow ends): what the map and the lenses
  *  used before the two-phase layout, kept as the baseline of the layout quality tests. Positions are
@@ -133,7 +138,7 @@ const jobs = new Map<number, { resolve: (r: LResult) => void; reject: (e: Error)
 export async function autoLayout(ids: string[], vars: Map<string, Variable>, opts: LOptions = {}): Promise<LayeredResult> {
   const g = layoutGraph(ids, vars);
   const inBrowser = typeof Worker !== "undefined" && typeof window !== "undefined" && !import.meta.env.VITEST;
-  if (!inBrowser) return twoPhaseLayout(g, await getElk(), opts);
+  if (!inBrowser) return runLayout(g, await getElk(), opts);
   if (!workers) {
     const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
     workers = Array.from({ length: n }, () => {

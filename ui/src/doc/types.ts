@@ -126,7 +126,8 @@ export interface Region extends Point {
 
 export type LensQuery =
   | { kind: "neighbourhood"; of: string; up: number; down: number }
-  | { kind: "loop"; ids: string[] }
+  /** `others`: also the other loops through ids[0] (the shortest few), drawn round the loop */
+  | { kind: "loop"; ids: string[]; others?: boolean }
   | { kind: "path"; from: string; to: string }
   | { kind: "filter"; components?: string[]; kinds?: VarKind[]; unit?: string; text?: string; dims?: string[] };
 

@@ -24,9 +24,10 @@ import { selectionFromFlow } from "../canvas/selection";
 import { swallowClickAfterLift, useTouchGestures } from "../canvas/useTouch";
 import { toggleInSelection, type Pt } from "../canvas/touch";
 import { NodeMenu, type MenuItem, type MenuState } from "../canvas/NodeMenu";
-import { buildGraph, lensMembers, loopPolarity, loopsThrough, type Graph } from "./graph";
+import { buildGraph, lensMembers, loopPolarity, loopsThrough, OTHER_LOOPS, type Graph } from "./graph";
 import { describeQuery, useLens } from "./useLens";
 import { Presenter, StoriesSection } from "./Stories";
+import { LoopMark } from "./LoopMark";
 
 const KINDS: VarKind[] = ["stock", "flow", "auxiliary", "parameter", "lookup", "data", "initial"];
 
@@ -96,6 +97,13 @@ function LensHeadActions({ project, query, savedId }: { project: Project; query:
   return (
     <>
       {query.kind === "neighbourhood" && <HopControls q={query} />}
+      {query.kind === "loop" && query.ids.length > 0 && (
+        <label className="sf-others" title={`Also draw the other feedback loops through ${query.ids[0]} (the shortest ${OTHER_LOOPS}) round this one`}>
+          <input type="checkbox" checked={!!query.others}
+            onChange={(e) => useLens.getState().show({ ...query, others: e.target.checked || undefined }, useLens.getState().savedId)} />
+          Other loops through {query.ids[0]}
+        </label>
+      )}
       {!saved && <button className="sf-btn" onClick={save}>Save lens</button>}
       {changed && <button className="sf-btn" onClick={update}>Update “{saved.name}”</button>}
     </>
@@ -266,22 +274,33 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
     }).join("|");
   }, [members, vars]);
   const [positions, setPositions] = useState<Map<string, Point> | null>(null);
+  // a loop lens: the circle (its middle gets the polarity mark) and the bends that keep the arrows on it
+  const [circle, setCircle] = useState<{ at: Point; bends: Record<string, number> } | null>(null);
   const [tooMany, setTooMany] = useState(false);
+  const loopKey = members.loop?.join(" ") ?? "";
   useEffect(() => {
     let live = true;
     const ids = [...members.ids];
-    if (ids.length > 600) { setTooMany(true); setPositions(new Map()); return; }
+    if (ids.length > 600) { setTooMany(true); setPositions(new Map()); setCircle(null); return; }
     setTooMany(false);
-    lensLayout(ids, useProject.getState().vars, members.focus).then((r) => { if (live) setPositions(r.positions); });
+    lensLayout(ids, useProject.getState().vars, members.focus, members.loop).then((r) => {
+      if (!live) return;
+      setPositions(r.positions);
+      setCircle(r.circle ? { at: { x: r.circle.x, y: r.circle.y }, bends: r.bends ?? {} } : null);
+    });
     return () => { live = false; };
-  }, [structure]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [structure, loopKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const polarity = useMemo(() => (query.kind === "loop" ? loopPolarity(graph, query.ids) : null), [graph, query]);
 
   const focusRegion = useMemo(() => {
     const f = members.focus[0] && vars.get(members.focus[0]);
     return f ? regionOf(f, L) : null;
   }, [members, vars, L]);
 
-  const lensProject = useMemo(() => ({ ...project, layout: { ...L, clouds: {}, flows: {}, regions: {} } }), [project, L]);
+  // (a loop's arrows follow its circle: their bends come from the layout, not from the map)
+  const lensProject = useMemo(() => ({
+    ...project, layout: { ...L, clouds: {}, flows: {}, regions: {}, ...(circle ? { links: Object.fromEntries(Object.entries(circle.bends).map(([k, bend]) => [k, { bend }])) } : {}) },
+  }), [project, L, circle]);
   const selSet = useMemo(() => new Set(selection), [selection]);
   const built = useMemo(() => {
     if (!positions) return { nodes: [] as MapNode[], edges: [] as MapEdge[] };
@@ -404,6 +423,7 @@ function LensFlow({ project, graph, query }: { project: Project; graph: Graph; q
         proOptions={{ hideAttribution: true }}
       >
         <Background gap={24} size={1} />
+        {circle && polarity && <LoopMark at={circle.at} pol={polarity} />}
       </ReactFlow>
       {menu && <NodeMenu menu={menu} onClose={closeMenu} />}
       <div className="sf-lens-foot">

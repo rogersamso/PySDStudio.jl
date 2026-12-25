@@ -31,7 +31,7 @@ export function describeQuery(q: LensQuery): string {
       if (q.up && !q.down) return `What drives ${q.of}`;
       if (q.down && !q.up) return `What ${q.of} affects`;
       return `Around ${q.of}`;
-    case "loop": return `Loop: ${q.ids.join(" → ")} → ${q.ids[0]}`;
+    case "loop": return `Loop: ${q.ids.join(" → ")} → ${q.ids[0]}${q.others ? " (and other loops through it)" : ""}`;
     case "path": return `Paths ${q.from} → ${q.to}`;
     case "filter": {
       const parts = [q.kinds?.join("/"), q.components?.join("/"), q.unit && `unit ${q.unit}`, q.text && `"${q.text}"`, q.dims?.length && `dims ${q.dims.join("×")}`].filter(Boolean);

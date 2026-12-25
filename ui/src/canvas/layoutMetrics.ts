@@ -1,8 +1,8 @@
 // Measures of a diagram's layout, for tests and for comparing layout methods: overlapping boxes,
-// crossing lines, total length of the information links, stocks level along their chains, pipes
-// that bend or go round their ends.
+// crossing lines, lines drawn over a name, total length of the information links, stocks level
+// along their chains, pipes that bend or go round their ends.
 import type { Point, Variable } from "../doc/types";
-import { CLOUD, extraWidth, nodeSize, pipeRoute, type Rect } from "./geometry";
+import { CLOUD, extraWidth, linkGeometry, nodeSize, pipeRoute, type Rect } from "./geometry";
 import { cloudNodeId, flowEnds, infoLinksInto } from "./model";
 import { overlappingPairs, type OBox } from "./overlaps";
 
@@ -13,6 +13,8 @@ export interface LayoutMetrics {
   overlaps: number;
   /** pairs of straight lines (information links and pipe legs) that cross */
   crossings: number;
+  /** lines (as for crossings) drawn over another variable's box, so over its name */
+  labelOverlaps: number;
   /** sum of the information links' lengths, centre to centre, in px */
   linkLength: number;
   /** stocks joined by a flow, and how many of those pairs are level (|Δy| < 1 px) */
@@ -29,6 +31,20 @@ export interface LayoutMetrics {
 export interface MetricOptions {
   size?: (v: Variable) => { w: number; h: number };
   pipe?: (flow: string) => Point[] | undefined;
+  /** the bend of an information link as drawn (linkGeometry's): a bent link is measured along its
+   *  curve (in eight straight pieces) for crossings and lines over names; default: straight */
+  bend?: (from: string, to: string) => number | undefined;
+}
+
+/** A link's curve (as linkGeometry draws it) in `n` straight pieces. */
+export function curvePieces(from: Rect, to: Rect, bend: number, n = 8): Point[] {
+  const g = linkGeometry(from, to, bend);
+  const out: Point[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, u = 1 - t;
+    out.push({ x: u * u * g.start.x + 2 * u * t * g.control.x + t * t * g.end.x, y: u * u * g.start.y + 2 * u * t * g.control.y + t * t * g.end.y });
+  }
+  return out;
 }
 
 /** A pipe counts as a detour when it is this much longer than the shortest orthogonal line between
@@ -53,6 +69,44 @@ function cross(a: Seg, b: Seg): boolean {
   const d = (p: Point, q: Point, r: Point) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
   const d1 = d(b[0], b[1], a[0]), d2 = d(b[0], b[1], a[1]), d3 = d(a[0], a[1], b[0]), d4 = d(a[0], a[1], b[1]);
   return d1 * d2 < 0 && d3 * d4 < 0;
+}
+
+/** Does the segment a–b pass through the box (shrunk by 2 px, so a line along its edge doesn't count)? */
+export function segmentCrossesBox(a: Point, b: Point, r: { x: number; y: number; w: number; h: number }): boolean {
+  const x0 = r.x - r.w / 2 + 2, x1 = r.x + r.w / 2 - 2, y0 = r.y - r.h / 2 + 2, y1 = r.y + r.h / 2 - 2;
+  if (x1 <= x0 || y1 <= y0) return false;
+  // Liang–Barsky clipping of the segment against the box
+  let t0 = 0, t1 = 1;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  for (const [p, q] of [[-dx, a.x - x0], [dx, x1 - a.x], [-dy, a.y - y0], [dy, y1 - a.y]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const t = q / p;
+    if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+  }
+  return t1 - t0 > 1e-9;
+}
+
+/** How many (segment, box) pairs have the segment over the box, leaving out the boxes it joins. */
+export function countLabelOverlaps(segs: Seg[], boxes: OBox[]): number {
+  const s = boxes.map((b) => ({ b, x0: b.x - b.w / 2, x1: b.x + b.w / 2 })).sort((a, c) => a.x0 - c.x0);
+  const starts = s.map((e) => e.x0);
+  const maxW = Math.max(0, ...boxes.map((b) => b.w));
+  const seen = new Set<string>();
+  let n = 0;
+  for (const g of segs) {
+    const lo = Math.min(g[0].x, g[1].x) - maxW, hi = Math.max(g[0].x, g[1].x);
+    // first box that may reach the segment (binary search on the left edges)
+    let i = 0, j = starts.length;
+    while (i < j) { const m = (i + j) >> 1; if (starts[m] < lo) i = m + 1; else j = m; }
+    for (; i < s.length && s[i].x0 <= hi; i++) {
+      const b = s[i].b;
+      if (b.id === g[2] || b.id === g[3] || s[i].x1 < Math.min(g[0].x, g[1].x)) continue;
+      // a curve in pieces counts once per box
+      const key = `${g[2]}>${g[3]}|${b.id}`;
+      if (!seen.has(key) && segmentCrossesBox(g[0], g[1], b)) { seen.add(key); n++; }
+    }
+  }
+  return n;
 }
 
 /** Count the crossing pairs among segments (a sweep along x, then the exact test). */
@@ -116,11 +170,15 @@ export function layoutMetrics(vars: Map<string, Variable>, ids: string[], at: (i
       const a = centre.get(l.from), b = centre.get(l.to);
       if (!a || !b || !set.has(l.from)) continue;
       linkLength += Math.hypot(a.x - b.x, a.y - b.y);
-      segs.push([a, b, l.from, l.to]);
+      const bend = opts.bend?.(l.from, l.to);
+      if (!bend) { segs.push([a, b, l.from, l.to]); continue; }
+      const pts = curvePieces(rect(l.from), rect(l.to), bend);
+      for (let i = 0; i + 1 < pts.length; i++) segs.push([pts[i], pts[i + 1], l.from, l.to]);
     }
   }
   return {
     nodes: boxes.length, overlaps: overlappingPairs(boxes, 0).length, crossings: countCrossings(segs),
+    labelOverlaps: countLabelOverlaps(segs, boxes),
     linkLength: Math.round(linkLength), chains, aligned, detours, bends,
   };
 }

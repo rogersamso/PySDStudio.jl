@@ -113,6 +113,22 @@ describe("LensPanel window", () => {
     expect(useLens.getState().query).toMatchObject({ kind: "loop" });
   });
 
+  it("a loop lens: drawn round its polarity mark; the other loops through it on request", async () => {
+    const { container } = setup("workforce-import", ["hiring"]);
+    act(() => useLens.getState().setOpen(true));
+    fireEvent.click(screen.getByText("Loops through this"));
+    fireEvent.click(container.querySelector(".sf-loops li")!);
+    await vi.waitFor(() => expect(container.querySelector(".sf-loop-mark")).toBeTruthy(), { timeout: 15_000 });
+    expect(container.querySelector(".sf-loop-mark text")!.textContent).toMatch(/^[RB?]$/);
+    const before = container.querySelectorAll(".sf-lens-flow .react-flow__node").length;
+    fireEvent.click(screen.getByLabelText(/Other loops through hiring/));
+    expect(useLens.getState().query).toMatchObject({ kind: "loop", others: true });
+    expect(screen.getByText(/and other loops through it/, { selector: ".sf-lens-title" })).toBeTruthy();
+    await vi.waitFor(() => expect(container.querySelectorAll(".sf-lens-flow .react-flow__node").length).toBeGreaterThan(before), { timeout: 15_000 });
+    fireEvent.click(screen.getByLabelText(/Other loops through hiring/));
+    expect(useLens.getState().query).not.toHaveProperty("others", true);
+  });
+
   it("no loop through a variable says so", () => {
     setup("teacup", ["room_temperature"]);
     act(() => useLens.getState().setOpen(true));
