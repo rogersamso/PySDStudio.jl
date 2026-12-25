@@ -124,7 +124,7 @@ only Ctrl+S and the dialog's own keys work.
 | Drag (Select tool) | Move a stock, variable, valve, cloud or region title; on empty space, pan |
 | Two fingers (any tool) | Pinch to zoom, move to pan |
 | Long-press a variable or valve | Its menu: Rename, Add to selection / Remove from selection, Slide along its pipe (valves), Delete |
-| Long-press a region's title or card | Select region, Zoom to it, Tidy up, Tidy overlaps |
+| Long-press a region's title or card | Select region, Zoom to it, Auto layout, Tidy overlaps |
 | Long-press empty space, then drag | Selection box |
 | Tap (Stock, Auxiliary, Parameter, Lookup tool) | Add one there |
 | Drag (Flow, Link, Region tool) | Draw a flow, a link or a region |

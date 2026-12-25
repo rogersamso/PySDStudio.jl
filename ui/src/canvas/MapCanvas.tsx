@@ -13,13 +13,13 @@ import { editKey, useCanvas } from "./state";
 import { nodeTypes, type MapNode } from "./nodes";
 import { edgeTypes, type MapEdge } from "./edges";
 import { SceneBuilder, computeScene, type RegionBox } from "./build";
-import { autoName, cloudKey, cloudNodeId as cloudNodeIdOf, newVariable, regionNodeId } from "./model";
+import { autoName, cloudKey, cloudNodeId as cloudNodeIdOf, newVariable, regionNodeId, regionTitle } from "./model";
 import { CLOUD, clearOf, clipToRect, freshRoute, nearestOnPolyline, nodeSize, pipeRoute, type Rect } from "./geometry";
 import { planModules, planPlacement, unplaced } from "./autolayout";
 import { SearchBox } from "./SearchBox";
 import { Navigator } from "./Navigator";
 import { useCanvasKeys } from "./keys";
-import { tidyUp } from "./tidy";
+import { autoLayoutScope, layoutScopeOf, type LayoutScope } from "./tidy";
 import { scopeOf, tidyOverlaps, type OverlapScope } from "./tidyOverlaps";
 import { perf } from "./perf";
 import { descendants, FULL_ZOOM, isModule } from "./hierarchy";
@@ -469,10 +469,9 @@ function MapInner() {
       title = n.data.title;
       items.push({ label: "Select region", onSelect: () => useProject.getState().select([nodeId]) });
       items.push({ label: "Zoom to it", onSelect: () => rf.fitBounds({ x: n.position.x, y: n.position.y, width: n.width ?? 400, height: n.height ?? 300 }, { padding: 0.08, duration: 500 }) });
-      items.push({ label: "Tidy up", hint: "Lay out the region again", onSelect: () => {
-        const s = useProject.getState();
-        s.select([nodeId]);
-        if (s.project) tidyUp(s.project, s.vars, [nodeId], builder.current);
+      items.push({ label: "Auto layout", hint: "Lay out the region again: stocks and flows in rows, the other variables around them", onSelect: () => {
+        useProject.getState().select([nodeId]);
+        void autoLayoutSaying({ region: n.data.key }, builder.current, say);
       } });
       items.push({ label: "Tidy overlaps", hint: "Move overlapping variables apart, as little as possible", onSelect: () => {
         useProject.getState().select([nodeId]);
@@ -558,9 +557,17 @@ function MapInner() {
     updateVisibleRegions();
   }, [updateVisibleRegions]);
 
-  const tidy = () => {
-    const p = useProject.getState().project;
-    if (p) tidyUp(p, useProject.getState().vars, useProject.getState().selection, builder.current);
+  // the Auto layout button: a menu of what it can lay out (whole map, the selected region, the selection)
+  const autoMenu = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const el = wrapper.current;
+    if (!el) return;
+    const s = useProject.getState();
+    const r = el.getBoundingClientRect(), b = e.currentTarget.getBoundingClientRect();
+    const scope = layoutScopeOf(s.selection, s.vars);
+    const items: MenuItem[] = [{ label: "Whole map", hint: "Every region laid out again, regions packed in a grid", onSelect: () => void autoLayoutSaying({ all: true }, builder.current, say) }];
+    if (scope && "region" in scope) items.push({ label: `Region: ${regionTitle(s.project!, scope.region)}`, onSelect: () => void autoLayoutSaying(scope, builder.current, say) });
+    if (scope && "ids" in scope) items.push({ label: `Selection (${scope.ids.length} variables)`, onSelect: () => void autoLayoutSaying(scope, builder.current, say) });
+    setMenu({ at: { x: b.left - r.left, y: b.top - r.top - 8 }, title: "Auto layout", items });
   };
   const tidyApart = () => {
     const s = useProject.getState();
@@ -619,7 +626,7 @@ function MapInner() {
       <div className="sf-map-actions">
         <button className={"sf-motion" + (motion ? "" : " off")} onClick={() => useCanvas.getState().setMotion(!motion)}
           title={motion ? "Flows are animated: click to stop" : "Animate the flows"} aria-pressed={motion}>≋</button>
-        <button onClick={tidy} title="Lay out the selection, or the selected region, again">Tidy up</button>
+        <button onClick={autoMenu} aria-haspopup="menu" title="Lay out the whole map, the selected region or the selection again (Ctrl+Z undoes)">Auto layout</button>
         <button onClick={tidyApart} title="Move the overlapping variables of the selection, or of the selected region, apart: as little as possible, keeping the layout">Tidy overlaps</button>
       </div>
       {runData && runData.time.length > 1 && !collapsed && <TimeBar time={runData.time} />}
@@ -675,6 +682,18 @@ function dropPlaced(ids: string[]) {
   let changed = false;
   for (const id of ids) if (id in cur) { delete cur[id]; changed = true; }
   if (changed) useCanvas.getState().setPlaced(cur);
+}
+
+/** Auto layout of `scope` (undoable), then say what happened over the map. */
+async function autoLayoutSaying(scope: LayoutScope, b: SceneBuilder, say: (msg: string) => void) {
+  const s = useProject.getState();
+  if (!s.project || !b.scene) return;
+  try {
+    const n = await autoLayoutScope(s.project, s.vars, scope, b.scene);
+    say(n ? `Laid out ${n} ${n === 1 ? "variable" : "variables"} (Ctrl+Z puts them back)` : "Nothing to lay out here: select a region or at least two variables");
+  } catch (e) {
+    s.setError("Auto layout: " + String(e));
+  }
 }
 
 /** Tidy overlaps in `scope`, then say what happened over the map. */
