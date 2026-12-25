@@ -542,6 +542,33 @@ function variable_exprs(v::AbstractDict)
 end
 
 """
+    python_placeholders(ex) -> Vector{String}
+
+The Python code of the placeholders in an expression (`python"…"`): what the
+converter of Python PySD models couldn't write in Julia, for the user to write.
+"""
+python_placeholders(ex) = _placeholders!(String[], ex)
+_placeholders!(out, x) = out
+function _placeholders!(out, ex::Expr)
+    if ex.head === :macrocall && ex.args[1] === Symbol("@python_str")
+        s = last(ex.args)
+        s isa String && push!(out, s)
+        return out
+    end
+    foreach(a -> _placeholders!(out, a), ex.args)
+    return out
+end
+
+# the variables a placeholder's Python code names: what the expression will need
+function _placeholder_refs!(deps, s::AbstractString, ctx)
+    for m in eachmatch(r"[A-Za-z_][A-Za-z0-9_]*", s)
+        id = get(ctx.locals, Symbol(m.match), nothing)
+        id === nothing || push!(deps, id)
+    end
+    return deps
+end
+
+"""
     variable_deps(v, ctx) -> (deps, unknown, operators, errors)
 
 What variable `v` (a Variable Dict) uses: ids (with its inflows and outflows,
@@ -558,6 +585,7 @@ function variable_deps(v::AbstractDict, ctx::NameContext)
         end
         _refs!(deps, unknown, ex, ctx, Set{Symbol}())
         _ops!(ops, ex, ctx)
+        foreach(p -> _placeholder_refs!(deps, p, ctx), python_placeholders(ex))
     end
     for k in ("inflows", "outflows")
         foreach(x -> push!(deps, x), get(v, k, Any[]))

@@ -759,6 +759,13 @@ function refresh_deps!(doc::AbstractDict, ids = nothing)
     return doc
 end
 
+# the placeholders of an expression's text (none when it doesn't parse)
+function _placeholders_of(s::AbstractString)
+    occursin("python\"", s) || return String[]
+    ex = try_parse(s)
+    ex === nothing ? String[] : python_placeholders(ex)
+end
+
 function with_deps(v::AbstractDict, doc, ctxs = Dict{String,NameContext}(),
                    first_unnamed = findfirst(c -> c["name"] === nothing, doc["components"]))
     comp = v["component"]
@@ -787,6 +794,11 @@ function with_deps(v::AbstractDict, doc, ctxs = Dict{String,NameContext}(),
     for u in unknown
         push!(diags, Dict{String,Any}("severity" => "warning", "message" => "`$u` is not a variable of the model",
                                       "source" => "parse"))
+    end
+    for s in variable_exprs(w), code in _placeholders_of(s)
+        push!(diags, Dict{String,Any}("severity" => "error", "source" => "parse",
+                                      "message" => "not converted from Python: `$code`. Write it in Julia " *
+                                                   "(the Python code shows what it computes)"))
     end
     isempty(diags) ? delete!(w, "diagnostics") : (w["diagnostics"] = diags)
     return w

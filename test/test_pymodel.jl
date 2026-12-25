@@ -207,12 +207,21 @@ byid(p) = Dict(v["id"] => v for v in p["doc"]["variables"])
         @test e isa P.ApiError && e.status == 409
         q = P.open_project(joinpath(dir, "teacup.py"))
         @test q["layout"]["nodes"]["room_temperature"] == Dict("x" => 10, "y" => 20)
-        # convert without the original model: why not
-        e = try pycall(s, "POST", "/api/project/convert") catch e; e end
-        @test e isa P.ApiError && e.status == 409 && occursin("teacup.mdl", e.msg) && occursin("Import", e.msg)
         # runs: inputs aren't for Python models
         e = try P.submit_run(s; inputs = Dict("x" => Dict("file" => "a", "sheet" => "b"))) catch e; e end
         @test e isa P.ApiError && e.status == 400
+        # convert without the original model: from the Python code, the layout kept
+        c = pycall(s, "POST", "/api/project/convert")
+        @test !P.is_python(c) && !P.is_python(s.project) && s.project["path"] == c["path"]
+        @test c["conversion"]["from"] == "python" && c["conversion"]["file"] == joinpath(dir, "teacup.py")
+        @test c["conversion"]["variables"] == 4 && isempty(c["conversion"]["attention"])
+        @test !haskey(s.project, "conversion") && c["name"] == "teacup" && c["dirty"]
+        @test c["path"] == joinpath(dir, "teacup_studio", "teacup_dsl")
+        @test s.project["layout"]["nodes"]["room_temperature"] == Dict("x" => 10, "y" => 20)
+        @test Set(v["id"] for v in c["doc"]["variables"]) ==
+              Set(["teacup_temperature", "heat_loss_to_room", "room_temperature", "characteristic_time"])
+        e = try pycall(s, "POST", "/api/project/convert") catch e; e end
+        @test e isa P.ApiError && e.status == 409
         close(ch)
     end
 
@@ -291,7 +300,9 @@ byid(p) = Dict(v["id"] => v for v in p["doc"]["variables"])
         pyrun = P.submit_run(s)
         @test pywait(ch, pyrun).status == "done"
         p = pycall(s, "POST", "/api/project/convert")
-        @test !P.is_python(p) && endswith(p["path"], "_dsl") && s.project === p
+        @test !P.is_python(p) && endswith(p["path"], "_dsl") && s.project["path"] == p["path"]
+        @test p["conversion"]["from"] == "source" && p["conversion"]["file"] == joinpath(dir, "teacup.mdl")
+        @test isempty(p["conversion"]["attention"]) && p["conversion"]["variables"] == length(p["doc"]["variables"])
         @test startswith(p["path"], joinpath(dir, "teacup_studio"))
         @test any(r -> r["id"] == pyrun, P.runstore(s).records)          # the Python run is still there
         jrun = P.submit_run(s)

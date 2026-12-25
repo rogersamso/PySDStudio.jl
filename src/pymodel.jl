@@ -357,13 +357,44 @@ function save_python_layout!(s::Session, path = nothing; name = nothing, by::Abs
 end
 
 """
+    python_to_dsl(file, folder; python, pythonpath) -> (main, report)
+
+Convert a Python PySD model `file` to PySD.jl's DSL without the model it was
+translated from: the helper's `convert` (`src/python/py2dsl.py`, Python's
+`ast`; the model is never run) writes a project into `folder`. Returns its
+main file and the report: `variables`, `converted`, `placeholders` (`[{id,
+python, reason}]`: the variables written as `python"…"`, for the user to
+finish) and `notes`.
+
+```julia
+main, report = python_to_dsl("teacup.py", mktempdir())
+report["placeholders"]          # [] when everything converted
+read_project(main)              # the PySD.jl project
+```
+"""
+function python_to_dsl(file::AbstractString, folder::AbstractString;
+                       python::AbstractString = get(ENV, "PYSDSTUDIO_PYTHON", "python3"),
+                       pythonpath::AbstractString = get(ENV, "PYSDSTUDIO_PYTHONPATH", ""))
+    isfile(file) || throw(ArgumentError("no such file: $file"))
+    code, out, err = _py_helper(["convert", abspath(file), abspath(folder)]; python, pythonpath)
+    code == 0 || throw(PythonModelError("can't convert $(basename(file)) to PySD.jl", err))
+    report = JSON3.read(out, Dict{String,Any})
+    return String(report["main"]), report
+end
+
+"""
     convert_python!(s; by) -> Dict
 
-"Convert to PySD.jl": import the model the open Python project was translated
-from (`python.source`, the `.mdl`/XMILE file next to the `.py`) with
-[`import_model`](@ref) and open it. The runs of the Python model are kept, so
-they can be compared with the PySD.jl runs. `ApiError(409)` when the project
-isn't a Python model or there is no source file.
+"Convert to PySD.jl": open the open Python project as a PySD.jl project. When
+the model it was translated from is next to its `.py` (`python.source`, the
+`.mdl`/XMILE file), that model is imported again ([`import_model`](@ref));
+else the Python code itself is converted ([`python_to_dsl`](@ref)), into
+`<name>_studio/<name>_dsl/` next to the `.py`, keeping the layout of the
+Python project, and the variables it couldn't convert hold a placeholder with
+an error. The runs of the Python model are kept, so they can be compared with
+the PySD.jl runs. Returns the Project with `conversion`: `{from: "source" |
+"python", file, variables, attention}` (`attention`: the ids of the variables
+to finish). `ApiError(409)` when the project isn't a Python model.
 """
 function convert_python!(s::Session; by::AbstractString = "?",
                          python::AbstractString = get(ENV, "PYSDSTUDIO_PYTHON", "python3"),
@@ -372,20 +403,102 @@ function convert_python!(s::Session; by::AbstractString = "?",
     is_python(p) || throw(ApiError(409, "the open model is already a PySD.jl model"))
     file = p["python"]["file"]
     source = python_source(file)
-    if source === nothing
-        stem = splitext(basename(file))[1]
-        throw(ApiError(409, "can't convert $(basename(file)): the model it was translated from isn't next to it " *
-                            "(looked for $stem.mdl, $stem.xmile, $stem.stmx and $stem.itmx in $(dirname(file))). " *
-                            "PySDStudio converts by translating the original model again; it can't translate " *
-                            "Python code yet. Put the original file there, or use Import .mdl / XMILE on it."))
+    if source !== nothing
+        project = try
+            import_model(source; python, pythonpath)
+        catch e
+            e isa TranslationError && throw(ApiError(422, e.msg, e.details))
+            rethrow()
+        end
+        conversion = Dict{String,Any}("from" => "source", "file" => source,
+                                      "variables" => length(project["doc"]["variables"]), "attention" => Any[])
+    else
+        project = convert_python_code(p; python, pythonpath)
+        conversion = pop!(project, "conversion")
     end
-    project = try
-        import_model(source; python, pythonpath)
+    project["name"] = p["name"]          # the other version of the same model: runs to compare
+    out = copy(set_project!(s, project; by, keep_runs = true))
+    out["conversion"] = conversion
+    return out
+end
+
+"""
+    carry_layout(from, to) -> Dict
+
+The layout of project `from` for the variables `to` has too (same ids): their
+nodes, flows, clouds and links, and the regions of the components they are in
+(by the component each variable is in, in each project).
+"""
+function carry_layout(from::AbstractDict, to::AbstractDict)
+    old = from["layout"]
+    layout = empty_layout()
+    ids = Set(String(v["id"]) for v in to["doc"]["variables"])
+    newcomp = Dict(String(v["id"]) => String(v["component"]) for v in to["doc"]["variables"])
+    compmap = Dict{String,String}()
+    for v in from["doc"]["variables"]
+        id = String(v["id"])
+        haskey(newcomp, id) && get!(compmap, String(v["component"]), newcomp[id])
+    end
+    for (k, v) in get(old, "nodes", Dict())
+        String(k) in ids || continue
+        d = Dict{String,Any}(String(a) => b for (a, b) in v)
+        r = get(d, "region", nothing)
+        r === nothing || (haskey(compmap, String(r)) ? (d["region"] = compmap[String(r)]) : delete!(d, "region"))
+        layout["nodes"][String(k)] = d
+    end
+    for (k, v) in get(old, "regions", Dict())
+        haskey(compmap, String(k)) || continue
+        d = Dict{String,Any}(String(a) => b for (a, b) in v)
+        par = get(d, "parent", nothing)
+        par === nothing || (haskey(compmap, String(par)) ? (d["parent"] = compmap[String(par)]) : delete!(d, "parent"))
+        layout["regions"][compmap[String(k)]] = d
+    end
+    for (k, v) in get(old, "flows", Dict())
+        String(k) in ids && (layout["flows"][String(k)] = v)
+    end
+    for (k, v) in get(old, "clouds", Dict())
+        first(split(String(k), ':')) in ids && (layout["clouds"][String(k)] = v)
+    end
+    for (k, v) in get(old, "links", Dict())
+        ends = split(String(k), "->")
+        length(ends) == 2 && all(in(ids), ends) && (layout["links"][String(k)] = v)
+    end
+    for k in ("lenses", "stories")
+        layout[k] = copy(get(old, k, Any[]))
+    end
+    layout
+end
+
+"""
+    convert_python_code(project; python, pythonpath) -> Dict
+
+The PySD.jl project of a Python project made from its code
+([`python_to_dsl`](@ref)), in `<name>_studio/<name>_dsl/` next to its `.py`
+(replaced when it is there), with the Python project's layout for the
+variables it has, `dirty` (the layout isn't saved yet). `conversion` in it
+says how it went (see [`convert_python!`](@ref)).
+"""
+function convert_python_code(p::AbstractDict;
+                             python::AbstractString = get(ENV, "PYSDSTUDIO_PYTHON", "python3"),
+                             pythonpath::AbstractString = get(ENV, "PYSDSTUDIO_PYTHONPATH", ""))
+    file = p["python"]["file"]
+    stem = splitext(basename(file))[1]
+    folder = joinpath(dirname(file), stem * "_studio", stem * "_dsl")
+    isdir(folder) && rm(folder; recursive = true)
+    main, report = try
+        python_to_dsl(file, folder; python, pythonpath)
     catch e
-        e isa TranslationError && throw(ApiError(422, e.msg, e.details))
+        e isa PythonModelError && throw(ApiError(422, e.msg, e.details))
         rethrow()
     end
-    set_project!(s, project; by, keep_runs = true)
+    project = read_project(main)
+    project["layout"] = carry_layout(p, project)
+    project["dirty"] = true
+    attention = Any[String(x["id"]) for x in report["placeholders"]]
+    project["conversion"] = Dict{String,Any}("from" => "python", "file" => file,
+                                             "variables" => report["variables"], "attention" => attention,
+                                             "notes" => Any[String(n) for n in report["notes"]])
+    project
 end
 
 # ---------------------------------------------------------------------------
@@ -420,26 +533,36 @@ function run_python(project::AbstractDict, params::AbstractDict = Dict{String,An
     dir = mktempdir()
     try
         req, res = joinpath(dir, "request.json"), joinpath(dir, "results.json")
-        ids = [String(v["id"]) for v in project["doc"]["variables"]]
+        # (lookups have no values over time: Python PySD can't return them)
+        ids = [String(v["id"]) for v in project["doc"]["variables"] if get(v, "kind", "") != "lookup"]
         write(req, JSON3.write(Dict("params" => params, "time" => time, "ids" => ids)))
         code, _, err = _py_helper(["run", project["python"]["file"], req, res]; python, pythonpath)
         code == 3 && throw(PythonModelError("PySD isn't installed for `$python` (set PYSDSTUDIO_PYTHON, or " *
                                             "PYSDSTUDIO_PYTHONPATH to a PySD checkout)", err))
         code == 0 || throw(PythonModelError("Python PySD couldn't run the model", err))
-        x = JSON3.read(read(res, String))
-        dimname = Dict(String(get(d, "description", d["name"])) => String(d["name"]) for d in project["doc"]["dimensions"])
-        r = PyResults(Float64[t for t in x["time"]], String[], Dict(), Dict(), Dict())
-        for v in x["variables"]
-            id = String(v["id"])
-            push!(r.ids, id)
-            r.dims[id] = [get(dimname, String(d), String(d)) for d in v["dims"]]
-            r.elements[id] = String.(v["elements"])
-            r.values[id] = [Float64[y === nothing ? NaN : Float64(y) for y in ys] for ys in v["values"]]
-        end
-        r
+        py_results(project, read(res, String))
     finally
         rm(dir; recursive = true, force = true)
     end
+end
+
+"""
+    py_results(project, json) -> PyResults
+
+The results the helper's `run` wrote (JSON text), with the project's dimension names.
+"""
+function py_results(project::AbstractDict, json::AbstractString)
+    x = JSON3.read(json)
+    dimname = Dict(String(get(d, "description", d["name"])) => String(d["name"]) for d in project["doc"]["dimensions"])
+    r = PyResults(Float64[t for t in x["time"]], String[], Dict(), Dict(), Dict())
+    for v in x["variables"]
+        id = String(v["id"])
+        push!(r.ids, id)
+        r.dims[id] = [get(dimname, String(d), String(d)) for d in v["dims"]]
+        r.elements[id] = String.(v["elements"])
+        r.values[id] = [Float64[y === nothing ? NaN : Float64(y) for y in ys] for ys in v["values"]]
+    end
+    r
 end
 
 function run_variables(project, r::PyResults)
