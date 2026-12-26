@@ -104,7 +104,8 @@
         r = post("/api/project/new", Dict("name" => "fresh"))
         @test body(r).name == "fresh" && length(body(r).doc.components) == 1
         @test post("/api/project/new", Dict("name" => "1x")).status == 400
-        timedwait(() -> any(e -> e[1] == "project", collect(events.data)), 10)
+        # (the open above sent one too: wait for the new project's own)
+        timedwait(() -> any(e -> e[1] == "project" && e[2].name == "fresh", collect(events.data)), 10)
         pe = filter(e -> e[1] == "project", collect(events.data))
         @test !isempty(pe)
         # light event: version, name, path; the project itself is fetched with GET /api/project
