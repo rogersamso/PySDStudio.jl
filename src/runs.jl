@@ -224,12 +224,25 @@ _runs_tabular(x) = x isa Number || x isa AbstractArray{<:Number}
 # a parameter's stored value (`r[name]` can't wrap an array of lookups in a DimArray)
 _runs_stored(r, var) = getfield(r.par, var.id)
 
+# (each dimension is a type of its own, and so each tuple of them: the helpers here go
+# through them as values, so that Julia compiles them once, not again for each
+# combination of dimensions of each name, seconds over the names of a large model)
+_runs_dimlabels(@nospecialize(d)) = String[string(x) for x in parent(DimensionalData.lookup(d))]
+_runs_size(var) = Tuple(Int[length(d) for d in var.dims])
+
 function _runs_labels(var)
     isempty(var.dims) && return [""]
-    labels = [string.(DimensionalData.lookup(d)) for d in var.dims]
+    labels = [_runs_dimlabels(d) for d in var.dims]
     vec([join((labels[k][I[k]] for k in eachindex(I)), ",")
-         for I in (reverse(Tuple(J)) for J in CartesianIndices(reverse(map(length, var.dims))))])
+         for I in (reverse(Tuple(J)) for J in CartesianIndices(reverse(_runs_size(var))))])
 end
+
+# an element's values over time (behind a function barrier: compiled for the arrays' type)
+_runs_element(xs, I) = [y[I] for y in xs]
+
+# a name's values at each saved time, the arrays as the run saved them (`r[name]`
+# wraps each in a DimArray, a constructor compiled again for each combination of dimensions)
+_runs_saved(r, var) = (i = r.index[var.name]; [s[i] for s in r.saved])
 
 """
     run_variables(project, r) -> Vector{Dict}
@@ -295,13 +308,13 @@ end
 function _runs_element_series(r, var)
     n = length(r.time)
     c = _runs_isconstant(var)
-    x = c ? _runs_stored(r, var) : r[var.name]
+    x = c ? _runs_stored(r, var) : _runs_saved(r, var)
     c && !_runs_tabular(x) && return nothing
     isempty(var.dims) && return ["" => (c ? fill(x, n) : x)]
     labels = _runs_labels(var)
     [labels[k] => (I = CartesianIndex(reverse(Tuple(J)));
-                   c ? fill(parent(x)[I], n) : [parent(y)[I] for y in x])
-     for (k, J) in enumerate(CartesianIndices(reverse(map(length, var.dims))))]
+                   c ? fill(parent(x)[I], n) : _runs_element(x, I))
+     for (k, J) in enumerate(CartesianIndices(reverse(_runs_size(var))))]
 end
 
 """

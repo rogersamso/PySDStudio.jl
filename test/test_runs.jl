@@ -165,6 +165,23 @@ end
         @test S.splitelement("") == [] && S.splitelement("a,b") == ["a", "b"]
     end
 
+    @testset "series read the arrays a run saved as they are: the values of r[name]" begin
+        id = first(r["id"] for r in call(s, "GET", "/api/runs") if r["name"] == "base")
+        r = S._runs_get_results(s, id)[2]
+        n = 0
+        for v in r.model.vars
+            v.kind in (:stock, :aux) || continue
+            es, x = S._runs_element_series(r, v), r[v.name]          # r[name]: a DimArray per saved time
+            expected = isempty(v.dims) ? [x] :
+                [(I = CartesianIndex(reverse(Tuple(J))); [parent(y)[I] for y in x])
+                 for J in CartesianIndices(reverse(map(length, v.dims)))]
+            @test isequal(last.(es), expected)
+            @test vec(first.(es)) == S._runs_labels(v)
+            n += !isempty(v.dims)
+        end
+        @test n > 0                                                  # arrays among them
+    end
+
     @testset "delete, cap" begin
         id = first(r["id"] for r in call(s, "GET", "/api/runs") if r["name"] == "base")
         while isready(ch); take!(ch); end
