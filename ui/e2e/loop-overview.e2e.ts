@@ -1,8 +1,8 @@
 // Journeys: a loop lens drawn as a circle with its polarity in the middle (and the other loops
 // through its variable on request); the module overview arranged by the links between modules,
 // bundled links at intermediate zoom, and Auto layout → Module overview. Takes the guide's pictures
-// loop-lens.png, loop-lens-others.png, modules-overview.png (the guide's modules-far.png) and
-// modules-bundles.png.
+// loop-lens.png, loop-lens-others.png, modules-overview.png (the guide's modules-far.png),
+// modules-open.png and modules-bundles.png.
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import path from "node:path";
 import type { Locator, Page } from "playwright";
@@ -136,6 +136,28 @@ describe("module overview", () => {
     await expect.poll(() => page.locator(".sf-map .sf-agg.bundle").count(), { timeout: 15_000 }).toBeGreaterThan(0);
     await page.waitForTimeout(600);
     await page.locator(".app-canvas").screenshot({ path: path.join(shots, "modules-bundles.png") });
+  });
+
+  it("a submodule opens into its components as cards (the guide's picture)", async () => {
+    await resetEngine("modules-2000");
+    page = await openApp();
+    await expect.poll(async () => Object.keys(((await engineProject()) as Project).layout.regions).length, { timeout: 60_000 }).toBeGreaterThan(100);
+    await viewSettled(page, 600, 8000);
+    // zoom straight to the submodule Carbon cycle (inside Climate)
+    await page.locator('.sf-map .react-flow__node[data-id="region:group:Climate"]').dblclick({ force: true });
+    await viewSettled(page, 600, 6000);
+    await page.locator('.sf-map .react-flow__node[data-id="region:group:Climate/Carbon cycle"]').dblclick({ force: true });
+    await viewSettled(page, 600, 6000);
+    // its four components as cards, side by side, none over another
+    const cards = page.locator(".sf-map .sf-region-node.collapsed", { hasText: /carbon.cycle/i });
+    await expect.poll(() => cards.count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(4);
+    const boxes = await cards.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { id: e.textContent ?? "", x: r.x, y: r.y, w: r.width, h: r.height }; }));
+    expect(overlapping(boxes)).toEqual([]);
+    // the overview map off: it would hide a card
+    const toggle = page.locator(".sf-minimap-toggle");
+    if ((await toggle.getAttribute("aria-pressed")) === "true") await toggle.click();
+    await page.waitForTimeout(600);
+    await page.locator(".app-canvas").screenshot({ path: path.join(shots, "modules-open.png") });
   });
 
   it("a saved layout stays; Auto layout → Module overview arranges the regions, one undoable step", async () => {

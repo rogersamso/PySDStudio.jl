@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import ELK from "elkjs/lib/elk.bundled.js";
 import type { ELK as ElkApi } from "elkjs/lib/elk-api";
 import { overlappingPairs } from "./overlaps";
-import { joinRuns, loopBends, loopLayout, loopRuns, R_MIN } from "./loopLayout";
+import { joinRuns, loopBends, loopLayout, loopRuns, R_MIN, VALVE_PAIR } from "./loopLayout";
+import { pipeRoute } from "./geometry";
+import { DETOUR_MIN, pipeDetour } from "./layoutMetrics";
 import { runLayout } from "./layoutJob";
 import type { LGraph, LNode } from "./twoPhase";
 
@@ -13,6 +15,13 @@ const stock = (id: string): LNode => ({ id, w: 120, h: 80, kind: "stock" });
 const flow = (id: string): LNode => ({ id, w: 90, h: 26, kind: "flow" });
 const cloud = (id: string): LNode => ({ id, w: 40, h: 40, kind: "cloud" });
 const ring = (ids: string[]) => ids.map((from, i) => ({ from, to: ids[(i + 1) % ids.length] }));
+
+/** The flows whose pipes turn back (layoutMetrics' detours). */
+function detours(g: LGraph, pos: Map<string, { x: number; y: number }>): string[] {
+  const rect = (id: string) => ({ ...pos.get(id)!, w: g.nodes.find((n) => n.id === id)!.w, h: g.nodes.find((n) => n.id === id)!.h });
+  return g.pipes.filter((p) => [p.flow, p.source, p.sink].every((id) => pos.has(id)))
+    .filter((p) => pipeDetour(pipeRoute(rect(p.source), pos.get(p.flow)!, rect(p.sink))) > DETOUR_MIN).map((p) => p.flow);
+}
 
 function noOverlaps(g: LGraph, pos: Map<string, { x: number; y: number }>) {
   const boxes = g.nodes.map((n) => ({ id: n.id, ...pos.get(n.id)!, w: n.w, h: n.h, group: "" }));
@@ -62,13 +71,15 @@ describe("loopRuns / joinRuns", () => {
     expect([...run.parallel]).toEqual(["F2"]);
     const r = loopLayout(g, ["F2", "S1", "F1", "S2"]);
     const p = r.positions;
-    // the chain level, the flow back between the stocks, level with them (inside their height)
+    // the stocks level; the two valves side by side across their line, half VALVE_PAIR each side,
+    // both inside the stocks' height: both pipes straight
     expect(p.get("S1")!.y).toBe(p.get("S2")!.y);
-    expect(p.get("F1")!.y).toBe(p.get("S1")!.y);
     expect(p.get("F2")!.x).toBeGreaterThan(Math.min(p.get("S1")!.x, p.get("S2")!.x));
     expect(p.get("F2")!.x).toBeLessThan(Math.max(p.get("S1")!.x, p.get("S2")!.x));
-    expect(Math.abs(p.get("F2")!.y - p.get("S1")!.y)).toBeGreaterThan(20);
-    expect(Math.abs(p.get("F2")!.y - p.get("S1")!.y)).toBeLessThanOrEqual(34);
+    const off = (f: string) => p.get(f)!.y - p.get("S1")!.y;
+    expect(Math.abs(off("F1"))).toBe(VALVE_PAIR / 2);
+    expect(off("F2")).toBe(-off("F1"));
+    expect(detours(g, p)).toEqual([]);
     noOverlaps(g, p);
   });
 });
@@ -158,6 +169,48 @@ describe("loopLayout", () => {
     expect(inLine("G", "cloud:G:sink")).toBe(true);
     expect(inLine("K", "k1") && inLine("K", "k2")).toBe(true);
     noOverlaps(g5, p);
+  });
+
+  it("a flow off the loop between two stocks on it: beside the loop's flow between them, both pipes straight", () => {
+    // the loop S1 → F1 → S2 → A → S1; G (another loop's) also runs S1 → S2
+    const g7: LGraph = {
+      nodes: [stock("S1"), flow("F1"), stock("S2"), aux("A"), flow("G"), aux("B")],
+      pipes: [{ flow: "F1", source: "S1", sink: "S2" }, { flow: "G", source: "S1", sink: "S2" }],
+      links: [{ from: "S1", to: "F1" }, { from: "S2", to: "A" }, { from: "A", to: "S1" }, { from: "B", to: "G" }, { from: "S2", to: "B" }],
+    };
+    const p = loopLayout(g7, ["S1", "F1", "S2", "A"]).positions;
+    const g = p.get("G")!, s1 = p.get("S1")!, s2 = p.get("S2")!;
+    expect(g.x).toBeGreaterThan(Math.min(s1.x, s2.x));
+    expect(g.x).toBeLessThan(Math.max(s1.x, s2.x));
+    expect(detours(g7, p)).toEqual([]);
+    noOverlaps(g7, p);
+    // with no flow of the loop between them: halfway, on their line
+    const g8: LGraph = { ...g7, pipes: [{ flow: "G", source: "S1", sink: "S2" }], nodes: g7.nodes.filter((n) => n.id !== "F1"),
+      links: [{ from: "S1", to: "A" }, { from: "A", to: "S2" }, { from: "S2", to: "S1" }, { from: "B", to: "G" }, { from: "S2", to: "B" }] };
+    const q = loopLayout(g8, ["S1", "A", "S2"]).positions;
+    expect(detours(g8, q)).toEqual([]);
+  });
+
+  it("two flows out of a stock on the circle to the same stock off it: side by side, both straight", () => {
+    const g9: LGraph = {
+      nodes: [stock("S"), aux("A"), aux("B"), stock("T"), flow("F"), flow("G")],
+      pipes: [{ flow: "F", source: "S", sink: "T" }, { flow: "G", source: "S", sink: "T" }],
+      links: ring(["S", "A", "B"]).concat([{ from: "A", to: "F" }, { from: "B", to: "G" }]),
+    };
+    const p = loopLayout(g9, ["S", "A", "B"]).positions;
+    expect(detours(g9, p)).toEqual([]);
+    noOverlaps(g9, p);
+  });
+
+  it("a flow off the loop between a stock off it and clouds: each cloud on the far side of the valve from the stock", () => {
+    const g10: LGraph = {
+      nodes: [aux("A"), aux("B"), aux("C"), stock("T"), flow("F"), cloud("cloud:F:sink"), flow("G"), cloud("cloud:G:source")],
+      pipes: [{ flow: "F", source: "T", sink: "cloud:F:sink" }, { flow: "G", source: "cloud:G:source", sink: "T" }],
+      links: ring(["A", "B", "C"]).concat([{ from: "A", to: "T" }, { from: "T", to: "F" }, { from: "T", to: "G" }]),
+    };
+    const p = loopLayout(g10, ["A", "B", "C"]).positions;
+    expect(detours(g10, p)).toEqual([]);
+    noOverlaps(g10, p);
   });
 
   it("variables linked to nothing still get a place, outside", () => {

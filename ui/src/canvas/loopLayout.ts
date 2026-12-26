@@ -7,6 +7,8 @@
 // the far end of a pipe) goes outside the circle, near the loop variables it touches.
 //
 // Pure (no DOM, no store): it runs in the layout workers (layout.worker.ts, via layoutJob.ts).
+import { pipeRoute } from "./geometry";
+import { DETOUR_MIN, pipeDetour } from "./layoutMetrics";
 import { legTies, type OBox } from "./overlaps";
 import { normalise, settle, type LGraph, type LNode, type LPipe, type LPoint, type LResult } from "./twoPhase";
 
@@ -20,6 +22,10 @@ export const R_MIN = 110;
 export const RING = 100;
 /** The polarity mark in the middle (a square of this side is kept free). */
 export const MARK = 64;
+/** Between the centres of two valves side by side across one pipe's line (a flow back): the
+ *  pill's height and the room kept between boxes, so that the boxes settle leaves them where they
+ *  are, each half of it off the line, inside the stocks' height (the pipes still run straight). */
+export const VALVE_PAIR = 42;
 
 export interface LoopCircle { x: number; y: number; r: number }
 
@@ -184,6 +190,23 @@ export function loopLayout(g: LGraph, loop: string[]): LResult & { circle: LoopC
   const lens = runs.map((_, i) => along(i) + ARC_GAP);
   const total = lens.reduce((s, l) => s + l, 0);
   const r = Math.max(R_MIN, total / (2 * Math.PI), ...runs.map((u, i) => (u.ids.length > 1 ? along(i) / 2 + ARC_GAP : 0)));
+  // a flow between two stocks that another flow already joins (a flow back): the two valves side by
+  // side across the line of the stocks, half VALVE_PAIR each side of it, `f` on the side `-out`;
+  // with no other flow there, `f` on the line, halfway (the stocks placed, level or one above the other)
+  const besides = (f: string, out: number) => {
+    const p = g.pipes.find((x) => x.flow === f)!;
+    const a1 = pos.get(p.source)!, a2 = pos.get(p.sink)!, s1 = size.get(p.source)!, s2 = size.get(p.sink)!;
+    const horizontal = Math.abs(a1.y - a2.y) <= Math.abs(a1.x - a2.x);
+    const m = { x: (a1.x + a2.x) / 2, y: (a1.y + a2.y) / 2 };
+    const other = g.pipes.find((x) => x.flow !== f && pos.has(x.flow) &&
+      ((x.source === p.source && x.sink === p.sink) || (x.source === p.sink && x.sink === p.source)));
+    if (!other) { pos.set(f, m); return; }
+    const half = Math.min(horizontal ? s1.h : s1.w, horizontal ? s2.h : s2.w) / 2;
+    const off = Math.min(VALVE_PAIR / 2, half - 6);
+    const o = pos.get(other.flow)!;
+    pos.set(other.flow, horizontal ? { x: o.x, y: m.y + out * off } : { x: m.x + out * off, y: o.y });
+    pos.set(f, horizontal ? { x: m.x, y: m.y - out * off } : { x: m.x - out * off, y: m.y });
+  };
   runs.forEach((u, i) => {
     const a = angles[i];
     const horizontal = u.ids.length > 1 ? flat[i] : tangentHorizontal(a);
@@ -200,14 +223,7 @@ export function loopLayout(g: LGraph, loop: string[]): LResult & { circle: LoopC
     // a flow back: beside the flow between the same two stocks, level with both (inside their
     // height), on the inside (the arrows along the circle reach it without crossing the chain)
     const out = horizontal ? (Math.sign(c.y) || -1) : (Math.sign(c.x) || 1);
-    for (const f of u.parallel) {
-      const p = g.pipes.find((x) => x.flow === f)!;
-      const a1 = pos.get(p.source)!, a2 = pos.get(p.sink)!, s1 = size.get(p.source)!, s2 = size.get(p.sink)!;
-      const half = Math.min(horizontal ? s1.h : s1.w, horizontal ? s2.h : s2.w) / 2;
-      const off = Math.min(size.get(f)!.h + 15, half - 6);
-      const m = { x: (a1.x + a2.x) / 2, y: (a1.y + a2.y) / 2 };
-      pos.set(f, horizontal ? { x: m.x, y: m.y - out * off } : { x: m.x - out * off, y: m.y });
-    }
+    for (const f of u.parallel) besides(f, out);
     // a bump: over the middle of the gap it sits on, outside the circle
     u.ids.forEach((id, k) => {
       if (!u.bumps.has(id)) return;
@@ -219,6 +235,15 @@ export function loopLayout(g: LGraph, loop: string[]): LResult & { circle: LoopC
       pos.set(id, horizontal ? { x: (p.x + q.x) / 2, y: c.y + out * off } : { x: c.x + out * off, y: (p.y + q.y) / 2 });
     });
   });
+  // flows off the loop between two variables on it (another loop through them): beside the loop's
+  // flow between the same two, or halfway between them, not out with the rest
+  for (const p of g.pipes) {
+    if (pos.has(p.flow) || !pos.has(p.source) || !pos.has(p.sink)) continue;
+    const a1 = pos.get(p.source)!, a2 = pos.get(p.sink)!;
+    const horizontal = Math.abs(a1.y - a2.y) <= Math.abs(a1.x - a2.x);
+    const m = horizontal ? (a1.y + a2.y) / 2 : (a1.x + a2.x) / 2;
+    besides(p.flow, Math.sign(m) || (horizontal ? -1 : 1));
+  }
   const ring = [...pos.keys()];
   // a lone chain: the arrow that closes the loop arcs above it (bend 0.9: its middle a quarter of
   // its length × 0.9 up); the mark goes halfway up
@@ -275,6 +300,15 @@ export function loopLayout(g: LGraph, loop: string[]): LResult & { circle: LoopC
     const inRest = new Set(rest);
     const anchored = new Set<string>();
     const sameWay = new Map<string, number>();      // flows already placed out of the same stock to the same end
+    const anchorOf = (p: LPipe) => {
+      const placed = [p.source, p.sink].filter((e) => !inRest.has(e) && pos.has(e));
+      return placed.length === 1 ? `${placed[0]}|${placed[0] === p.source ? p.sink : p.source}` : undefined;
+    };
+    const ways = new Map<string, number>();         // how many flows go out of the same stock to the same end
+    for (const p of g.pipes) {
+      const key = inRest.has(p.flow) ? anchorOf(p) : undefined;
+      if (key) ways.set(key, (ways.get(key) ?? 0) + 1);
+    }
     for (const p of g.pipes) {
       if (!inRest.has(p.flow)) continue;
       const fs = size.get(p.flow)!;
@@ -288,8 +322,10 @@ export function loopLayout(g: LGraph, loop: string[]): LResult & { circle: LoopC
         const dx = a.x - centre.x, dy = a.y - centre.y;
         const alongX = Math.abs(dx) >= Math.abs(dy), sg = Math.sign(alongX ? dx : dy) || 1;
         const step = (s1: { w: number; h: number }, s2: { w: number; h: number }) => (alongX ? (s1.w + s2.w) / 2 : (s1.h + s2.h) / 2) + CHAIN_GAP;
-        // a second flow the same way goes beside the first (across the pipe)
-        const side = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (alongX ? fs.h + 12 : fs.w + 12);
+        // flows the same way side by side across the pipe's line, VALVE_PAIR apart (two: both still
+        // level with the stocks)
+        const n = ways.get(key) ?? 1;
+        const side = (k - (n - 1) / 2) * (alongX ? VALVE_PAIR : fs.w + 12);
         const v = alongX ? { x: a.x + sg * step(as, fs), y: a.y + side } : { x: a.x + side, y: a.y + sg * step(as, fs) };
         pos.set(p.flow, v);
         // its other end further out: a cloud, or a stock nothing has put elsewhere yet
@@ -300,20 +336,69 @@ export function loopLayout(g: LGraph, loop: string[]): LResult & { circle: LoopC
         }
         continue;
       }
+      // (a cloud continues the pipe away from the flow's other end: on the far side of the valve)
       const v = pos.get(p.flow)!;
-      for (const [end, side] of [[p.source, -1], [p.sink, 1]] as const) {
-        if (inRest.has(end) && size.get(end)!.kind !== "stock" && !anchored.has(end)) pos.set(end, { x: v.x + side * (fs.w / 2 + CHAIN_GAP + size.get(end)!.w / 2), y: v.y });
+      for (const [end, other, side] of [[p.source, p.sink, -1], [p.sink, p.source, 1]] as const) {
+        if (!inRest.has(end) || size.get(end)!.kind === "stock" || anchored.has(end)) continue;
+        const o = size.get(other)?.kind === "stock" ? pos.get(other) : undefined;
+        const away = o && Math.abs(v.x - o.x) > 1 ? Math.sign(v.x - o.x) : side;
+        pos.set(end, { x: v.x + away * (fs.w / 2 + CHAIN_GAP + size.get(end)!.w / 2), y: v.y });
       }
     }
     const legs2 = g.pipes.flatMap((p) => [[p.source, p.flow], [p.sink, p.flow]] as [string, string][]);
     settle([...ring, ...rest], new Set(rest), pos, size, mark, legTies(boxes(), legs2));
   }
 
+  snapLevel(g, pos);
+  straighten(g, pos, size, mark);
+
   const res = normalise(new Map([...pos, ["loop:mark", centre]]), new Map<string, { w: number; h: number }>([...size, ["loop:mark", { w: markSide, h: markSide }]]), [...pos.keys(), "loop:mark"]);
   const c = res.positions.get("loop:mark")!;
   res.positions.delete("loop:mark");
   const circle = { x: c.x, y: c.y, r };
   return { ...res, circle, bends: loopBends(g, loop, res.positions, circle) };
+}
+
+/** The boxes settled a pixel off: the two ends of a pipe that are within 2 of a line (level, or one
+ *  above the other) put back on it, and its valve with them when it was on it too. */
+function snapLevel(g: LGraph, pos: Map<string, LPoint>) {
+  for (const p of g.pipes) {
+    const a = pos.get(p.source), b = pos.get(p.sink), v = pos.get(p.flow);
+    if (!a || !b) continue;
+    for (const k of ["y", "x"] as const) {
+      const d = b[k] - a[k];
+      if (d === 0 || Math.abs(d) >= 2) continue;
+      if (v && Math.abs(v[k] - b[k]) < 2) pos.set(p.flow, { ...v, [k]: a[k] });
+      pos.set(p.sink, { ...b, [k]: a[k] });
+    }
+  }
+}
+
+/**
+ * A pipe that still turns back (its far end elsewhere on the circle, the valve right in front of
+ * it): its valve slid along the line it shares with one of its ends (so that end's pipe stays
+ * straight) to the nearest place where the pipe runs without turning back and the valve overlaps
+ * nothing; left where it is when there is none.
+ */
+function straighten(g: LGraph, pos: Map<string, LPoint>, size: Map<string, LNode>, obstacles: OBox[]) {
+  const rect = (id: string) => ({ ...pos.get(id)!, w: size.get(id)!.w, h: size.get(id)!.h });
+  const detour = (p: LPipe, v: LPoint) => pipeDetour(pipeRoute(rect(p.source), v, rect(p.sink)));
+  for (const p of g.pipes) {
+    if (![p.flow, p.source, p.sink].every((id) => pos.has(id) && size.has(id))) continue;
+    const v = pos.get(p.flow)!;
+    if (detour(p, v) <= DETOUR_MIN) continue;
+    const a = [p.source, p.sink].map((id) => pos.get(id)!);
+    const axis = a.some((q) => Math.abs(q.y - v.y) < 1) ? "x" : a.some((q) => Math.abs(q.x - v.x) < 1) ? "y" : null;
+    if (!axis) continue;
+    const fs = size.get(p.flow)!;
+    const others = [...[...pos].filter(([id]) => id !== p.flow).map(([id, q]) => ({ ...q, w: size.get(id)!.w, h: size.get(id)!.h })), ...obstacles];
+    const free = (q: LPoint) => others.every((o) => Math.abs(q.x - o.x) >= (fs.w + o.w) / 2 + 7 || Math.abs(q.y - o.y) >= (fs.h + o.h) / 2 + 7);
+    for (let d = 10; d <= 200; d += 10) {
+      const hit = [d, -d].map((s): LPoint => (axis === "x" ? { x: v.x + s, y: v.y } : { x: v.x, y: v.y + s }))
+        .find((q) => free(q) && detour(p, q) <= DETOUR_MIN);
+      if (hit) { pos.set(p.flow, hit); break; }
+    }
+  }
 }
 
 /**

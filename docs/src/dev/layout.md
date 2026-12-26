@@ -100,7 +100,12 @@ circle instead, by `loopLayout.ts` (dispatched in the worker by
    sides (orientation and angles are settled together in a few rounds). A
    single variable sits on the circle; a chain is a chord, its ends on the
    circle, its pipes straight; a bump sits just outside the chain over its
-   gap, a parallel flow inside it, level with both stocks.
+   gap. A parallel flow and the flow it runs beside sit side by side
+   across the stocks' line, 21 px each side of it (`VALVE_PAIR` 42: the
+   pill and the room VPSC keeps between boxes), both inside the stocks'
+   height, so both pipes run straight. A flow off the loop between two
+   variables on it (another loop's) goes the same way, beside the loop's
+   flow between them, or halfway between them when there is none.
 3. **The middle.** A square in the middle (the polarity mark's room, as
    large as the ring allows) is an obstacle while VPSC removes overlaps
    along the ring (straight pipe legs tied, as in Tidy overlaps).
@@ -110,9 +115,13 @@ circle instead, by `loopLayout.ts` (dispatched in the worker by
    mean of the angles of what it touches, smoothed over 30 rounds so a path
    between two loop variables spreads between them. A valve off the loop
    whose stock is on the circle goes straight out from that stock (along x
-   or y, whichever points away from the middle), a second one the same way
-   beside it, its cloud further out; any other valve gets its clouds level
-   with it. VPSC then removes overlaps, the circle fixed.
+   or y, whichever points away from the middle), the ones the same way side
+   by side across the pipe's line, `VALVE_PAIR` apart, its cloud further
+   out; any other valve gets its clouds level with it, on the far side from
+   its stock. VPSC then removes overlaps, the circle fixed. Last, the two
+   ends of a pipe VPSC left a pixel off a line go back on it, and a pipe
+   that still turns back has its valve slid along its chain's line (up to
+   200 px) to the nearest free place where it doesn't (`straighten`).
 5. **Bends.** Each information link between consecutive loop variables gets
    the bend (`linkGeometry`'s) whose curve has the sagitta of the circle's
    arc over that chord, bulging outwards (at most 0.9); a stock's link to
@@ -313,17 +322,19 @@ side):
 | workforce-import | 3 | 29 | 0 → **0** | 1 → **0** | 11 → **2** | 1/1 → **1/1** | 0 → **0** | 4.73 (7.75) → **1.60 (1.73)** |
 | workforce-import + other loops | 3 | 39 | 0 → **0** | 1 → **2** | 6 → **5** | 3/3 → **1/3** | 0 → **0** | 2.13 (2.28) → **1.36 (1.41)** |
 | components | 6 | 84 | 0 → **0** | 11 → **0** | 11 → **6** | 0/0 → **0/0** | 0 → **0** | 1.97 (2.76) → **1.30 (1.40)** |
-| components + other loops | 3 | 78 | 0 → **0** | 34 → **2** | 23 → **12** | 0/0 → **0/0** | 0 → **2** | 2.39 (4.98) → **1.44 (1.85)** |
-| synthetic-2000 | 8 | 78 | 0 → **0** | 1 → **4** | 18 → **16** | 15/15 → **10/15** | 0 → **4** | 5.97 (10.56) → **1.39 (1.77)** |
-| synthetic-2000 + other loops | 3 | 51 | 0 → **0** | 13 → **25** | 32 → **21** | 15/15 → **11/15** | 0 → **3** | 3.41 (3.45) → **1.45 (1.74)** |
+| components + other loops | 3 | 78 | 0 → **0** | 34 → **1** | 23 → **12** | 0/0 → **0/0** | 0 → **0** | 2.39 (4.98) → **1.45 (1.85)** |
+| synthetic-2000 | 8 | 78 | 0 → **0** | 1 → **3** | 18 → **15** | 15/15 → **13/15** | 0 → **1** | 5.97 (10.56) → **1.41 (1.77)** |
+| synthetic-2000 + other loops | 3 | 51 | 0 → **0** | 13 → **25** | 32 → **24** | 15/15 → **13/15** | 0 → **0** | 3.41 (3.45) → **1.49 (1.96)** |
 
 The long rows are gone (mean aspect 2 to 6 → 1.3 to 1.6), crossings fall
-from 61 to 33 in all and lines over names from 101 to 62. The cost is on
+from 61 to 31 in all and lines over names from 101 to 64. The cost is on
 *synthetic-2000*, whose loops run through stocks joined by flows both ways
 (a stock-and-flow network, which the old drawing laid out as straight rows
-of chains): a circle can't keep all of those pipes straight and level, so
-it has more crossings with the other loops (13 → 25), fewer level stocks
-and a few pipe detours. A circle takes a few milliseconds (no ELK).
+of chains): with the other loops it has more crossings (13 → 25), and two
+of its 15 stock-to-stock pipes are upright at the circle's sides rather
+than level. One pipe still turns back: a loop flow whose other stock is
+across the circle, with no room along its chain to slide the valve to. A
+circle takes a few milliseconds (no ELK).
 
 ### Module overview
 
