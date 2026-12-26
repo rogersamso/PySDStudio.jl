@@ -7,7 +7,7 @@ import { Icon } from "./icons";
 import { useTool } from "../canvas/tools";
 import { countDiagnostics } from "../panels/lib/util";
 import { AUTOSAVE_SECONDS, formatAgo, setAutosave } from "./autosave";
-import { followSystemTheme, nextChoice, useTheme } from "./theme";
+import { followSystemTheme, nextChoice, PALETTES, useTheme, type Palette } from "./theme";
 
 
 export function StatusBar() {
@@ -21,6 +21,7 @@ export function StatusBar() {
   const savedAt = useProject((s) => s.savedAt);
   const autosave = useUi((s) => s.autosave);
   const theme = useTheme((s) => s.choice);
+  const palette = useTheme((s) => s.palette);
   useEffect(() => followSystemTheme(), []);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {                    // keep "saved 10 s ago" current
@@ -66,6 +67,10 @@ export function StatusBar() {
         title={`Theme: ${theme === "auto" ? "as the computer (light or dark)" : theme}. Click for ${nextChoice(theme) === "auto" ? "the computer's" : nextChoice(theme)}.`}>
         theme: {theme}
       </button>
+      <select className="sb-palette" aria-label="colours" title="Colours of the editor and the map"
+        value={palette} onChange={(e) => useTheme.getState().setPalette(e.target.value as Palette)}>
+        {PALETTES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+      </select>
       <button className={"sb-diag" + (errors ? " has-err" : warnings ? " has-warn" : "")} onClick={() => setSideTab("diagnostics")}
         title="Show diagnostics">
         <Icon.Error size={13} />{errors}<Icon.Warning size={13} />{warnings}

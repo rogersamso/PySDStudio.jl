@@ -23,6 +23,13 @@ the status bar switches between that ("theme: auto"), light and dark; the
 browser remembers the choice. A light theme usually reads better on a
 projector.
 
+The **colours** menu next to it picks the palette, in light and dark alike:
+*Plum & peach* (the default), *Ocean* (blue stocks, teal flows), *Forest*
+(green stocks, amber flows) or *Slate* (graphite and sky blue, quiet for
+papers and slides). The browser remembers it too. The colours of the kinds
+of variables (parameters, lookups, data), of errors and of the plotted
+lines are the same in every palette.
+
 ## Install
 
 You need three things; the last two are optional.

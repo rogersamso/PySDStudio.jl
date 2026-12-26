@@ -15,6 +15,7 @@ function cssVar(el: Element, name: string, fallback: string): string {
 export function Plot({ data, empty = "Nothing to plot yet." }: { data: PlotData; empty?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const dark = useTheme((t) => t.dark);          // redraw with the theme's colours when it changes
+  const palette = useTheme((t) => t.palette);
   useEffect(() => {
     const el = box.current;
     if (!el || !data.series.length) return;
@@ -66,7 +67,7 @@ export function Plot({ data, empty = "Nothing to plot yet." }: { data: PlotData;
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => { ro.disconnect(); u.destroy(); };
-  }, [data, dark]);
+  }, [data, dark, palette]);
   if (!data.series.length) return <div className="res-empty">{empty}</div>;
   return <div className="res-plot" ref={box} data-testid="results-plot" />;
 }

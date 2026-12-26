@@ -164,7 +164,7 @@ input[type=checkbox] { accent-color: var(--accent); margin: 0; }
   .modal a.btn { min-height: 40px; display: inline-flex; align-items: center; padding-left: 14px; padding-right: 14px; }
   .tr-list li { min-height: 36px; }
   .statusbar { height: 32px; }
-  .sb-autosave, .sb-theme, .sb-diag { height: 28px; padding: 0 10px; }
+  .sb-autosave, .sb-theme, .sb-palette, .sb-diag { height: 28px; padding: 0 10px; }
   .side-resize { width: 16px; left: 0; }
   .side-edge.close { width: 28px; height: 56px; margin-top: -28px; }
   .side-edge.open { height: 72px; margin-top: -36px; padding: 0 10px; }
@@ -182,7 +182,9 @@ input[type=checkbox] { accent-color: var(--accent); margin: 0; }
 .sb-diag { display: inline-flex; align-items: center; gap: 3px; border: none; background: none; cursor: pointer; color: var(--muted); font-size: 11.5px; padding: 0 4px; height: 20px; border-radius: 4px; }
 .sb-diag:hover { background: var(--hover); }
 .sb-autosave, .sb-theme { border: 1px solid var(--line-2); background: none; cursor: pointer; color: var(--muted); font-size: 11px; padding: 0 6px; height: 18px; border-radius: 9px; }
-.sb-autosave:hover, .sb-theme:hover { background: var(--hover); }
+.sb-autosave:hover, .sb-theme:hover, .sb-palette:hover { background: var(--hover); }
+.sb-palette { border: 1px solid var(--line-2); background: none; cursor: pointer; color: var(--muted); font: inherit; font-size: 11px; padding: 0 4px; height: 18px; border-radius: 9px; }
+.sb-palette option { background: var(--panel); color: var(--fg); }
 .sb-autosave.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .sb-diag.has-err { color: var(--error); } .sb-diag.has-warn { color: var(--warn); }
 .sb-diag svg { margin-left: 4px; }

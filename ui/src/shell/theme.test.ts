@@ -1,9 +1,15 @@
 // The theme: choices, the attribute on <html>, following the computer while on auto.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { followSystemTheme, nextChoice, parseChoice, resolveDark, THEME_KEY, useTheme } from "./theme";
+import { followSystemTheme, nextChoice, PALETTE_KEY, PALETTES, parseChoice, parsePalette, resolveDark, THEME_KEY, useTheme } from "./theme";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+// (from the ui folder, where vitest runs: Vite turns `new URL(…, import.meta.url)` into an asset URL)
+const css = (name: string) => readFileSync(join(process.cwd(), "src", name), "utf8");
+const palettesCss = css("palettes.css"), indexCss = css("index.css");
 
 const realMatchMedia = window.matchMedia;
-afterEach(() => { window.matchMedia = realMatchMedia; useTheme.getState().setChoice("auto"); localStorage.removeItem(THEME_KEY); });
+afterEach(() => { window.matchMedia = realMatchMedia; useTheme.getState().setChoice("auto"); useTheme.getState().setPalette("plum"); localStorage.removeItem(THEME_KEY); localStorage.removeItem(PALETTE_KEY); });
 
 /** A computer whose setting can change: `set(true)` turns it dark. */
 function fakeOs(dark: boolean) {
@@ -48,4 +54,34 @@ describe("theme", () => {
     expect(useTheme.getState().dark).toBe(false);
     followSystemTheme()();
   });
+
+  it("palettes: remembered, plum by default, set as data-palette", () => {
+    expect(parsePalette(null)).toBe("plum");
+    expect(parsePalette("ocean")).toBe("ocean");
+    expect(parsePalette("neon")).toBe("plum");
+    useTheme.getState().setPalette("forest");
+    expect(document.documentElement.dataset.palette).toBe("forest");
+    expect(localStorage.getItem(PALETTE_KEY)).toBe("forest");
+    expect(useTheme.getState().palette).toBe("forest");
+  });
+
+  it("every palette, light and dark, sets the same colours, all of them ones the default has", () => {
+    const vars = (block: string) => [...block.matchAll(/--([a-z0-9-]+):/g)].map((m) => m[1]);
+    const blocks = new Map([...palettesCss.matchAll(/(:root\[data-palette="(\w+)"\](\[data-theme="dark"\])?) \{([^}]*)\}/g)]
+      .map((m) => [`${m[2]}${m[3] ? " dark" : ""}`, vars(m[4])]));
+    const others = PALETTES.filter((p) => p.key !== "plum").map((p) => p.key);
+    expect([...blocks.keys()].sort()).toEqual(others.flatMap((k) => [k, `${k} dark`]).sort());
+    const defaults = new Set(vars(indexCss.match(/:root \{([^}]*)\}/)![1]));
+    const darkDefaults = new Set(vars(indexCss.match(/:root\[data-theme="dark"\] \{([^}]*)\}/)![1]));
+    const light = blocks.get(others[0])!.sort(), dark = blocks.get(`${others[0]} dark`)!.sort();
+    for (const k of others) {
+      expect(blocks.get(k)!.sort()).toEqual(light);
+      expect(blocks.get(`${k} dark`)!.sort()).toEqual(dark);
+    }
+    for (const v of light) expect(defaults.has(v), v).toBe(true);
+    for (const v of dark) expect(darkDefaults.has(v), v).toBe(true);
+    // the dark ones also set what the light ones leave to the dark default (panels, tanks, valves)
+    expect(dark.filter((v) => !light.includes(v)).sort()).toEqual(["input-bg", "panel", "tank-bg", "valve-bg"]);
+  });
 });
+

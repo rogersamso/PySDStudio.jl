@@ -6,11 +6,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>PySDStudio</title>
     <script>
-      // the theme before the app loads (src/shell/theme.ts keeps it afterwards): no light flash on a dark computer
+      // the theme and palette before the app loads (src/shell/theme.ts keeps it afterwards): no light flash on a dark computer
       try {
         var t = localStorage.getItem("pysdstudio-theme");
         document.documentElement.dataset.theme = t === "light" || t === "dark" ? t
           : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        var p = localStorage.getItem("pysdstudio-palette");
+        document.documentElement.dataset.palette = /^(ocean|forest|slate)$/.test(p || "") ? p : "plum";
       } catch (e) {}
     </script>
   </head>

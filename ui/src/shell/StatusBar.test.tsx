@@ -92,6 +92,19 @@ describe("StatusBar", () => {
     expect(useTheme.getState().choice).toBe("auto");
   });
 
+  it("the colours menu switches the palette", () => {
+    seed("teacup");
+    useTheme.getState().setPalette("plum");
+    render(<StatusBar />);
+    const m = screen.getByLabelText("colours") as HTMLSelectElement;
+    expect(m.value).toBe("plum");
+    expect([...m.options].map((o) => o.textContent)).toEqual(["Plum & peach", "Ocean", "Forest", "Slate"]);
+    fireEvent.change(m, { target: { value: "slate" } });
+    expect(document.documentElement.dataset.palette).toBe("slate");
+    expect(m.value).toBe("slate");
+    act(() => useTheme.getState().setPalette("plum"));
+  });
+
   it("counts variables, the selection, the tool and diagnostics; opens the diagnostics tab", () => {
     seed("features", ["population", "births"]);
     useTool.setState({ tool: "flow" });
