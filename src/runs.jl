@@ -331,6 +331,8 @@ end
 
 _runs_csvfield(s::AbstractString) = occursin(r"[\",\n]", s) ? "\"" * replace(s, "\"" => "\"\"") * "\"" : s
 _runs_csvnum(x) = x isa Real && isfinite(x) ? string(x) : x isa Real ? (isnan(x) ? "NaN" : x > 0 ? "Inf" : "-Inf") : string(x)
+# the same, printed in place (a String per cell: millions of them for a large model)
+_runs_printnum(io::IO, x) = x isa Real && isfinite(x) ? print(io, x) : print(io, _runs_csvnum(x))
 
 """
     export_csv(io, r)
@@ -341,7 +343,10 @@ function export_csv(io::IO, r)
     names, cols = export_table(r)
     println(io, join(_runs_csvfield.(names), ','))
     for i in eachindex(r.time)
-        join(io, (_runs_csvnum(c[i]) for c in cols), ',')
+        for (k, c) in enumerate(cols)
+            k > 1 && print(io, ',')
+            _runs_printnum(io, c[i])
+        end
         println(io)
     end
 end
@@ -378,11 +383,17 @@ function export_long_csv(io::IO, r)
             for (k, part) in enumerate(splitelement(label))
                 cells[vdims[k]] = _runs_csvfield(part)
             end
-            prefix = join([vname; _runs_csvfield(label); cells], ',')
-            for i in eachindex(times)
-                print(io, prefix, ',', times[i], ',', _runs_csvnum(ys[i]), '\n')
-            end
+            _runs_long_rows(io, join([vname; _runs_csvfield(label); cells], ','), times, ys)
         end
+    end
+end
+
+# an element's rows (behind a function barrier: compiled for the type of its values)
+function _runs_long_rows(io, prefix, times, ys)
+    for i in eachindex(times)
+        print(io, prefix, ',', times[i], ',')
+        _runs_printnum(io, ys[i])
+        print(io, '\n')
     end
 end
 
