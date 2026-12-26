@@ -32,9 +32,11 @@ panel, Ctrl+Enter first saves what you typed, and the run includes it. It
 does nothing while a file dialog (Open, Import, Save as, New) is open. The
 button shows "Running…" until the run ends.
 
-The first run builds the model, which can take a while for a large model.
-Later runs of the same model start straight away; the model is built again
-only after you change it.
+The first run builds the model and compiles its equations: a second for a
+small model, about a minute for one of 2,000 variables, a few minutes for
+the largest. Later runs of the same model start straight away (a large
+model runs in about a second); the model is built again only after you
+change it.
 
 If a run fails, a box under the Run button shows the error; × closes it.
 

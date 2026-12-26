@@ -61,7 +61,9 @@ models are a git submodule, which `Pkg.add` can't fetch). It lands in
 the newest development version, which may be less stable.
 
 The first `using PySDStudio` takes a few minutes: Julia compiles the
-packages once.
+packages once, and with them what a session does (opening, editing,
+checking, running and exporting a small model), so that the editor answers
+at once in every later session.
 
 Once both packages are registered, this becomes:
 
