@@ -11,6 +11,7 @@ export interface ResultsState {
   localNames: Record<string, string>;       // run id → name typed here
   compare: string[];                        // run ids overlaid with the active run
   followSelection: boolean;                 // variable picks follow the canvas selection
+  followOff: boolean;                       // the user unticked "follow canvas" (picks alone don't)
   picked: string[];                         // variable ids picked by hand
   elements: Record<string, string[]>;       // "varId|dim" → chosen elements (absent = all)
   sliderValues: Record<string, number>;     // parameter id → value
@@ -28,6 +29,7 @@ export type Action =
   | { type: "toggleCompare"; id: string }
   | { type: "runDeleted"; id: string }
   | { type: "follow"; on: boolean }
+  | { type: "canvasSelected" }
   | { type: "pick"; ids: string[] }
   | { type: "togglePick"; id: string; current: string[] }
   | { type: "setElements"; key: string; elements: string[] | null }
@@ -40,7 +42,7 @@ export type Action =
   | { type: "modelChanged" };
 
 export const initialResults: ResultsState = {
-  open: true, height: 300, view: "plot", side: "variables", localNames: {}, compare: [], followSelection: true,
+  open: true, height: 300, view: "plot", side: "variables", localNames: {}, compare: [], followSelection: true, followOff: false,
   picked: [], elements: {}, sliderValues: {}, live: true, sliderRun: null, kept: [], myRuns: [], dismissedError: null,
 };
 
@@ -61,7 +63,10 @@ export function reduce(s: ResultsState, a: Action): ResultsState {
       return { ...s, localNames, compare: s.compare.filter((x) => x !== a.id), kept: s.kept.filter((x) => x !== a.id),
         myRuns: s.myRuns.filter((x) => x !== a.id), sliderRun: s.sliderRun === a.id ? null : s.sliderRun };
     }
-    case "follow": return { ...s, followSelection: a.on };
+    case "follow": return { ...s, followSelection: a.on, followOff: !a.on };
+    // a new selection on the map: the plot shows it, even after hand picks, unless the user
+    // switched "follow canvas" off on purpose
+    case "canvasSelected": return s.followOff || s.followSelection ? s : { ...s, followSelection: true };
     case "pick": return { ...s, picked: [...new Set(a.ids)], followSelection: false };
     case "togglePick": {
       const base = a.current;
@@ -85,7 +90,7 @@ export function reduce(s: ResultsState, a: Action): ResultsState {
     // another model (or the same one opened again): its runs are gone, so are their names, the
     // compared runs and the slider settings; the panel's own layout (open, height, tabs) stays
     case "modelChanged":
-      return { ...s, localNames: {}, compare: [], picked: [], followSelection: true, elements: {}, sliderValues: {}, sliderRun: null, kept: [], myRuns: [], dismissedError: null };
+      return { ...s, localNames: {}, compare: [], picked: [], followSelection: true, followOff: false, elements: {}, sliderValues: {}, sliderRun: null, kept: [], myRuns: [], dismissedError: null };
   }
 }
 

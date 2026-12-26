@@ -14,3 +14,10 @@ export function useSliderSpecs(): SliderSpec[] {
     .filter((x): x is SliderSpec => !!x)
     .sort((a, b) => a.label.localeCompare(b.label)), [vars, data]);
 }
+/** The plottable variables of the map selection, as a key ("" when there are none). */
+export function useSelectionKey(): string {
+  const vars = useProject((s) => s.vars);
+  const selection = useProject((s) => s.selection);
+  return useMemo(() => selection.filter((id) => vars.has(id) && vars.get(id)!.kind !== "lookup").join(","), [vars, selection]);
+}
+

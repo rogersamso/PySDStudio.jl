@@ -333,6 +333,29 @@ describe("ResultsPanel", () => {
     expect(screen.getByTestId("var-picker")).toBeTruthy();
   });
 
+  it("a click on a stock or flow switches the plot to it, even after ticking variables by hand", async () => {
+    seed("teacup", ["teacup_temperature"]);
+    useProject.setState({ runs: [run("1")] });
+    render(<ResultsPanel />);
+    const labels = () => (uplot.instances.at(-1)!.opts as { series: { label: string }[] }).series.map((x) => x.label);
+    await screen.findByTestId("results-plot");
+    await vi.waitFor(() => expect(labels()).toEqual(["time", "teacup_temperature"]));
+    // tick another variable in the list: hand picks, no longer following the map
+    fireEvent.change(screen.getByLabelText("search variables"), { target: { value: "room" } });
+    fireEvent.click(within(screen.getByText("room_temperature").closest("li")!).getByRole("checkbox"));
+    expect(useResults.getState().followSelection).toBe(false);
+    await vi.waitFor(() => expect(labels()).toEqual(["time", "teacup_temperature", "room_temperature"]));
+    // a click on the flow: the plot shows the flow, the search is cleared
+    act(() => useProject.getState().select(["heat_loss_to_room"]));
+    await vi.waitFor(() => expect(labels()).toEqual(["time", "heat_loss_to_room"]));
+    expect(useResults.getState().followSelection).toBe(true);
+    expect((screen.getByLabelText("search variables") as HTMLInputElement).value).toBe("");
+    // "follow canvas" unticked on purpose: a click on the map leaves the plot alone
+    fireEvent.click(screen.getByLabelText(/follow canvas/));
+    act(() => useProject.getState().select(["teacup_temperature"]));
+    expect(useResults.getState().followSelection).toBe(false);
+  });
+
   it("collapses, resizes from its top edge, notes variables left out", async () => {
     const p = seed("modules-2000");
     useProject.setState({ selection: p.doc.variables.slice(0, 40).filter((x) => x.kind !== "lookup").map((x) => x.id), runs: [run("1")] });

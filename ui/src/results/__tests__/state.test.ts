@@ -63,6 +63,17 @@ describe("results reducer", () => {
     expect(s.followSelection).toBe(true);
   });
 
+  it("a new map selection takes over from hand picks, but not once follow is switched off", () => {
+    let s = apply({ type: "togglePick", id: "a", current: ["x"] }, { type: "canvasSelected" });
+    expect(s.followSelection).toBe(true);
+    expect(s.picked).toEqual(["x", "a"]);                             // kept: they come back when nothing is selected
+    s = reduce(s, { type: "follow", on: false });
+    expect(reduce(s, { type: "canvasSelected" }).followSelection).toBe(false);
+    s = reduce(s, { type: "follow", on: true });
+    expect(s.followOff).toBe(false);
+    expect(reduce(s, { type: "canvasSelected" })).toBe(s);              // already following: nothing to change
+  });
+
   it("element choices: null means all", () => {
     let s = apply({ type: "setElements", key: "v|0", elements: ["north"] });
     expect(s.elements).toEqual({ "v|0": ["north"] });

@@ -13,6 +13,7 @@ import { Sliders } from "./Sliders";
 import { newestDone, useResults } from "./state";
 import { TableView } from "./TableView";
 import { VariablePicker } from "./VariablePicker";
+import { useSelectionKey } from "./hooks";
 import "./results.css";
 
 /** Variables to plot: canvas selection (when following), else hand picks, else the stocks. */
@@ -29,6 +30,17 @@ function useShownIds(): string[] {
     // default: a handful, never every stock of a large model
     return (stocks.length ? stocks : [...vars.keys()].filter((id) => vars.get(id)!.kind !== "lookup")).slice(0, 6);
   }, [vars, selection, followSelection, picked]);
+}
+
+/** A click on a stock, flow or other variable on the map takes the plot back from the hand picks. */
+function useFollowCanvas() {
+  const key = useSelectionKey();
+  const dispatch = useResults((s) => s.dispatch);
+  const last = useRef(key);
+  useEffect(() => {
+    if (key && key !== last.current) dispatch({ type: "canvasSelected" });
+    last.current = key;
+  }, [key, dispatch]);
 }
 
 /** Series of `ids` for several runs (cached through getSeries). */
@@ -79,6 +91,7 @@ export function ResultsPanel() {
   }, [runs, newest, activeRun, setActiveRun]);
   const active = activeRun ?? newest;
 
+  useFollowCanvas();
   const shown = useShownIds();
   const runIds = useMemo(() => [active, ...compare.filter((c) => c !== active)].filter((x): x is string => !!x), [active, compare]);
   // fetch and plot only the first MAX_PLOT_VARS (a canvas selection can hold hundreds)

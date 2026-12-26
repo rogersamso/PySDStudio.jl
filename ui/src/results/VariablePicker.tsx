@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Variable } from "../doc/types";
 import { useProject } from "../store/project";
 import { splitElement } from "./plotData";
 import { pickerRows } from "./picker";
 import { useResults } from "./state";
+import { useSelectionKey } from "./hooks";
 
 const KIND_ICON: Record<string, string> = {
   stock: "▭", flow: "⇉", auxiliary: "○", parameter: "◇", lookup: "⌇", data: "◷", initial: "t₀",
@@ -18,18 +19,30 @@ export function VariablePicker({ shown, labelsOf }: { shown: string[]; labelsOf:
   const [q, setQ] = useState("");
   const { rows: list, more } = useMemo(() => pickerRows(vars.values(), q, shown), [vars, q, shown]);
   const shownSet = useMemo(() => new Set(shown), [shown]);
+  // a new selection on the map: clear the search and scroll up, where the shown variables are listed
+  const selKey = useSelectionKey();
+  const listRef = useRef<HTMLUListElement>(null);
+  const lastSel = useRef(selKey);
+  const followOff = useResults((s) => s.followOff);
+  useEffect(() => {
+    if (selKey && selKey !== lastSel.current && !followOff) {
+      setQ("");
+      if (listRef.current) listRef.current.scrollTop = 0;
+    }
+    lastSel.current = selKey;
+  }, [selKey, followOff]);
 
   return (
     <div className="res-picker">
       <div className="res-picker-top">
         <input type="search" placeholder="Search variables…" value={q} onChange={(e) => setQ(e.target.value)}
           aria-label="search variables" />
-        <label title="Plot the variables selected on the canvas">
+        <label title="Plot what you select on the map (a new selection replaces the ticks)">
           <input type="checkbox" checked={followSelection} onChange={(e) => dispatch({ type: "follow", on: e.target.checked })} />
           follow canvas
         </label>
       </div>
-      <ul data-testid="var-picker">
+      <ul data-testid="var-picker" ref={listRef}>
         {list.map((v) => (
           <li key={v.id}>
             <label>
