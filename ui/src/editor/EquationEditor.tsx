@@ -177,6 +177,13 @@ export function EquationEditor(given: EquationEditorProps) {
     if (!v.state.doc.toString().includes(refName(ref, props.component))) {
       v.dispatch({ selection: { anchor: v.state.doc.length } });
       insertText(v, refName(ref, props.component));
+      // a drawn link is an edit of its own: send it now (the map shows the link, the next link
+      // doesn't wait for this one); the cursor stays, to go on typing
+      const text = v.state.doc.toString();
+      if (text !== committed.current) {
+        committed.current = text;
+        latest.current.onCommit?.(text);
+      }
     }
   }, [pending, props.acceptRefs, props.varId, props.component]);
 

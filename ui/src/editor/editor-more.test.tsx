@@ -73,14 +73,17 @@ describe("EquationEditor", () => {
     expect(onRun).not.toHaveBeenCalled();
   });
 
-  it("a link drawn into its variable inserts the reference (once)", () => {
+  it("a link drawn into its variable inserts the reference (once) and sends it at once", () => {
     seed("features");
-    render(<EquationEditor value="2" varId="average_income" component="main" acceptRefs lint={false} ariaLabel="eq" />);
+    const onCommit = vi.fn();
+    render(<EquationEditor value="2" varId="average_income" component="main" acceptRefs lint={false} ariaLabel="eq" onCommit={onCommit} />);
     act(() => usePendingRef.setState({ pending: { target: "average_income", ref: "total_income", seq: 1 } }));
     expect(cm("eq").state.doc.toString()).toBe("2 + total_income");
+    expect(onCommit).toHaveBeenCalledWith("2 + total_income");    // not when the editor loses focus: the next link came first
     expect(usePendingRef.getState().pending).toBeNull();
     act(() => usePendingRef.setState({ pending: { target: "average_income", ref: "total_income", seq: 2 } }));
     expect(cm("eq").state.doc.toString()).toBe("2 + total_income");
+    expect(onCommit).toHaveBeenCalledTimes(1);
     act(() => usePendingRef.setState({ pending: { target: "average_income", ref: "ghost", seq: 3 } }));
     expect(usePendingRef.getState().pending).toBeNull();
   });
