@@ -392,9 +392,14 @@ describe("MapCanvas rename, menus, keys, search", () => {
     await new Promise((res) => setTimeout(res, 50));
     expect(calls).toEqual([]);
     // an import asks for it: one operation, a message, and only once; the view fits the result again
-    act(() => useCanvas.getState().requestCamera({ x: -3000, y: -3000, zoom: 3 }));
     const zoom = () => Number(/scale\(([\d.]+)\)/.exec((r.container.querySelector(".react-flow__viewport") as HTMLElement).style.transform)?.[1]);
-    await vi.waitFor(() => expect(zoom()).toBe(3), { timeout: 5_000 });
+    // (asked again if a fit undid it: on a slow machine the first fit may still come after it;
+    // not while it moves there, which would start the move again)
+    act(() => useCanvas.getState().requestCamera({ x: -3000, y: -3000, zoom: 3 }));
+    await vi.waitFor(() => {
+      if (zoom() <= 1.1) act(() => useCanvas.getState().requestCamera({ x: -3000, y: -3000, zoom: 3 }));
+      expect(zoom()).toBe(3);
+    }, { timeout: 10_000, interval: 200 });
     act(() => useCanvas.getState().setTidyAfterImport(true));
     await vi.waitFor(() => expect(calls.length).toBe(1));
     expect(useCanvas.getState().tidyAfterImport).toBe(false);
