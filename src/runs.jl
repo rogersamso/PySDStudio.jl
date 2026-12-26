@@ -228,11 +228,21 @@ _runs_stored(r, var) = getfield(r.par, var.id)
 # through them as values, so that Julia compiles them once, not again for each
 # combination of dimensions of each name, seconds over the names of a large model)
 _runs_dimlabels(@nospecialize(d)) = String[string(x) for x in parent(DimensionalData.lookup(d))]
-_runs_size(var) = Tuple(Int[length(d) for d in var.dims])
+_runs_dimname(@nospecialize(d)) = String(DimensionalData.name(d))
+# a name's dimensions as a Vector{Any} (a loop over the tuple would be compiled for its type)
+function _runs_dims(var)
+    out = Any[]
+    ds = var.dims
+    for i in 1:nfields(ds)
+        push!(out, getfield(ds, i))
+    end
+    out
+end
+_runs_size(var) = Tuple(Int[length(d) for d in _runs_dims(var)])
 
 function _runs_labels(var)
     isempty(var.dims) && return [""]
-    labels = [_runs_dimlabels(d) for d in var.dims]
+    labels = [_runs_dimlabels(d) for d in _runs_dims(var)]
     vec([join((labels[k][I[k]] for k in eachindex(I)), ",")
          for I in (reverse(Tuple(J)) for J in CartesianIndices(reverse(_runs_size(var))))])
 end
@@ -261,7 +271,7 @@ function run_variables(project, r)
         var = get(m.byname, Symbol(id), nothing)
         var === nothing && continue
         _runs_isconstant(var) && !_runs_tabular(_runs_stored(r, var)) && continue
-        push!(out, Dict{String,Any}("id" => id, "dims" => [String(DimensionalData.name(d)) for d in var.dims],
+        push!(out, Dict{String,Any}("id" => id, "dims" => [_runs_dimname(d) for d in _runs_dims(var)],
                                     "elements" => _runs_labels(var)))
     end
     out
@@ -279,7 +289,7 @@ function result_elements(r)
     n = 0
     for var in r.model.vars
         _runs_isconstant(var) && !_runs_tabular(_runs_stored(r, var)) && continue
-        n += prod(length, var.dims; init = 1)
+        n += prod(_runs_size(var); init = 1)
     end
     n
 end
@@ -366,8 +376,8 @@ once they are released.
 function export_long_csv(io::IO, r)
     vars = r.model.vars
     dimcols = String[]
-    for v in vars, d in v.dims
-        n = String(DimensionalData.name(d))
+    for v in vars, d in _runs_dims(v)
+        n = _runs_dimname(d)
         n in dimcols || push!(dimcols, n)
     end
     col = Dict(n => k for (k, n) in enumerate(dimcols))
@@ -377,7 +387,7 @@ function export_long_csv(io::IO, r)
         es = _runs_element_series(r, v)
         es === nothing && continue
         vname = _runs_csvfield(String(v.name))
-        vdims = [col[String(DimensionalData.name(d))] for d in v.dims]
+        vdims = [col[_runs_dimname(d)] for d in _runs_dims(v)]
         for (label, ys) in es
             cells = fill("", length(dimcols))
             for (k, part) in enumerate(splitelement(label))

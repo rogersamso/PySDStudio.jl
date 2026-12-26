@@ -69,10 +69,12 @@ a minute), once.
   with the code compiled for them; its files are read as strings (a file
   `include`d while precompiling would become a dependency of the package).
 - **Results without a DimArray per saved time**: series, run variables and
-  the long CSV read the arrays a run saved as they are (`r.saved`), and the
-  element labels from each dimension's lookup as values. Wrapping each array
-  in a `DimArray` compiled its constructor again for each combination of
-  dimensions: seconds over the names of a large model.
+  the long CSV read the arrays a run saved as they are (`r.saved`), and go
+  through a name's dimensions as values in a `Vector{Any}` (element labels,
+  dimension names, sizes). Wrapping each array in a `DimArray`, or a loop
+  over a name's tuple of dimensions, compiled again for each combination of
+  dimensions (each a type of its own): seconds over the names of a large
+  model.
 - **CSV cells printed in place**: the exports print each number straight
   into the output (not a String per cell, millions of them for a large
   model's long CSV).
