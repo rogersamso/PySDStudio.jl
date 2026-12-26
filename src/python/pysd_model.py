@@ -377,7 +377,7 @@ def run(model, request_file, results_file):
         traceback.print_exc()
         print("the model failed:", repr(e), file=sys.stderr)
         return 5
-    with open(results_file, "w", encoding="utf-8") as f:
+    with open(results_file, "w", encoding="utf-8", newline="\n") as f:
         json.dump(out, f)
     return 0
 

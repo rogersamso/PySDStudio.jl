@@ -994,25 +994,25 @@ class Converter:
             full = os.path.join(self.out, fname)
             os.makedirs(os.path.dirname(full), exist_ok=True)
             extra = self.control_lines if k == 0 else []
-            with open(full, "w", encoding="utf-8") as f:
+            with open(full, "w", encoding="utf-8", newline="\n") as f:
                 f.write(self.view_text(name + "_view", view, els, extra))
-        with open(os.path.join(self.out, "dims.jl"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.out, "dims.jl"), "w", encoding="utf-8", newline="\n") as f:
             f.write(self.dims_text())
-        with open(os.path.join(self.out, "inputs.jl"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.out, "inputs.jl"), "w", encoding="utf-8", newline="\n") as f:
             f.write(self.inputs_text())
         tunit_text = self.time_unit_text()
         _, unknown = units_of(tunit_text)
         self.unknown_units.update(unknown)
         if self.unknown_units:
-            with open(os.path.join(self.out, "units.jl"), "w", encoding="utf-8") as f:
+            with open(os.path.join(self.out, "units.jl"), "w", encoding="utf-8", newline="\n") as f:
                 f.write(self.units_text())
-        with open(os.path.join(self.out, "names.tsv"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.out, "names.tsv"), "w", encoding="utf-8", newline="\n") as f:
             f.write("# the original names of the model's variables, for results and comparisons\n")
             f.write("original\tjulia\n")
             for e in self.order:
                 f.write(f"{e.name}\t{e.ident}\n")
         main = os.path.join(self.out, identifier(self.stem, set()) + ".jl")
-        with open(main, "w", encoding="utf-8") as f:
+        with open(main, "w", encoding="utf-8", newline="\n") as f:
             f.write(self.main_text(files))
         if _translate_units is None:
             self.notes.append("units left out: PySD's Julia translator (PySD 3.15 or later) isn't installed")

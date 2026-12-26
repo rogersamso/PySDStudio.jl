@@ -283,6 +283,7 @@ end
         @test has(t, "i1 ~ x(t₀)") && has(t, "i2 ~ tau") && has(t, "i3 ~ tau * 2")
         @test has(t, "i4_initial_expression ~ x + 1") && has(t, "i4 ~ i4_initial_expression(t₀)")
         @test has(t, "ai ~ x\n") && has(t, "ai(t₀) ~ 3")
+        @test !occursin('\r', t)                       # \n line endings on every system (Windows too)
         @test has(t, "ai2_active_initial ~ x") && has(t, "ai2_active_initial(t₀) ~ 3") && has(t, "ai2 ~ 1 + ai2_active_initial")
         @test has(t, "∂t(stock) ~ x - tau") && has(t, "stock(t₀) ~ tau") && has(t, "nonnegative = true")
         # a stock whose rate isn't converted keeps its initial value
