@@ -33,5 +33,6 @@ include("xmile.jl")        # the project as an XMILE 1.0 file (export)
 # HTTP
 include("server.jl")       # routes, auth, SSE, static UI; studio()
 include("assets.jl")       # where the built UI and the MCP server come from (release artifact)
+include("precompile.jl")   # a session's work done while Julia precompiles the package
 
 end

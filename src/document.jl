@@ -162,14 +162,15 @@ end
 # ---------------------------------------------------------------------------
 # evaluating the main file
 
-function _eval_main(main::AbstractString)
-    mod = Module(:StudioModel)
+# (`into` and `load`: the precompile workload's, src/precompile.jl)
+function _eval_main(main::AbstractString; into::Module = Module(:StudioModel), load = Base.include)
+    mod = into
     # `Model` of its own, before `using PySD`: the file's `Model(…)` calls it
     Core.eval(mod, :(function Model end))
     Core.eval(mod, :(Model(sets...; kwargs...) = $(_capture_model)(sets...; kwargs...)))
     Core.eval(mod, :(using PySD, DimensionalData, Unitful))
-    Core.eval(mod, :(include(p) = Base.include($mod, p)))
-    m = Base.include(mod, main)
+    Core.eval(mod, :(include(p) = $load($mod, p)))
+    m = load(mod, main)
     if !(m isa CapturedModel || m isa PySD.Model)
         # the main file may end with something else: the last Model it made
         error("$(basename(main)) doesn't end with a Model(…)")
@@ -288,13 +289,14 @@ end
 
 Open a project: `path` is its folder or its main `.jl` file. Returns the
 Project (docs/src/dev/design.md §3.1) with the document read from the model and the
-layout from `<name>.studio.json` (empty when there is none).
+layout from `<name>.studio.json` (empty when there is none). (Keywords: where
+the files are evaluated and how they're read, for the precompile workload.)
 """
-function read_project(path::AbstractString)
+function read_project(path::AbstractString; kw...)
     main = find_main(path)
     dir = dirname(main)
     files = _source_files(main)
-    mod, m = _eval_main(main)
+    mod, m = _eval_main(main; kw...)
     # (in the world where the bindings the files made exist)
     return Base.invokelatest(_read_document, main, files, mod, m)
 end

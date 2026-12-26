@@ -217,6 +217,11 @@ end
         S.clear_runs!(S.Session(S.empty_project("fresh")))              # a session without runs: nothing to do
     end
 
+    @testset "the precompile workload (as Julia runs it while it precompiles the package)" begin
+        @test S._workload() === nothing
+        @test Base.invokelatest(getglobal, S.WorkloadModel, :include) isa Function
+    end
+
     @testset "warm-up: a tiny model builds, checks, runs and reads back, outside the session" begin
         before = deepcopy(s.project)
         @test S.warmup() === nothing
