@@ -28,7 +28,7 @@ memory allocated and, where it applies, a size (bytes of JSON, saved times).
 ## Numbers
 
 In a fresh session (`julia -t 4`, a laptop with 4 cores, Julia 1.12), seconds,
-with the PySD.jl that follows 0.14.1 (faster to build and to run the first
+with PySD.jl 0.14.2 (faster to build and to run the first
 time); in brackets before this work (PySDStudio 0.1.0-dev of 2026-12-26 with
 PySD.jl 0.14.1). The synthetic model's "before" was measured in a session of
 its own (its first lines then also compile what any project needs).

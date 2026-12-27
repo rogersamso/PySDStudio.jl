@@ -22,7 +22,7 @@ export class ApiError extends Error {
 let version = 1000;
 
 export const api = {
-  health: vi.fn(async () => ({ ok: true, version: "0.1.0", pysd: "0.14.1" })),
+  health: vi.fn(async () => ({ ok: true, version: "0.1.0", pysd: "0.14.2" })),
   project: vi.fn(async (): Promise<never> => { throw new Error("no project"); }),
   newProject: vi.fn(async (_name: string): Promise<never> => { throw new Error("not set"); }),
   open: vi.fn(async (_path: string): Promise<never> => { throw new Error("not set"); }),

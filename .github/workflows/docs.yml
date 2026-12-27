@@ -26,7 +26,7 @@ env:
   # and dev'd into the docs environment, as for a local build. Keep this tag
   # within the PySD compat bound of Project.toml.
   PYSD_REPO: SDXorg/PySD.jl
-  PYSD_REF: v0.14.1
+  PYSD_REF: v0.14.2
 
 jobs:
   docs:
