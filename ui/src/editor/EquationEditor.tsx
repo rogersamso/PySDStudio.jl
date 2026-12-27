@@ -66,6 +66,7 @@ export function EquationEditor(given: EquationEditorProps) {
   useEffect(() => { useFunctions.getState().load(); }, []);
 
   useEffect(() => {
+    let alive = true;
     const commit = (v: EditorView) => {
       const text = v.state.doc.toString();
       if (text !== committed.current) {
@@ -138,7 +139,8 @@ export function EquationEditor(given: EquationEditorProps) {
           focus: (_e, v) => { setActiveEditor(v, latest.current.varId ?? null); },
           blur: (_e, v) => {
             // clicking an item of the completion list blurs for a moment: commit only if focus really left
-            setTimeout(() => { if (!v.hasFocus && !latest.current.readOnly) commit(v); }, 120);
+            // (a view already destroyed committed what it held when it went, see below)
+            setTimeout(() => { if (alive && !v.hasFocus && !latest.current.readOnly) commit(v); }, 120);
           },
         }),
         EditorView.theme({ "&": { minHeight: props.minHeight ?? (code ? "8em" : "auto") } }),
@@ -146,7 +148,14 @@ export function EquationEditor(given: EquationEditorProps) {
     });
     const v = new EditorView({ state, parent: host.current! });
     view.current = v;
-    return () => { v.destroy(); view.current = null; };
+    // going away (another variable selected, the panel closed) commits what was typed, at once:
+    // a commit from a destroyed view later could send text older than what came after it
+    return () => {
+      alive = false;
+      if (!latest.current.readOnly) commit(v);
+      v.destroy();
+      view.current = null;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.code]);
 
@@ -169,6 +178,8 @@ export function EquationEditor(given: EquationEditorProps) {
   const pending = usePendingRef((s) => s.pending);
   useEffect(() => {
     if (!props.acceptRefs || !pending || pending.target !== props.varId || !view.current) return;
+    // one link, one insertion: an effect run again for the same link (a remount) leaves it
+    if (usePendingRef.getState().pending?.seq !== pending.seq) return;
     const ref = useProject.getState().vars.get(pending.ref);
     usePendingRef.getState().clear();
     if (!ref) return;

@@ -1,6 +1,7 @@
 // The equation editor beyond Ctrl+Enter: Esc reverts, live name check, read-only, value from
 // outside, LaTeX Tab, links drawn on the map inserted as references; the active-editor helpers
 // and the insert-ref listener.
+import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
 import { forceLinting } from "@codemirror/lint";
@@ -86,6 +87,33 @@ describe("EquationEditor", () => {
     expect(onCommit).toHaveBeenCalledTimes(1);
     act(() => usePendingRef.setState({ pending: { target: "average_income", ref: "ghost", seq: 3 } }));
     expect(usePendingRef.getState().pending).toBeNull();
+  });
+
+  it("a link into an editor that mounts twice (StrictMode) is inserted and sent once, and nothing older comes after the next edit", async () => {
+    seed("features");
+    const onCommit = vi.fn();
+    // the map selects the target and leaves the link pending; the inspector then mounts the editor
+    usePendingRef.setState({ pending: { target: "average_income", ref: "total_income", seq: 1 } });
+    render(<StrictMode><EquationEditor value="2" varId="average_income" component="main" acceptRefs lint={false} ariaLabel="eq" onCommit={onCommit} /></StrictMode>);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenLastCalledWith("2 + total_income");
+    const view = cm("eq");
+    act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "3 * total_income" } }));
+    press(view.contentDOM, { key: "Enter" });
+    await new Promise((r) => setTimeout(r, 200));        // past the blur commit of the first view
+    expect(onCommit).toHaveBeenLastCalledWith("3 * total_income");
+    expect(onCommit.mock.calls.map((c) => c[0])).toEqual(["2 + total_income", "3 * total_income"]);
+  });
+
+  it("going away commits what was typed at once, and only once", async () => {
+    const onCommit = vi.fn();
+    const { unmount } = render(<EquationEditor value="a" lint={false} ariaLabel="eq" onCommit={onCommit} />);
+    const view = cm("eq");
+    act(() => view.dispatch({ changes: { from: 0, to: 1, insert: "b" } }));
+    unmount();
+    expect(onCommit.mock.calls).toEqual([["b"]]);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(onCommit).toHaveBeenCalledTimes(1);
   });
 
   it("registers itself as the active editor on focus", () => {
