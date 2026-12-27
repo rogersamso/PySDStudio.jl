@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import type { Project, Variable } from "../doc/types";
-import { autoName, flowEnds, infoLinksInto, isIdentifier, newVariable, regionKeys, variableId } from "./model";
+import { autoName, flowEnds, infoLinksInto, isIdentifier, newVariable, regionKeys, regionTitle, variableId } from "./model";
 import { bendFromPoint, clipToRect, linkGeometry, nodeSize, pipeRoute } from "./geometry";
 import { SceneBuilder } from "./build";
 import { freeSpotNear, planPlacement } from "./autolayout";
@@ -44,6 +44,15 @@ describe("model helpers", () => {
 
   it("regions: components and views", () => {
     expect(regionKeys(fixture("arrays.project.json"))).toEqual(expect.arrayContaining(["model", "view:Population", "view:Policies"]));
+  });
+
+  it("region titles: a new model's one unnamed component shows the model's name", () => {
+    const p = fixture("arrays.project.json");
+    const blank = (id: string): Project => ({ ...p, name: "teacup", layout: { ...p.layout, regions: {} },
+      doc: { ...p.doc, components: [{ id, name: null, metadata: {} } as unknown as Project["doc"]["components"][number]] } });
+    expect(regionTitle(blank("equations"), "equations")).toBe("teacup");
+    expect(regionTitle(blank("equations_view"), "equations_view")).toBe("teacup");
+    expect(regionTitle(blank("population_view"), "population_view")).toBe("population_view");
   });
 });
 

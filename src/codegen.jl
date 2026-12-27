@@ -19,12 +19,14 @@ function generate_code(project::AbstractDict)
 
     # units: a module of the units Unitful lacks, then the code kept in units.jl
     isempty(doc["units"]) || add("units.jl", units_code(doc["units"]))
-    for b in doc["code"]
+    # a block with nothing in it (just added, or emptied) writes no file
+    blocks = [b for b in doc["code"] if !isempty(strip(something(get(b, "source", ""), "")))]
+    for b in blocks
         _code_file(b, mainrel) == "units.jl" && add("units.jl", b["source"])
     end
     isempty(doc["dimensions"]) || add("dims.jl", dims_code(doc["dimensions"]))
     isempty(doc["inputs"]) || add("inputs.jl", inputs_code(doc["inputs"]))
-    for b in doc["code"]
+    for b in blocks
         f = _code_file(b, mainrel)
         f == "units.jl" || add(f, b["source"])
     end

@@ -56,7 +56,12 @@ export function regionTitle(p: Project, key: string): string {
   const r = p.layout.regions[key];
   if (r?.title) return r.title;
   const c = p.doc.components.find((c) => c.id === key);
-  if (c) return c.title ?? c.name ?? c.id;
+  if (c) {
+    if (c.title) return c.title;
+    if (c.name) return c.name;
+    // a new model's one unnamed component is called after its file (equations.jl): show the model's name
+    return c.id === "equations" || c.id === "equations_view" ? p.name : c.id;
+  }
   if (key.startsWith("group:")) { const path = key.slice(6); return path.slice(path.lastIndexOf("/") + 1); }
   return key.startsWith("view:") ? key.slice(5) : key;
 }

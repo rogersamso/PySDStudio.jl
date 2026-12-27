@@ -217,7 +217,7 @@ The **Code** tab of the side panel holds Julia code kept exactly as you
 write it: helper functions, types or constants that equations call. Each
 block has a file name; add one with "Add code block". In a block, Enter
 starts a new line and **Ctrl+Enter** saves it and runs the model (leaving
-the editor saves it too).
+the editor saves it too). A block left empty writes no file.
 
 ## Problems
 

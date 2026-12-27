@@ -19,7 +19,7 @@ export function CodeTab() {
             <span className="muted small">{b.id}</span>
             <button className="icon-btn" title="Delete block" onClick={() => confirm("Delete this code block?") && send([{ op: "deleteCode", id: b.id }])}><Icon.Trash size={13} /></button>
           </div>
-          <EquationEditor code lint={false} value={b.source} ariaLabel={`code block ${b.id}`} onCommit={(source) => send([{ op: "setCode", block: { ...b, source } }])} />
+          <EquationEditor code lint={false} value={b.source} placeholder="# Julia code: helper functions, types, values the equations use" ariaLabel={`code block ${b.id}`} onCommit={(source) => send([{ op: "setCode", block: { ...b, source } }])} />
         </div>
       ))}
       <div className="row">
@@ -28,7 +28,7 @@ export function CodeTab() {
           const n = blocks.length + 1;
           let id = `code${n}`;
           for (let k = n; blocks.some((b) => b.id === id); k++) id = `code${k + 1}`;
-          send([{ op: "setCode", block: { id, file: file || "code.jl", source: "# Julia code\n" } }]);
+          send([{ op: "setCode", block: { id, file: file || "code.jl", source: "" } }]);
         }}><Icon.Plus size={13} /> Add code block</button>
       </div>
     </div>

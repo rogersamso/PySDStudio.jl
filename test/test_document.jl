@@ -107,6 +107,11 @@ end
         q = P.read_project(dir)
         @test q["doc"] == p["doc"] && q["name"] == "mymodel"
         @test_throws ArgumentError P.empty_project("not valid")
+        # a code block with nothing in it (just added) writes no file and no include
+        p["doc"]["code"] = Any[Dict{String,Any}("id" => "code1", "file" => "code.jl", "source" => "  \n")]
+        files = P.generate_code(p)
+        @test sort(collect(keys(files))) == ["equations.jl", "mymodel.jl"]
+        @test !occursin("code.jl", files["mymodel.jl"])
     end
 
     @testset "layout file and deterministic output" begin
