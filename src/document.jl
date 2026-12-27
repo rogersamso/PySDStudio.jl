@@ -31,7 +31,7 @@ _capture_model(sets...; kwargs...) =
 struct Statement
     ex::Any
     text::String
-    kind::Symbol          # :using, :include, :dim, :dim_elements, :inputs, :component, :model, :units, :code
+    kind::Symbol          # :using, :include, :compat, :dim, :dim_elements, :inputs, :component, :model, :units, :code
     name::String          # the name it defines (dim, component, model), or the included path
 end
 
@@ -85,6 +85,8 @@ function _classify(ex)
         return (:units, "")
     end
     ex.head === :call && ex.args[1] === :Model && return (:model, "")
+    # `check_compat(v"0.14.2")`: the PySD.jl version the model was written for
+    ex.head === :call && ex.args[1] in (:check_compat, :(PySD.check_compat)) && return (:compat, "")
     a = _unconst(ex)
     if a isa Expr && a.head === :(=) && a.args[1] isa Symbol
         lhs, rhs = a.args
@@ -684,7 +686,8 @@ function _read_code(files, mainfile, ids, elements_stmts, dims)
         drop_using = basename(f.rel) == "dims.jl" || studio_units
         for s in f.statements
             s.kind === :using && (drop_using || (f.rel == mainfile.rel && _model_usings(s.ex))) && continue
-            s.kind in (:include, :component, :model, :inputs, :units) && continue
+            # the version line is written anew too, with the PySD.jl that saves
+            s.kind in (:include, :compat, :component, :model, :inputs, :units) && continue
             s.kind === :dim && s.name in dimset && continue
             s.kind === :dim_elements && s.name in dimset && continue
             _defines_sets(s.ex, idset) && continue

@@ -47,7 +47,7 @@ A project is a folder, the same shape as PySD's translator writes:
 
 ```
 mymodel/
-  mymodel.jl          using PySD…; includes; `mymodel = Model(…)` (the main file)
+  mymodel.jl          using PySD…; check_compat(v"…"); includes; `mymodel = Model(…)` (the main file)
   dims.jl             dimensions (const x_elements = […]; const x = Dim{:x}(x_elements))
   units.jl            units Unitful lacks (@unit …), optional
   inputs.jl           Excel sheets: inputs = (; name = excel("file.xlsx", "Sheet"))

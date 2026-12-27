@@ -334,6 +334,13 @@ r.time                             # the saved times
 r2 = run_model(teacup; params = (; characteristic_time = 5))
 ```
 
+The main file also records the PySD.jl version it was saved with, in a
+line such as `check_compat(v"0.14.2")`. When the model loads, PySD.jl
+compares it with the version installed. If the major version differs,
+loading stops with a message. If the installed version is older, PySD.jl
+warns that some features may be missing. Saving the model again in PySDStudio
+writes the version in use at the time.
+
 The results are a Tables.jl table, so `DataFrame(r)` (with DataFrames.jl)
 gives a column per variable and element. PySD.jl's manual explains the rest:
 [Running a model](https://sdxorg.github.io/PySD.jl/stable/running/).

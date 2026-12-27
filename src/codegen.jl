@@ -100,6 +100,8 @@ function main_code(project, order)
     io = IOBuffer()
     println(io, "# $name: a PySD.jl model (written by PySDStudio).")
     println(io, "using PySD, DimensionalData")
+    # the PySD.jl it was saved with: an incompatible one says so when the model loads
+    println(io, "check_compat(v\"", pkgversion(PySD), "\")")
     for f in order
         println(io, "include(", repr(f), ")")
     end

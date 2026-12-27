@@ -114,6 +114,21 @@ end
         @test !occursin("code.jl", files["mymodel.jl"])
     end
 
+    @testset "the main file says which PySD.jl it was saved with" begin
+        p = P.empty_project("mymodel")
+        main = P.generate_code(p)["mymodel.jl"]
+        @test occursin("\ncheck_compat(v\"$(pkgversion(PySD))\")\n", main)
+        # an older stamp (or `PySD.check_compat`) is read as no code, and saved anew
+        dir = mktempdir()
+        P.write_project(p, dir)
+        f = joinpath(dir, "mymodel.jl")
+        old = replace(read(f, String), r"check_compat\(v\"[^\"]*\"\)" => "check_compat(v\"0.14.0\")\nPySD.check_compat(v\"0.14.0\")")
+        write(f, old)
+        q = P.read_project(dir)
+        @test isempty(q["doc"]["code"])
+        @test P.generate_code(q)["mymodel.jl"] == main
+    end
+
     @testset "layout file and deterministic output" begin
         p = P.read_project(joinpath(DSL, "teacup"))
         p["layout"]["nodes"]["teacup_temperature"] = Dict("x" => 1, "y" => 2)
