@@ -23,10 +23,10 @@ permissions:
   contents: read
 
 env:
-  # PySD.jl isn't registered yet: it is checked out next to this repository and dev'd into the
-  # environment, as in docs.yml. Keep this tag within the PySD compat bound of Project.toml.
-  PYSD_REPO: SDXorg/PySD.jl
-  PYSD_REF: v0.14.2
+  # PySD.jl isn't registered yet: it is added from its URL at this tag. Keep the tag within the
+  # PySD compat bound of Project.toml (docs/Project.toml pins the docs' own).
+  PYSD_URL: https://github.com/SDXorg/PySD.jl
+  PYSD_REF: v0.14.4
   # Python PySD with the Julia builder, for the import tests and the corpus round trip (Linux)
   PYSD_PYTHON_SPEC: "pysd>=3.15"
 
@@ -43,12 +43,6 @@ jobs:
         shell: bash       # also on Windows: the quoting of `julia -e '…'` stays the same
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ env.PYSD_REPO }}
-          ref: ${{ env.PYSD_REF }}
-          path: .ci-deps/PySD.jl
-          submodules: false
       - uses: julia-actions/setup-julia@v2
         with:
           version: "1"
@@ -64,7 +58,7 @@ jobs:
           python -m pip install "$PYSD_PYTHON_SPEC"
           echo "PYSDSTUDIO_PYTHON=$(which python)" >> "$GITHUB_ENV"
       - name: Install
-        run: julia --project -e 'using Pkg; Pkg.develop(path = ".ci-deps/PySD.jl"); Pkg.instantiate()'
+        run: julia --project -e 'using Pkg; Pkg.add(url = ENV["PYSD_URL"], rev = ENV["PYSD_REF"]); Pkg.instantiate()'
       - name: Test
         run: julia --project -e "using Pkg; Pkg.test(coverage = $([ "$RUNNER_OS" = Linux ] && echo true || echo false))"
       - name: Coverage (at least 85 % per file)

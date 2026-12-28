@@ -191,7 +191,7 @@ step says who does it.
    ```julia
    using Pkg
    Pkg.activate(temp = true)
-   Pkg.develop(url = "https://github.com/SDXorg/PySD.jl")
+   Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.4")
    Pkg.add(url = "https://github.com/rogersamso/PySDStudio.jl", rev = "v0.1.0")
    using PySDStudio
    studio()                    # downloads the assets, opens the editor
@@ -212,11 +212,9 @@ not in the General registry**. Don't register PySDStudio before it is.
 
 ### Unblocking: PySD.jl first
 
-1. PySD.jl's maintainers register it (`SDXorg/PySD.jl`). Before that, its
-   test models must stop being a git **submodule**: `Pkg.add(url = …)` fails
-   on PySD.jl today because Pkg can't fetch the submodule, and installs from
-   the registry would run into the same problem. Its tests can fetch the
-   models themselves (for example as a lazy artifact, or a clone in CI).
+1. PySD.jl's maintainers register it (`SDXorg/PySD.jl`). Its test models
+   are no longer a git submodule (since 0.14.4 they are a lazy artifact), so
+   `Pkg.add(url = …)` installs it and a registry install would too.
 2. It needs `[compat]` bounds for all its dependencies and a 0.x version
    (it is at 0.14), then a `@JuliaRegistrator register` comment on its
    release commit, and three days of waiting for a new package.
@@ -225,9 +223,9 @@ not in the General registry**. Don't register PySDStudio before it is.
 
 ### Then PySDStudio
 
-1. Simplify CI: `ci.yml` and `docs.yml` check out PySD.jl and `Pkg.develop`
-   it (`PYSD_REPO`, `PYSD_REF`); with PySD.jl registered, `Pkg.instantiate()`
-   is enough. Keep `[compat] PySD` matching the registered versions.
+1. Simplify CI: `ci.yml` adds PySD.jl from its URL (`PYSD_URL`,
+   `PYSD_REF`) and `docs/Project.toml` pins it in `[sources]`; with PySD.jl
+   registered, drop both: `Pkg.instantiate()` is enough. Keep `[compat] PySD` matching the registered versions.
 2. Install the [Julia Registrator](https://github.com/JuliaRegistries/Registrator.jl)
    GitHub app on the repository, and add TagBot
    (`.github/workflows/TagBot.yml`, from the

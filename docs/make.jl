@@ -1,5 +1,5 @@
 # Builds the documentation site:
-#   julia --project=docs -e 'using Pkg; Pkg.develop(path = "/path/to/PySD.jl"); Pkg.instantiate()'   # once
+#   julia --project=docs -e 'using Pkg; Pkg.instantiate()'   # once
 #   julia --project=docs docs/make.jl
 # then open docs/build/index.html. CI deploys it to GitHub Pages: main as "dev"
 # (https://rogersamso.github.io/PySDStudio.jl/dev/), each release tag as its version.

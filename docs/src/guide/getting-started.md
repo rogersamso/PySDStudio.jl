@@ -58,14 +58,12 @@ comes first:
 
 ```julia
 using Pkg
-Pkg.develop(url = "https://github.com/SDXorg/PySD.jl")
+Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.4")
 Pkg.add(url = "https://github.com/rogersamso/PySDStudio.jl", rev = "v0.1.0")
 ```
 
-PySD.jl is installed with `Pkg.develop` (its README explains why: its test
-models are a git submodule, which `Pkg.add` can't fetch). It lands in
-`~/.julia/dev/PySD`. `rev = "v0.1.0"` picks the release; leave it out for
-the newest development version, which may be less stable.
+`rev = "v0.14.4"` and `rev = "v0.1.0"` pick the releases; leave them out
+for the newest development versions, which may be less stable.
 
 The first `using PySDStudio` takes a few minutes: Julia compiles the
 packages once, and with them what a session does (opening, editing,
