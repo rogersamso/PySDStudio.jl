@@ -210,7 +210,9 @@ people, dollar, month or 1/yr, or define it in the Units tab"; type
   bending down below the stocks; Auto layout → Region straightens it, if
   someone asks.)
 - **Run**. Click the **contact infectivity** parameter, give it limits `0`
-  and `1` in the Inspector, then move its slider: the epidemic peak moves.
+  and `1` in the Inspector, then click the **infectious** stock (the plot
+  follows the selection: with the parameter selected it shows a flat line)
+  and move the slider: the epidemic peak moves.
 - *Say:* "The import goes through PySD's translator to Julia. The model is
   now a PySD.jl project like the others."
 
@@ -313,6 +315,13 @@ warm-up and the runs of [On the day](#On-the-day):
 | Lens "What drives this?" | about 1.2 s |
 | Open `supply_chain` | 2 to 3 s |
 | Run right after `studio()`, before the warm-up ends | 11.5 s |
+
+Rehearsal 2026-12-29 on the real engine, driven by a script at 1920 × 1080
+and 125 % (steps 1 to 7, the same results): Run 0.1 to 0.5 s, the first runs
+after the warm-up 3.7 s (teacup), 1.3 s (SIR), 1.5 s (workforce); slider run
+0.7 s after letting go; the first import of `SIR.mdl` 6 s, the next 1.7 s;
+open workforce 0.3 s; lens 0.7 s; open `supply_chain` 1.6 s. Steps 1 to 7
+took under a minute of machine time.
 
 The walkthrough took the same steps at 1920 × 1080, 1366 × 768 (100 % and
 125 %), 1920 × 1080 at 125 % and on a 1280 × 800 touch screen.
