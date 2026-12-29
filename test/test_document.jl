@@ -180,11 +180,13 @@ end
         # saved unchanged: the same files, but for the PySD.jl version line
         out = mktempdir()
         P.write_project(p, out)
+        # (the editor writes \n: a Windows checkout of the fixture has \r\n)
+        lf(f) = replace(read(f, String), "\r\n" => "\n")
         for f in ("dims.jl", "helpers.jl", "tank.jl", "connections.jl")
-            @test read(joinpath(out, f), String) == read(joinpath(src, f), String)
+            @test read(joinpath(out, f), String) == lf(joinpath(src, f))
         end
         @test replace(read(joinpath(out, "commented.jl"), String), r"check_compat\(.*\)\n" => "") ==
-              read(joinpath(src, "commented.jl"), String)
+              lf(joinpath(src, "commented.jl"))
         @test P.read_project(out)["doc"] == d
         m = P._build(P.find_main(out))
         @test run_model(m)[Symbol("tank.total")][end] ≈ run_model(P._build(P.find_main(src)))[Symbol("tank.total")][end]

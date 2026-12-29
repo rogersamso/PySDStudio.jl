@@ -50,7 +50,7 @@ The top-level statements of a file, each with its source text (and the
 comment lines right above it).
 """
 function parse_statements(text::AbstractString)
-    text = String(text)
+    text = _lf(text)
     out = Statement[]
     pos = 1
     while pos <= ncodeunits(text)
@@ -66,6 +66,9 @@ function parse_statements(text::AbstractString)
 end
 
 _is_comment(l) = startswith(strip(l), '#')
+
+# a file's text with Unix line ends (a Windows checkout has \r\n: the editor writes \n)
+_lf(text::AbstractString) = replace(String(text), "\r\n" => "\n")
 
 # a statement's text without the comment lines above it
 _code_lines(text) = (ls = split(text, '\n'); join(ls[something(findfirst(_is_code, ls), 1):end], '\n'))
@@ -357,7 +360,7 @@ const _Lines = Dict{String,Vector{String}}
 function _file_lines(lines::_Lines, file)
     f = file === nothing ? "" : String(file)
     return get!(lines, f) do
-        isfile(f) ? String.(split(read(f, String), '\n')) : String[]
+        isfile(f) ? String.(split(_lf(read(f, String)), '\n')) : String[]
     end
 end
 
