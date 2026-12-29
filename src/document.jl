@@ -27,12 +27,20 @@ _capture_model(sets...; kwargs...) =
 # ---------------------------------------------------------------------------
 # the files: statements, with their text
 
-"A top-level statement of a file: the expression, its text, its kind."
+"""
+A top-level statement of a file: the expression, its text (with the comment
+lines right above it), its kind, and the comments before it: `direct`, the
+lines right above it, and `before`, those separated from it by a blank line
+(a file's header, for its first statement).
+"""
 struct Statement
     ex::Any
     text::String
     kind::Symbol          # :using, :include, :compat, :dim, :dim_elements, :inputs, :component, :model, :units, :code
     name::String          # the name it defines (dim, component, model), or the included path
+    raw::String           # its text as in the file, from the end of the statement before
+    direct::String        # the comment lines right above it (unindented)
+    before::String        # the comments above those, past a blank line (unindented)
 end
 
 """
@@ -50,24 +58,57 @@ function parse_statements(text::AbstractString)
         ex === nothing && break
         chunk = text[pos:prevind(text, next)]
         kind, name = _classify(ex)
-        push!(out, Statement(ex, _chunk_text(chunk), kind, name))
+        direct, before = _chunk_comments(chunk)
+        push!(out, Statement(ex, _chunk_text(chunk), kind, name, chunk, direct, before))
         pos = next
     end
     return out
 end
+
+_is_comment(l) = startswith(strip(l), '#')
+
+# a statement's text without the comment lines above it
+_code_lines(text) = (ls = split(text, '\n'); join(ls[something(findfirst(_is_code, ls), 1):end], '\n'))
+_is_code(l) = !isempty(strip(l)) && !_is_comment(l)
 
 # a statement's text: without blank lines around it, and without comments
 # separated from it by a blank line (a file's header)
 function _chunk_text(chunk)
     lines = split(rstrip(chunk), '\n')
     # the statement starts at the first line that isn't blank or a comment
-    k = findfirst(l -> !isempty(strip(l)) && !startswith(strip(l), '#'), lines)
+    k = findfirst(_is_code, lines)
     k === nothing && return ""
     j = k
-    while j > 1 && startswith(strip(lines[j-1]), '#')
+    while j > 1 && _is_comment(lines[j-1])
         j -= 1
     end
     return join(lines[j:end], '\n')
+end
+
+# the comments before a statement: right above it, and above those past a blank line
+function _chunk_comments(chunk)
+    lines = split(rstrip(chunk), '\n')
+    k = findfirst(_is_code, lines)
+    k === nothing && return "", ""
+    j = k
+    while j > 1 && _is_comment(lines[j-1])
+        j -= 1
+    end
+    return _comment_text(lines[j:k-1]), _comment_text(lines[1:j-1])
+end
+
+"""
+    _comment_text(lines) -> String
+
+Comment lines as the document keeps them: unindented, the blank lines between
+them kept (empty), none around them.
+"""
+function _comment_text(lines)
+    ls = [_is_comment(l) ? String(strip(l)) : "" for l in lines if _is_comment(l) || isempty(strip(l))]
+    a = findfirst(!isempty, ls)
+    a === nothing && return ""
+    b = findlast(!isempty, ls)
+    return join(ls[a:b], '\n')
 end
 
 _unconst(ex) = ex isa Expr && ex.head === :const ? ex.args[1] : ex
@@ -244,35 +285,173 @@ end
 
 _selector(args) = join((expr_string(a) for a in args), ", ")
 
-# the equations of a set, by target name: (rate, init, eq, parts, rate_parts)
+# the equations of a set, by target name: (rate, init, eq, parts, rate_parts),
+# and the comments right above them
 mutable struct _Eqs
     rate::Any
     init::Any
     eq::Any
     parts::Vector{Any}       # (selector, rhs)
     rateparts::Vector{Any}   # ∂t(x[selector]) ~ rhs
+    keyed::Vector{Any}       # each equation: (key, comment, lhs ~ rhs, where it is written)
 end
-_Eqs() = _Eqs(nothing, nothing, nothing, Any[], Any[])
+_Eqs() = _Eqs(nothing, nothing, nothing, Any[], Any[], Any[])
 
-function _collect_equations(s::EquationSet)
+# the name an equation is for: `x` of ∂t(x), x(t₀), x[…] ~ …, x ~ …; a component's
+# variable (`retailer.x`) as an Expr
+function _equation_target(lhs)
+    if lhs isa Expr && lhs.head === :call && lhs.args[1] === :∂t
+        return _lhs_name(lhs.args[2])[1]
+    elseif lhs isa Expr && lhs.head === :call && length(lhs.args) == 2 && lhs.args[2] === :t₀
+        return _lhs_name(lhs.args[1])[1]
+    end
+    return _lhs_name(lhs)[1]
+end
+
+function _collect_equations(s::EquationSet, lines = nothing)
     eqs = Dict{Any,_Eqs}()
     for e in s.equations
         lhs = e.lhs
+        n = _equation_target(lhs)
+        q = get!(_Eqs, eqs, n)
         if lhs isa Expr && lhs.head === :call && lhs.args[1] === :∂t
-            n, sel = _lhs_name(lhs.args[2])
-            q = get!(_Eqs, eqs, n)
+            sel = _lhs_name(lhs.args[2])[2]
             sel === nothing ? (q.rate = e.rhs) : push!(q.rateparts, (_selector(sel), e.rhs))
         elseif lhs isa Expr && lhs.head === :call && length(lhs.args) == 2 && lhs.args[2] === :t₀
-            n, _ = _lhs_name(lhs.args[1])
-            get!(_Eqs, eqs, n).init = e.rhs
+            q.init = e.rhs
         else
-            n, sel = _lhs_name(lhs)
-            q = get!(_Eqs, eqs, n)
+            sel = _lhs_name(lhs)[2]
             sel === nothing ? (q.eq = e.rhs) : push!(q.parts, (_selector(sel), e.rhs))
         end
+        c = lines === nothing ? "" : _comment_above(lines, e.source)
+        push!(q.keyed, (_equation_key(lhs), c, Expr(:call, :~, e.lhs, e.rhs), e.source))
     end
     return eqs
 end
+
+"""
+    _equation_key(lhs) -> String or nothing
+
+An equation's key, as the editor writes it: `x` (∂t(x) ~ … or x ~ …),
+`x(t₀)`, `x[selector]` (a part, of a rate too); nothing for a component's
+variable (`retailer.x ~ …`: the connection's key is the variable's id).
+"""
+function _equation_key(lhs)
+    if lhs isa Expr && lhs.head === :call && lhs.args[1] === :∂t
+        n, sel = _lhs_name(lhs.args[2])
+    elseif lhs isa Expr && lhs.head === :call && length(lhs.args) == 2 && lhs.args[2] === :t₀
+        n, _ = _lhs_name(lhs.args[1])
+        return n isa Symbol ? "$n(t₀)" : nothing
+    else
+        n, sel = _lhs_name(lhs)
+    end
+    n isa Symbol || return nothing
+    return sel === nothing ? String(n) : "$n[$(_selector(sel))]"
+end
+
+# ---------------------------------------------------------------------------
+# comments in the files
+
+# the lines of the files the sets were read from, by path (LineNumberNode.file)
+const _Lines = Dict{String,Vector{String}}
+function _file_lines(lines::_Lines, file)
+    f = file === nothing ? "" : String(file)
+    return get!(lines, f) do
+        isfile(f) ? String.(split(read(f, String), '\n')) : String[]
+    end
+end
+
+"""
+    _comment_above(lines, source) -> String
+
+What is written between the code before the line `source` of its file and
+it: its comments and blank lines, as `leading_text` keeps them (those of a
+declaration or an equation).
+"""
+function _comment_above(lines::_Lines, src::LineNumberNode)
+    ls = _file_lines(lines, src.file)
+    n = src.line
+    (1 <= n <= length(ls)) || return ""
+    i = n - 1
+    while i >= 1 && !_is_code(ls[i])
+        i -= 1
+    end
+    return leading_text(ls[i+1:n-1])
+end
+
+"""
+    leading_text(lines) -> String
+
+The lines above a declaration or an equation, as the document keeps them:
+comments unindented and blank lines empty, joined by newlines (a blank line
+before or after the comments is a newline at that end); blank lines alone, as
+that many newlines.
+"""
+function leading_text(lines)
+    ls = String[_is_comment(l) ? String(strip(l)) : "" for l in lines]
+    return any(!isempty, ls) ? join(ls, '\n') : "\n"^length(ls)
+end
+
+"The lines of a `leading_text` (blank lines empty)."
+leading_lines(text::AbstractString) =
+    occursin('#', text) ? String.(split(text, '\n')) : fill("", count(==('\n'), text))
+
+"""
+    _item_text(lines, source) -> String or nothing
+
+The text of the declaration or equation written at `source`, as written (its
+lines, unindented, a comment at its end included): nothing when it can't be
+told (it shares its line, it doesn't parse).
+"""
+function _item_text(lines::_Lines, src::LineNumberNode)
+    ls = _file_lines(lines, src.file)
+    n = src.line
+    (1 <= n <= length(ls)) || return nothing
+    buf = String[]
+    for i in n:min(length(ls), n + 500)
+        push!(buf, ls[i])
+        ex = Meta.parse(join(buf, '\n'); raise = false)
+        ex isa Expr && ex.head === :incomplete && continue
+        (ex isa Expr && ex.head in (:error, :toplevel)) && return nothing
+        return _dedent(buf)
+    end
+    return nothing
+end
+
+# lines without the indentation of the first
+function _dedent(buf)
+    ind = length(buf[1]) - length(lstrip(buf[1]))
+    pre = buf[1][1:ind]
+    return join((startswith(l, pre) ? l[ind+1:end] : lstrip(l) for l in buf), '\n')
+end
+
+# two texts that are the same code (formatting and comments apart): the same as the editor prints them
+function _same_code(a, b)
+    x, y = Meta.parse(a; raise = false), Meta.parse(b; raise = false)
+    (x isa Expr && x.head in (:error, :incomplete)) && return false
+    return _strip_lines(x) == _strip_lines(y) || expr_string(_strip_lines(x)) == expr_string(_strip_lines(y))
+end
+
+# an expression without its line numbers, to compare
+_strip_lines(x) = x
+_strip_lines(ex::Expr) = Expr(ex.head, (_strip_lines(a) for a in ex.args if !(a isa LineNumberNode))...)
+
+# The comments PySDStudio writes itself, at the top of the files it writes:
+# not the model's (reading them back would add them to the document)
+const _WRITTEN_COMMENTS = [r"^# .+: \d+ variables?\.$", r"^# .+: a PySD\.jl model \(written by PySDStudio\)\.$",
+    r"^# Julia code kept verbatim: helper functions, types, values the equations use\.$",
+    r"^# Dimensions and their subsets: plain Julia values\.$",
+    r"^# Units of the model that Unitful\.jl and PySD\.jl don't have\.$",
+    r"^# Input sheets, given to Model by name; a different scenario is a different\n# sheet given to the run: run_model\(model; inputs = \(; name = excel\(…\)\)\)\.$"]
+
+"Comments without the paragraphs PySDStudio writes itself."
+function _own_comments(text::AbstractString)
+    paras = filter(p -> !isempty(p) && !any(r -> occursin(r, p), _WRITTEN_COMMENTS), split(text, "\n\n"))
+    return join(paras, "\n\n")
+end
+
+# two comments, one paragraph after the other
+_join_comments(a, b) = isempty(a) ? String(b) : isempty(b) ? String(a) : string(a, "\n\n", b)
 
 _is_call_to(x, names) = x isa Expr && x.head === :call && x.args[1] in names
 function _param_kind(value)
@@ -317,9 +496,25 @@ function _read_document(main, files, mod, m)
     elements_stmts = Set{String}()
     input_exprs = Dict{String,Any}()
     units_stmts = Statement[]
-    for f in files, s in f.statements
+    # the comments of components, dimensions and the Model call (the files' headers: below)
+    comp_comment, dim_comment = Dict{String,String}(), Dict{String,String}()
+    model_comment = ""
+    model_text = nothing
+    for f in files, (i, s) in enumerate(f.statements)
+        own = _own_comments(i == 1 ? s.direct : _join_comments(s.before, s.direct))
         if s.kind === :component
             get!(comp_file, s.name, f.rel)
+            isempty(own) || get!(comp_comment, s.name, own)
+        elseif s.kind === :model && f.rel == mainfile.rel
+            model_comment = own
+            # (the call, after `name = `)
+            m = match(r"^\s*(?:const\s+)?[\p{L}_][\p{L}\p{N}_!]*\s*=\s*(Model\(.*)\z"s, _code_lines(s.text))
+            model_text = m === nothing ? nothing : String(m[1])
+        elseif s.kind in (:dim, :dim_elements)
+            isempty(own) || get!(dim_comment, s.name, own)
+        end
+        if s.kind === :component
+            nothing
         elseif s.kind === :dim
             push!(dim_stmts, (s.name, f.rel))
         elseif s.kind === :dim_elements
@@ -348,6 +543,7 @@ function _read_document(main, files, mod, m)
         c = Dict{String,Any}("id" => id, "name" => s.name === nothing ? nothing : String(s.name), "metadata" => meta)
         haskey(s.metadata, :title) && (c["title"] = string(s.metadata[:title]))
         haskey(s.metadata, :group) && !isempty(string(s.metadata[:group])) && (c["group"] = string(s.metadata[:group]))
+        haskey(comp_comment, id) && (c["comment"] = comp_comment[id])
         f = get(comp_file, id, nothing)
         if f !== nothing && f != mainfile.rel && f != "$id.jl"
             c["file"] = f
@@ -359,28 +555,52 @@ function _read_document(main, files, mod, m)
     end
 
     variables = Any[]
-    alleqs = [_collect_equations(s) for s in sets]
+    lines = _Lines()
+    firstkept = Set{String}()      # the files whose first statement is kept as code (with its comments)
+    alleqs = [_collect_equations(s, lines) for s in sets]
     # connections: equations of unnamed sets for a component's variable (`retailer.x ~ …`)
-    conn = Dict{String,Any}()
-    for (k, s) in enumerate(sets), (n, q) in alleqs[k]
-        n isa Expr || continue
-        setid = String(n.args[1])
-        j = findfirst(==(setid), ids)
-        j === nothing && continue
-        full = string(sets[j].name, ".", n.args[2].value)
-        q.eq === nothing || (conn[full] = q.eq)
+    conn, conn_eqs = Dict{String,Any}(), Dict{String,Any}()
+    # a connection's id: the variable it gives a value (`retailer.x` of set `retailer`)
+    function conn_id(n)
+        n isa Expr || return nothing
+        j = findfirst(==(String(n.args[1])), ids)
+        j === nothing && return nothing
+        return string(sets[j].name, ".", n.args[2].value)
     end
+    for (k, s) in enumerate(sets), (n, q) in alleqs[k]
+        full = conn_id(n)
+        full === nothing && continue
+        q.eq === nothing || (conn[full] = q.eq)
+        # (its key: the variable's id)
+        q.eq === nothing || (conn_eqs[full] = Any[(full, c, ex, at) for (_, c, ex, at) in q.keyed])
+    end
+    kept = Any[]      # (variable, declaration, equations, named): their text, once the flows are known
+    # where each set's first equation is written
+    first_equations = Set{Any}(first(s.equations).source for s in sets if !isempty(s.equations))
     for (k, s) in enumerate(sets)
         vs = Any[]
         # a set made by a function (`stage(; name, target)`): its arguments' values written in
         subst = haskey(comp_file, ids[k]) ? Dict{Symbol,Any}() : _literal_env(s)
         for d in s.declarations
-            push!(vs, _read_variable(d, s, ids[k], get(alleqs[k], d.name, _Eqs()), dimnames, conn, subst))
+            q = get(alleqs[k], d.name, _Eqs())
+            v = _read_variable(d, s, ids[k], q, dimnames, conn, subst; lines, conn_eqs, first_equations)
+            push!(vs, v)
+            # (a set made by a function: its text isn't this set's)
+            isempty(subst) && haskey(comp_file, ids[k]) && push!(kept, (v, d, q, s.name !== nothing))
         end
-        sort!(vs; by = v -> v["name"])
+        # the order the equations are written in, by their keys
+        order = Any[]
+        for e in s.equations
+            key = something(_equation_key(e.lhs), conn_id(_equation_target(e.lhs)), Some(nothing))
+            key === nothing || key in order || push!(order, key)
+        end
+        isempty(order) || (components[k]["equationOrder"] = order)
         append!(variables, vs)
     end
     _classify_flows!(variables)
+    for (v, d, q, named) in kept
+        keep_source!(v, d, q, get(conn_eqs, v["id"], Any[]), lines, named)
+    end
 
     doc = Dict{String,Any}(
         "time" => _read_time(kw, _static_kwarg(mainfile, :time_unit)),
@@ -390,7 +610,49 @@ function _read_document(main, files, mod, m)
         "inputs" => _read_inputs(get(kw, :inputs, (;)), input_exprs, dir),
         "components" => components,
         "variables" => variables,
-        "code" => _read_code(files, mainfile, ids, elements_stmts, dims))
+        "code" => _read_code(files, mainfile, ids, elements_stmts, dims, firstkept))
+    for d in dims
+        haskey(dim_comment, d["name"]) && (d["comment"] = dim_comment[d["name"]])
+    end
+    isempty(model_comment) || (doc["modelComment"] = model_comment)
+    # the Model call as written, while the editor would write it as it was read
+    if model_text !== nothing
+        gen = model_call(Dict{String,Any}("doc" => doc, "name" => name))
+        # (only when it says what the editor's says: not a name the editor no longer writes)
+        model_text != gen && _same_code(model_text, gen) &&
+            (doc["modelSource"] = Dict{String,Any}("text" => model_text, "written" => gen))
+    end
+    # each file's header: the comments at its top (those right above a first statement that
+    # is kept too, unless it keeps them: a component, a dimension, code)
+    headers = Dict{String,Any}()
+    for f in files
+        isempty(f.statements) && continue
+        s1 = f.statements[1]
+        keeps = s1.kind in (:component, :dim, :dim_elements) || f.rel in firstkept
+        h0 = keeps ? s1.before : _join_comments(s1.before, s1.direct)
+        h = _own_comments(h0)
+        basename(f.rel) == "dims.jl" && (h = _neutral_dims(h))
+        # none: "" (the editor would write one); one it wrote itself: as if none was kept
+        (isempty(h) && !isempty(h0)) && continue
+        f.rel == mainfile.rel ? (doc["mainHeader"] = h) : (headers[f.rel] = h)
+    end
+    # (of the files the editor writes)
+    written, order = _generate(Dict{String,Any}("doc" => doc, "name" => name))
+    filter!(kv -> haskey(written, first(kv)), headers)
+    isempty(headers) || (doc["headers"] = headers)
+    # the orders as written, when they aren't those the editor writes anyway:
+    # each component's equations, and the files the main file includes
+    first_unnamed = findfirst(c -> c["name"] === nothing, components)
+    for (k, c) in enumerate(components)
+        haskey(c, "equationOrder") || continue
+        own = equation_keys(doc, c; connections = k == first_unnamed)
+        at = Dict(String(n) => i for (i, n) in enumerate(c["equationOrder"]))
+        sort(own; by = x -> get(at, x, length(at) + 1), alg = Base.Sort.DEFAULT_STABLE) == own && delete!(c, "equationOrder")
+    end
+    incl = [s.name for s in mainfile.statements if s.kind === :include]
+    if !isempty(incl)
+        include_order(order, incl) == order || (doc["includeOrder"] = Any[incl...])
+    end
     refresh_deps!(doc)
     layout = read_layout(joinpath(dir, "$name.studio.json"))
     return Dict{String,Any}("format" => "pysdstudio/1", "name" => name, "path" => dir,
@@ -489,7 +751,8 @@ function _subst(ex::Expr, d)
 end
 
 function _read_variable(d::PySD.Declaration, s::EquationSet, comp::String, q::_Eqs, dimnames, conn,
-                        subst = Dict{Symbol,Any}())
+                        subst = Dict{Symbol,Any}(); lines = nothing, conn_eqs = Dict{String,Any}(),
+                        first_equations = Set{Any}())
     expr_string(x) = PySDStudio.expr_string(_subst(x, subst))
     name = String(d.name)
     id = s.name === nothing ? name : string(s.name, ".", name)
@@ -500,6 +763,17 @@ function _read_variable(d::PySD.Declaration, s::EquationSet, comp::String, q::_E
     haskey(md, :title) && (v["title"] = string(md[:title]))
     haskey(md, :description) && (v["description"] = string(md[:description]))
     haskey(md, :limits) && (v["limits"] = _limits_json(md[:limits]))
+    # the comments right above its declaration, and above its equations (or its connection)
+    if lines !== nothing
+        c = _comment_above(lines, d.source)
+        isempty(c) || (v["comment"] = c)
+        ecs = Dict{String,Any}()
+        for (key, c, _, at) in (isempty(q.keyed) ? get(conn_eqs, id, Any[]) : q.keyed)
+            # (what the editor writes above it: a blank line above a set's first equation)
+            key === nothing || c == (at in first_equations ? "\n" : "") || (ecs[key] = c)
+        end
+        isempty(ecs) || (v["equationComments"] = ecs)
+    end
     for k in (:nonnegative, :input, :output)
         haskey(md, k) && md[k] isa Bool && (v[String(k)] = md[k])
     end
@@ -533,6 +807,51 @@ function _read_variable(d::PySD.Declaration, s::EquationSet, comp::String, q::_E
     end
     isempty(parts) || (v["parts"] = Any[Dict{String,Any}("selector" => sel, "equation" => expr_string(r)) for (sel, r) in parts])
     return v
+end
+
+"""
+    keep_source!(v, d, q, conn_eqs, lines, named) -> v
+
+The text of `v`'s declaration and equations as written (`source`), with what
+the editor would write for them (`written`): saving writes the text as it was
+while the variable is as it was read. Kept only when it differs from the
+editor's own, and only when each equation is written once in the file (not by
+a loop) and the set isn't made by a function.
+"""
+function keep_source!(v, d, q, conn_eqs, lines, named::Bool)
+    text, written = Dict{String,Any}(), Dict{String,Any}()
+    raw = _item_text(lines, d.source)
+    gen = _declaration_code(v)
+    if raw !== nothing && _declares(raw, d.name) && raw != gen && _same_code(raw, gen)
+        text["declaration"], written["declaration"] = raw, gen
+    end
+    eqs = isempty(q.keyed) ? conn_eqs : q.keyed
+    geneqs = Dict(isempty(q.keyed) && !isempty(conn_eqs) ? [(v["id"], _connection_code(v))] : _keyed_equations(v, named))
+    # (a line read once: a loop writes several equations from one)
+    count = Dict{Any,Int}()
+    foreach(e -> count[e[4]] = get(count, e[4], 0) + 1, eqs)
+    et, ew = Dict{String,Any}(), Dict{String,Any}()
+    for (key, _, ex, at) in eqs
+        (key === nothing || !haskey(geneqs, key) || count[at] > 1 || haskey(et, key)) && continue
+        r = _item_text(lines, at)
+        pe = r === nothing ? nothing : Meta.parse(r; raise = false)
+        (pe !== nothing && _strip_lines(pe) == _strip_lines(ex)) || continue
+        r == geneqs[key] && continue
+        et[key], ew[key] = r, geneqs[key]
+    end
+    isempty(et) || (text["equations"] = et; written["equations"] = ew)
+    isempty(text) || (v["source"] = Dict{String,Any}("text" => text, "written" => written))
+    return v
+end
+
+# whether a declaration's text declares `name` (not a loop over several)
+function _declares(text, name::Symbol)
+    ex = Meta.parse(text; raise = false)
+    ex isa Expr && ex.head === :tuple && (ex = ex.args[1])
+    ex isa Expr && ex.head === :(=) && (ex = ex.args[1])
+    ex isa Expr && ex.head === :ref && (ex = ex.args[1])
+    ex isa Expr && ex.head === :call && (ex = ex.args[1])
+    return ex === name
 end
 
 # the plain `+`/`-` terms of a rate: [(name, sign)], or nothing
@@ -673,7 +992,7 @@ function _read_units(sts::Vector{Statement})
 end
 
 # the code blocks: top-level statements that aren't the model's structure
-function _read_code(files, mainfile, ids, elements_stmts, dims)
+function _read_code(files, mainfile, ids, elements_stmts, dims, firstkept = Set{String}())
     dimset = Set(d["name"] for d in dims)
     idset = Set(ids)
     blocks = Any[]
@@ -684,7 +1003,9 @@ function _read_code(files, mainfile, ids, elements_stmts, dims)
         # and dims.jl's are written anew
         studio_units = any(s -> s.kind === :units, f.statements)
         drop_using = basename(f.rel) == "dims.jl" || studio_units
-        for s in f.statements
+        # (statements one after the other make one block, as written: their blank lines and comments)
+        last = 0
+        for (i, s) in enumerate(f.statements)
             s.kind === :using && (drop_using || (f.rel == mainfile.rel && _model_usings(s.ex))) && continue
             # the version line is written anew too, with the PySD.jl that saves
             s.kind in (:include, :compat, :component, :model, :inputs, :units) && continue
@@ -692,9 +1013,18 @@ function _read_code(files, mainfile, ids, elements_stmts, dims)
             s.kind === :dim_elements && s.name in dimset && continue
             _defines_sets(s.ex, idset) && continue
             isempty(s.text) && continue
-            k += 1
-            file = f.rel == mainfile.rel ? "code.jl" : f.rel
-            push!(blocks, Dict{String,Any}("id" => "code$k", "file" => file, "source" => s.text))
+            if last == i - 1 && last > 0
+                b = blocks[end]
+                b["source"] = rstrip(string(b["source"], "\n", s.raw))
+            else
+                k += 1
+                file = f.rel == mainfile.rel ? "code.jl" : f.rel
+                # (the comments above it past a blank line too, but for a file's header)
+                text = i == 1 ? s.text : _join_comments(_own_comments(s.before), s.text)
+                i == 1 && push!(firstkept, f.rel)
+                push!(blocks, Dict{String,Any}("id" => "code$k", "file" => file, "source" => text))
+            end
+            last = i
         end
     end
     return blocks

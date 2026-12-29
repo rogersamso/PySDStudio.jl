@@ -64,9 +64,23 @@ mymodel/
   saveat/changing/time_unit/inputs`. Top-level statements of the files that
   are not `@equations`, `Model(…)`, dimensions, units or inputs are kept
   verbatim as code blocks.
-- Saving = the engine writes the files from the document (deterministic order:
-  declarations sorted parameters then variables, by name; equations by name),
+- Saving = the engine writes the files from the document, deterministically,
   so a save of an unchanged model gives the same bytes, and git diffs read well.
+  Declarations are written parameters then variables, in the document's
+  order (the order they were read in); equations in the order they were
+  written (`Component.equationOrder`), new ones after.
+- **A model written by hand saves as it was written.** Reading keeps its
+  comments and blank lines (each file's header, and what is above each
+  component, dimension, declaration, equation, connection and the Model
+  call), and the text of each declaration and equation, of the Model call
+  and of the main file's include order, where it isn't the editor's own
+  formatting. Saving writes that text back while the item is as it was read
+  (the editor would still write for it what it wrote when it was read); an
+  edited item is written in the editor's form, with its comments. Only what
+  differs from the editor's own output is kept, so a model the editor wrote
+  carries none of it. Code blocks are kept verbatim, comments and blank lines
+  between statements included. The one line a save adds is
+  `check_compat(v"…")`, the PySD.jl version it was saved with.
 - **Round trip guarantee** (tested on the whole corpus): open → save → open
   gives the same document, and the saved model runs to the same results.
 - Julia `for` loops inside `@equations` are expanded when read (that's what
@@ -170,6 +184,12 @@ interface ModelDoc {
   components: Component[];           // equation sets; first one may be unnamed
   variables: Variable[];
   code: CodeBlock[];                 // verbatim Julia
+  // as written, when it isn't what the editor writes (§2: a model written by hand)
+  headers?: Record<string, string>;  // each file's header comment, by file ("": the file had none)
+  mainHeader?: string;               // the main file's
+  modelComment?: string;             // the comment above `name = Model(…)`
+  modelSource?: { text: string; written: string };   // the Model(…) call as written, and as the editor wrote it then
+  includeOrder?: string[];           // the files, in the order the main file included them
 }
 
 interface TimeSettings {
@@ -185,6 +205,7 @@ interface Dimension {
   elements: string[];                // element symbols without ':'
   subrangeOf?: string;               // a subset: its parent dimension
   description?: string;
+  comment?: string;                  // the comment above it in dims.jl
 }
 
 interface CustomUnit { symbol: string; name: string; definition: string } // @unit line, verbatim parts
@@ -198,6 +219,8 @@ interface Component {
   group?: string;                    // @equations group = "Climate" or "Energy/Availability": module path (§3.4)
   metadata: Record<string, Json>;    // other set metadata
   file?: string;                     // file it lives in (relative), default "<id>.jl"
+  comment?: string;                  // the comment above `id = @equations …`
+  equationOrder?: string[];          // its equations' keys, in the order they were written
 }
 
 type VarKind =
@@ -234,9 +257,17 @@ interface Variable {
   initialValue?: string;             // stock: x(t₀) ~ …
   parts?: Part[];                    // partial equations over dimension subsets
 
+  // what is written above its declaration and above each of its equations (by key: "x" its
+  // equation or rate, "x(t₀)", "x[selector]"; a connection: the variable's id). Comment lines,
+  // a blank line as an empty line; blank lines alone as that many newlines. Absent: the editor's
+  // spacing (a blank line above a component's first equation, none elsewhere)
+  comment?: string;
+  equationComments?: Record<string, string>;
+
   // filled by the engine, read-only for clients
   deps?: string[];                   // ids this variable's expressions use
   diagnostics?: Diagnostic[];
+  source?: { text: Json; written: Json };   // its declaration's and equations' text as written, and the editor's then
 }
 
 interface Part { selector: string; equation: string }   // `x[region = At(:north)] ~ eq` → selector "region = At(:north)"

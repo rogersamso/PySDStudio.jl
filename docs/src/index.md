@@ -61,6 +61,8 @@ model.
   [Import and export](guide/import-export.md).
 - **Plain-code models.** Saving writes the PySD.jl DSL files in a fixed order,
   so an unchanged model saves to the same bytes and git diffs stay readable.
+  A model written by hand keeps its comments, blank lines, order and
+  formatting: what you didn't edit is saved as you wrote it.
   Opening and saving a model gives back the same model: every model of the
   test corpus that translates round-trips exactly
   ([corpus round trip](dev/corpus.md)).

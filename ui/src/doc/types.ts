@@ -47,6 +47,15 @@ export interface ModelDoc {
   components: Component[];
   variables: Variable[];
   code: CodeBlock[];
+  /** each file's header comment, by file (the main file's: mainHeader), and the comment above the
+   *  Model call: written back on save */
+  headers?: Record<string, string>;
+  mainHeader?: string;
+  modelComment?: string;
+  /** the order the main file includes its files in */
+  includeOrder?: string[];
+  /** engine-owned: the Model call as written, written back while unchanged */
+  modelSource?: { text: string; written: string };
 }
 
 export interface TimeSettings {
@@ -62,6 +71,8 @@ export interface Dimension {
   elements: string[];
   subrangeOf?: string;
   description?: string;
+  /** the comment lines above it in dims.jl, written back on save */
+  comment?: string;
 }
 
 export interface CustomUnit { symbol: string; name: string; definition: string }
@@ -77,6 +88,10 @@ export interface Component {
   group?: string;
   metadata: Record<string, Json>;
   file?: string;
+  /** the comment lines above `x = @equations`, written back on save */
+  comment?: string;
+  /** the names its equations are for (connections: variable ids), in the order they were written */
+  equationOrder?: string[];
 }
 
 export type VarKind = "stock" | "flow" | "auxiliary" | "initial" | "parameter" | "lookup" | "data";
@@ -106,6 +121,13 @@ export interface Variable {
   output?: boolean;
   inputDefault?: string;
   extra?: Record<string, Json>;
+  /** what is written above its declaration, and above each of its equations (by key: "x", "x(t₀)",
+   *  "x[selector]"; a connection: the variable's id): comment lines, a blank line as an empty line
+   *  (blank lines alone: that many newlines) */
+  comment?: string;
+  equationComments?: Record<string, string>;
+  /** engine-owned: its declaration and equations as written, written back while unchanged */
+  source?: { text: Record<string, Json>; written: Record<string, Json> };
 
   equation?: string;
   value?: string;

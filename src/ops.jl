@@ -7,7 +7,8 @@
 
 const VAR_KINDS = ("stock", "flow", "auxiliary", "initial", "parameter", "lookup", "data")
 const _COMMON_FIELDS = Set(["id", "name", "component", "kind", "dims", "unit", "title", "description", "limits",
-                            "nonnegative", "input", "output", "extra", "deps", "diagnostics"])
+                            "nonnegative", "input", "output", "extra", "deps", "diagnostics",
+                            "comment", "equationComments", "source"])
 const _KIND_FIELDS = Dict(
     "stock" => Set(["rate", "inflows", "outflows", "initialValue", "parts", "inputDefault"]),
     "flow" => Set(["equation", "parts", "inputDefault"]),
@@ -307,7 +308,7 @@ function _validate_variable!(p, v)
         d in dimnames || _bad("no dimension `$d`")
     end
     get(v, "unit", "") isa AbstractString || _bad("unit must be a string")
-    for k in ("equation", "value", "rate", "initialValue", "inputDefault", "title", "description")
+    for k in ("equation", "value", "rate", "initialValue", "inputDefault", "title", "description", "comment")
         haskey(v, k) && !(v[k] isa AbstractString) && _bad("`$k` must be a string")
     end
     for k in ("inflows", "outflows")
@@ -534,8 +535,22 @@ _OPS["renameVariable"] = function (p, op, st)
     x = copy(vars[j])
     x["name"] = newname
     x["id"] = newid
+    # its equations' comments, by their keys (`x`, `x(t₀)`, `x[…]`; a connection: its id)
+    if haskey(x, "equationComments")
+        x["equationComments"] = Dict{String,Any}(_rekey(_rekey(String(k), old, newname), v["id"], newid) => c
+                                                 for (k, c) in x["equationComments"])
+    end
     vars[j] = x
     _reid!(p, v["id"], newid)
+    # where its equations are written: by their keys in its component, by its id among connections
+    comps = _comps(p)
+    for (k, c) in enumerate(comps)
+        order = get(c, "equationOrder", nothing)
+        order isa AbstractVector || continue
+        own = c["id"] == comp["id"]
+        new = Any[_rekey(own ? _rekey(String(n), old, newname) : String(n), v["id"], newid) for n in order]
+        new == order || (comps[k] = merge(c, Dict{String,Any}("equationOrder" => new)))
+    end
     # time settings that are this variable
     if comp["name"] === nothing
         t = p["doc"]["time"]
@@ -546,6 +561,10 @@ _OPS["renameVariable"] = function (p, op, st)
     st.all = true
 end
 _comps_named(p, w) = (i = _findcomp(p, w["component"]); i !== nothing && _comps(p)[i]["name"] !== nothing)
+
+# an equation's key with a variable renamed: `x`, `x(t₀)`, `x[…]` (or an id) of `old` → of `new`
+_rekey(k::AbstractString, old, new) =
+    k == old ? String(new) : (startswith(k, old * "(") || startswith(k, old * "[")) ? new * k[ncodeunits(old)+1:end] : String(k)
 
 _OPS["connectFlow"] = function (p, op, st)
     si, s = _getvar(p, op["stock"])
@@ -615,7 +634,7 @@ function _validate_component(p, c, self = nothing)
             _bad("a group is a module path: names separated by /")
     end
     for k in keys(c)
-        k in ("id", "name", "title", "metadata", "file", "group") || _bad("unknown field `$k`")
+        k in ("id", "name", "title", "metadata", "file", "group", "comment", "equationOrder") || _bad("unknown field `$k`")
     end
 end
 
@@ -714,7 +733,7 @@ _OPS["setDimension"] = function (p, op, st)
         Set(els) ⊆ Set(p["doc"]["dimensions"][i]["elements"]) || _bad("the elements of a subrange are elements of `$sub`")
     end
     for k in keys(d)
-        k in ("name", "elements", "subrangeOf", "description") || _bad("unknown field `$k`")
+        k in ("name", "elements", "subrangeOf", "description", "comment") || _bad("unknown field `$k`")
     end
     _set_entity!(p["doc"]["dimensions"], "name", d)
     st.all = true

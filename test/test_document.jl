@@ -134,6 +134,96 @@ end
         @test byid["sink.inflow"]["deps"] == ["sink.base", "source.level"]
     end
 
+    @testset "comments, order and text as written" begin
+        src = joinpath(DSL, "commented")
+        p = P.read_project(src)
+        d = p["doc"]
+        byid = Dict(v["id"] => v for v in d["variables"])
+        comps = Dict(c["id"] => c for c in d["components"])
+        # the comments: the files' headers, and above components, dimensions, declarations,
+        # equations (each its own), connections and the Model call
+        @test d["mainHeader"] == "# A model with comments everywhere, written by hand: saving it unchanged\n# writes the same files."
+        @test d["modelComment"] == "# the tank and its tap, a day at a time"
+        @test d["headers"] == Dict("tank.jl" => "# The tank: its water, by half, and what flows in and out.",
+                                   "dims.jl" => "# The model's dimensions, by hand.",
+                                   "helpers.jl" => "# Helpers the equations use.",
+                                   "connections.jl" => "")         # ("": none, not the editor's own)
+        @test comps["tank"]["comment"] == "# a tank fed by a tap" && !haskey(comps["tap"], "comment")
+        @test only(d["dimensions"])["comment"] == "# the two halves of the tank"
+        @test byid["tank.drain_time"]["comment"] == "# how fast the water drains"
+        # (a blank line above: an empty line)
+        @test byid["tank.start_level"]["comment"] == "\n# the halves' starting levels"
+        @test byid["tank.water"]["comment"] == "# the water in each half"
+        @test byid["tank.water"]["equationComments"] ==
+              Dict("water" => "\n# the water: what comes in, less what drains",
+                   "water(t₀)" => "\n# starting levels, at the end as in many hand-written models")
+        @test byid["tank.inflow"]["equationComments"] == Dict("tank.inflow" => "# the tap fills the tank")
+        # blank lines alone (the editor writes one above a set's first equation, none elsewhere)
+        @test !haskey(byid["tank.total"], "comment") && byid["tank.total"]["equationComments"] == Dict("total" => "\n")
+        @test byid["tap.opening"]["equationComments"] == Dict("opening" => "")
+        @test !haskey(byid["tank.outflow"], "equationComments")
+        # the order: the declarations', the equations' (by key), the includes'
+        @test [v["name"] for v in d["variables"] if v["component"] == "tank"] ==
+              ["drain_time", "start_level", "inflow", "water", "outflow", "total"]
+        @test comps["tank"]["equationOrder"] == ["water", "outflow", "total", "water(t₀)"]
+        @test !haskey(comps["tap"], "equationOrder")              # (the editor's own order)
+        @test d["includeOrder"] == ["helpers.jl", "dims.jl", "tank.jl", "connections.jl"]
+        # code as written: comments, a comment at the end of a line, blank lines
+        @test only(b["source"] for b in d["code"] if b["file"] == "helpers.jl") ==
+              "# a smooth step (the tap opens gradually)\nramp(t, start, length) = clamp((t - start) / length, 0, 1)\n\n" *
+              "# its full opening\nconst FULL = 2.0     # litres a day"
+        # the text as written where it isn't the editor's: a rate on two lines, a comment at an end
+        @test byid["tank.water"]["source"]["text"]["equations"]["water"] == "∂t(water) ~ inflow / 2 .-\n            outflow"
+        @test byid["tank.outflow"]["source"]["text"]["equations"]["outflow"] == "outflow ~ water ./ drain_time      # drains in proportion"
+        @test !haskey(byid["tank.total"], "source")                 # written as the editor writes it
+
+        # saved unchanged: the same files, but for the PySD.jl version line
+        out = mktempdir()
+        P.write_project(p, out)
+        for f in ("dims.jl", "helpers.jl", "tank.jl", "connections.jl")
+            @test read(joinpath(out, f), String) == read(joinpath(src, f), String)
+        end
+        @test replace(read(joinpath(out, "commented.jl"), String), r"check_compat\(.*\)\n" => "") ==
+              read(joinpath(src, "commented.jl"), String)
+        @test P.read_project(out)["doc"] == d
+        m = P._build(P.find_main(out))
+        @test run_model(m)[Symbol("tank.total")][end] ≈ run_model(P._build(P.find_main(src)))[Symbol("tank.total")][end]
+
+        # an equation edited: written as the editor writes it, its comment kept, the rest as written
+        q, _ = P.apply_ops(p, [Dict("op" => "updateVariable", "id" => "tank.outflow",
+                                    "set" => Dict("equation" => "water ./ (2 * drain_time)"))])
+        out2 = mktempdir()
+        P.write_project(q, out2)
+        t = read(joinpath(out2, "tank.jl"), String)
+        @test occursin("\n    outflow ~ water ./ (2drain_time)\n", t) || occursin("\n    outflow ~ water ./ (2 * drain_time)\n", t)
+        @test !occursin("drains in proportion", t)
+        @test occursin("    # the water: what comes in, less what drains\n    ∂t(water) ~ inflow / 2 .-\n                outflow\n", t)
+        @test occursin("        # how fast the water drains\n        drain_time = 4, [unit = u\"d\"]\n", t)
+
+        # a variable renamed: its comments and its place kept
+        r, _ = P.apply_ops(p, [Dict("op" => "renameVariable", "id" => "tank.water", "newName" => "level")])
+        rc = only(c for c in r["doc"]["components"] if c["id"] == "tank")
+        @test rc["equationOrder"] == ["level", "outflow", "total", "level(t₀)"]
+        @test only(v for v in r["doc"]["variables"] if v["id"] == "tank.level")["equationComments"] ==
+              Dict("level" => "\n# the water: what comes in, less what drains",
+                   "level(t₀)" => "\n# starting levels, at the end as in many hand-written models")
+        out3 = mktempdir()
+        P.write_project(r, out3)
+        t3 = read(joinpath(out3, "tank.jl"), String)
+        @test occursin("        # the water in each half\n        level(t)[half]", t3)
+        @test findfirst("∂t(level)", t3).start < findfirst("outflow ~", t3).start
+        @test occursin("    # starting levels, at the end as in many hand-written models\n    level(t₀) ~ start_level\nend", t3)
+        @test occursin("    # the tap fills the tank\n    tank.inflow ~ tap.opening", read(joinpath(out3, "connections.jl"), String))
+
+        # a model the editor wrote keeps none of this: it is the editor's own
+        e = P.empty_project("plain")
+        dir = mktempdir()
+        P.write_project(e, dir)
+        pe = P.read_project(dir)["doc"]
+        @test !any(k -> haskey(pe, k), ("headers", "mainHeader", "modelComment", "includeOrder", "modelSource"))
+        @test !any(c -> haskey(c, "equationOrder") || haskey(c, "comment"), pe["components"])
+    end
+
     @testset "new project" begin
         p = P.empty_project("mymodel")
         files = P.generate_code(p)
@@ -195,7 +285,8 @@ end
     @testset "a written project loads in a bare module" begin
         # outside the engine: a module that only does what the files do
         p = P.read_project(joinpath(DSL, "own_units"))
-        @test any(b -> endswith(b["source"], "\nimport Unitful") && b["file"] == "units.jl", p["doc"]["code"])
+        # (the import and the module after it: one block, as written)
+        @test any(b -> occursin("\nimport Unitful\nmodule ModelUnits\n", b["source"]) && b["file"] == "units.jl", p["doc"]["code"])
         out = mktempdir()
         P.write_project(p, out)
         @test occursin(r"import Unitful\s+module ModelUnits", read(joinpath(out, "units.jl"), String))

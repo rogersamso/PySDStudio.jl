@@ -1,7 +1,11 @@
 # Document → DSL files, in the translator's folder layout: the main file,
 # dims.jl, units.jl, inputs.jl, one file per component, code.jl. The output is
-# deterministic (declarations: parameters then variables, by name; equations
-# by name), so saving an unchanged model writes the same bytes.
+# deterministic (declarations: parameters then variables, in the document's
+# order; equations in the order they were written, `equationOrder`, then the
+# document's), so saving an unchanged model writes the same bytes. The
+# comments read with the model are written back: each file's header
+# (`headers`), and the comments of components, dimensions, declarations,
+# equations and the Model call.
 
 """
     generate_code(project) -> Dict{String,String}
@@ -10,6 +14,19 @@ The DSL files of `project` (a Project Dict): relative path ⇒ content. The
 layout file is not included (see [`write_project`](@ref)).
 """
 function generate_code(project::AbstractDict)
+    files, order = _generate(project)
+    order = include_order(order, get(project["doc"], "includeOrder", Any[]))
+    doc = project["doc"]
+    out = Dict{String,String}()
+    for f in order
+        out[f] = _file_header(f, doc) * join(files[f], "\n\n") * "\n"
+    end
+    out["$(project["name"]).jl"] = main_code(project, order)
+    return out
+end
+
+# the pieces of each file, and the files in the order the editor includes them
+function _generate(project::AbstractDict)
     doc = project["doc"]
     name = project["name"]
     mainrel = "$name.jl"
@@ -18,29 +35,61 @@ function generate_code(project::AbstractDict)
     add(file, piece) = (haskey(files, file) || (files[file] = String[]; push!(order, file)); push!(files[file], piece))
 
     # units: a module of the units Unitful lacks, then the code kept in units.jl
-    isempty(doc["units"]) || add("units.jl", units_code(doc["units"]))
+    headers = get(doc, "headers", Dict{String,Any}())
+    isempty(doc["units"]) || add("units.jl", units_code(doc["units"]; header = get(headers, "units.jl", nothing)))
     # a block with nothing in it (just added, or emptied) writes no file
     blocks = [b for b in doc["code"] if !isempty(strip(something(get(b, "source", ""), "")))]
     for b in blocks
         _code_file(b, mainrel) == "units.jl" && add("units.jl", b["source"])
     end
-    isempty(doc["dimensions"]) || add("dims.jl", dims_code(doc["dimensions"]))
-    isempty(doc["inputs"]) || add("inputs.jl", inputs_code(doc["inputs"]))
+    isempty(doc["dimensions"]) || add("dims.jl", dims_code(doc["dimensions"]; header = get(headers, "dims.jl", nothing)))
+    isempty(doc["inputs"]) || add("inputs.jl", inputs_code(doc["inputs"]; header = get(headers, "inputs.jl", nothing)))
     for b in blocks
         f = _code_file(b, mainrel)
         f == "units.jl" || add(f, b["source"])
     end
     first_unnamed = findfirst(c -> c["name"] === nothing, doc["components"])
     for (k, c) in enumerate(doc["components"])
-        add(component_file(c, mainrel), component_code(doc, c; connections = k == first_unnamed))
+        f = component_file(c, mainrel)
+        # (the count of its variables when nothing else heads it)
+        add(f, component_code(doc, c; connections = k == first_unnamed, header = haskey(headers, f) || haskey(files, f)))
     end
 
-    out = Dict{String,String}()
-    for f in order
-        out[f] = _file_header(f, doc) * join(files[f], "\n\n") * "\n"
-    end
-    out[mainrel] = main_code(project, order)
+    return files, order
+end
+
+"""
+    include_order(order, as_read) -> Vector{String}
+
+The files in the order the main file includes them: those it included when it
+was read in that order, in the places the editor gives them; the others (new,
+or the editor's own, such as code.jl) where the editor puts them.
+"""
+function include_order(order, as_read)
+    at = Dict(String(f) => k for (k, f) in enumerate(as_read))
+    out = copy(order)
+    slots = [i for (i, f) in enumerate(out) if haskey(at, f)]
+    out[slots] = sort(out[slots]; by = f -> at[f])
     return out
+end
+
+"""
+    equation_keys(doc, c; connections = false) -> Vector{String}
+
+The keys of component `c`'s equations in the order the editor writes them
+without an `equationOrder`: its variables' (in the document's order), then,
+with `connections`, those connecting named components' inputs (by id).
+"""
+function equation_keys(doc, c; connections::Bool = false)
+    named = c["name"] !== nothing
+    keys = String[k for v in doc["variables"] if v["component"] == c["id"] && !(v["kind"] in _PARAM_KINDS)
+                  for (k, _) in _keyed_equations(v, named)]
+    if connections
+        comps = Dict(x["id"] => x for x in doc["components"])
+        append!(keys, sort!([v["id"] for v in doc["variables"] if get(v, "input", false) && haskey(v, "equation") &&
+                             get(comps, v["component"], Dict("name" => nothing))["name"] !== nothing]))
+    end
+    return keys
 end
 
 _code_file(b, mainrel) = (f = get(b, "file", "code.jl"); (f === nothing || isempty(f) || f == mainrel) ? "code.jl" : f)
@@ -88,17 +137,23 @@ function snake_case(s::AbstractString)
 end
 
 function _file_header(f, doc)
-    f == "dims.jl" && return ""
-    f == "units.jl" && return ""
-    f == "inputs.jl" && return ""
+    f in ("dims.jl", "inputs.jl") && return ""      # (their code writes it)
+    f == "units.jl" && !isempty(doc["units"]) && return ""
+    h = get(get(doc, "headers", Dict{String,Any}()), f, nothing)
+    h isa AbstractString && return isempty(h) ? "" : h * "\n\n"     # ("": the file had none)
     f == "code.jl" && return "# Julia code kept verbatim: helper functions, types, values the equations use.\n\n"
     return ""
 end
 
+# comment lines at an indentation (the blank lines between them empty)
+_comment_lines(text, indent = "") = join((isempty(l) ? "" : indent * l for l in split(text, '\n')), '\n')
+_comment_of(x, key = "comment") = (c = get(x, key, nothing); c isa AbstractString ? c : "")
+
 function main_code(project, order)
     doc, name = project["doc"], project["name"]
     io = IOBuffer()
-    println(io, "# $name: a PySD.jl model (written by PySDStudio).")
+    h = get(doc, "mainHeader", nothing)
+    h isa AbstractString ? (isempty(h) || println(io, h)) : println(io, "# $name: a PySD.jl model (written by PySDStudio).")
     println(io, "using PySD, DimensionalData")
     # the PySD.jl it was saved with: an incompatible one says so when the model loads
     println(io, "check_compat(v\"", pkgversion(PySD), "\")")
@@ -106,6 +161,26 @@ function main_code(project, order)
         println(io, "include(", repr(f), ")")
     end
     println(io)
+    mc = _comment_of(doc, "modelComment")
+    isempty(mc) || println(io, mc)
+    gen = model_call(project)
+    ms = get(doc, "modelSource", nothing)
+    # (as it was written while the editor would write it as it was read)
+    if ms isa AbstractDict && get(ms, "written", nothing) == gen && get(ms, "text", nothing) isa AbstractString
+        gen = ms["text"]
+    end
+    println(io, name, " = ", gen)
+    return String(take!(io))
+end
+
+"""
+    model_call(project) -> String
+
+The main file's `Model(sets…; settings…)` (after `name = `), as the editor writes it.
+"""
+function model_call(project)
+    doc, name = project["doc"], project["name"]
+    io = IOBuffer()
     sets = join((c["id"] for c in doc["components"]), ", ")
     t = doc["time"]
     settings = String[]
@@ -118,10 +193,10 @@ function main_code(project, order)
     push!(settings, "saveat = $(_setting(t["saveat"]))")
     tail = String["time_unit = $(_unit_code(t["unit"]))"]
     get(doc, "numerics", "julia") == "python" && push!(tail, "numerics = :python")
-    println(io, name, " = Model(", sets, ";")
+    println(io, "Model(", sets, ";")
     println(io, "    ", join(settings, ", "), ",")
     println(io, "    ", join(tail, ", "), ")")
-    return String(take!(io))
+    return String(rstrip(String(take!(io))))
 end
 
 _lit(x::Integer) = string(x)
@@ -139,13 +214,18 @@ _unit_code(u) = (u === nothing || isempty(u)) ? "NoUnits" : "u" * repr(String(u)
 dims.jl: `const x_elements = [:a, :b]` and `const x = Dim{:x}(x_elements)` for
 each dimension, in order.
 """
-function dims_code(dims)
+function dims_code(dims; header = nothing)
     io = IOBuffer()
-    println(io, "# Dimensions and their subsets: plain Julia values.")
+    header isa AbstractString ? (isempty(header) || println(io, header)) : println(io, "# Dimensions and their subsets: plain Julia values.")
     println(io, "using DimensionalData: Dim")
     println(io)
     for (k, d) in enumerate(dims)
         n = d["name"]
+        c = _comment_of(d)
+        if !isempty(c)
+            k > 1 && println(io)
+            println(io, c)
+        end
         els = join((":" * _elem(e) for e in d["elements"]), ", ")
         println(io, "const $(n)_elements = [$els]")
         print(io, "const $n = Dim{:$n}($(n)_elements)")
@@ -161,10 +241,14 @@ _elem(e) = Base.isidentifier(e) ? String(e) : "var" * repr(String(e))
 inputs.jl: `inputs = (; name = excel(file, sheet), …)`. A relative file is
 relative to the project folder (`joinpath(@__DIR__, file)`).
 """
-function inputs_code(inputs)
+function inputs_code(inputs; header = nothing)
     io = IOBuffer()
-    println(io, "# Input sheets, given to Model by name; a different scenario is a different")
-    println(io, "# sheet given to the run: run_model(model; inputs = (; name = excel(…))).")
+    if header isa AbstractString
+        isempty(header) || println(io, header)
+    else
+        println(io, "# Input sheets, given to Model by name; a different scenario is a different")
+        println(io, "# sheet given to the run: run_model(model; inputs = (; name = excel(…))).")
+    end
     items = String[]
     for i in inputs
         ex = get(i, "expr", nothing)
@@ -187,9 +271,9 @@ units.jl: a module `StudioUnits` declaring the units (`@unit symbol "symbol"
 Name definition false`; a unit without a definition is a dimension of its own),
 registered with Unitful.
 """
-function units_code(units)
+function units_code(units; header = nothing)
     io = IOBuffer()
-    println(io, "# Units of the model that Unitful.jl and PySD.jl don't have.")
+    header isa AbstractString ? (isempty(header) || println(io, header)) : println(io, "# Units of the model that Unitful.jl and PySD.jl don't have.")
     println(io, "import Unitful")
     println(io, "module StudioUnits")
     println(io, "using Unitful")
@@ -219,20 +303,29 @@ end
 const _PARAM_KINDS = ("parameter", "lookup", "data")
 
 """
-    component_code(doc, c; connections = false) -> String
+    component_code(doc, c; connections = false, header = false) -> String
 
-The `@equations` block of component `c`. With `connections`, also the
-equations that connect the inputs of named components (`retailer.x ~ …`).
+The `@equations` block of component `c`, its declarations in the document's
+order, its equations in `equationOrder` (as they were written) and then the
+document's, each with its comment. With `connections`, also the equations
+that connect the inputs of named components (`retailer.x ~ …`). Headed by the
+component's comment; with neither that nor a `header` of its file, by the
+count of its variables.
 """
-function component_code(doc, c; connections::Bool = false)
-    vars = sort!([v for v in doc["variables"] if v["component"] == c["id"]]; by = v -> v["name"])
+function component_code(doc, c; connections::Bool = false, header::Bool = false)
+    vars = [v for v in doc["variables"] if v["component"] == c["id"]]
     params = filter(v -> v["kind"] in _PARAM_KINDS, vars)
     others = filter(v -> !(v["kind"] in _PARAM_KINDS), vars)
     named = c["name"] !== nothing
     io = IOBuffer()
     title = get(c, "title", nothing)
-    println(io, "# ", title === nothing ? c["id"] : title, ": ", length(vars), length(vars) == 1 ? " variable." : " variables.")
-    println(io)
+    cc = _comment_of(c)
+    if !isempty(cc)
+        println(io, cc)
+    elseif !header
+        println(io, "# ", title === nothing ? c["id"] : title, ": ", length(vars), length(vars) == 1 ? " variable." : " variables.")
+        println(io)
+    end
     head = String[]
     named && push!(head, ":" * c["name"])
     title === nothing || push!(head, "title = " * repr(title))
@@ -245,40 +338,98 @@ function component_code(doc, c; connections::Bool = false)
     if !isempty(params)
         println(io, "    @parameters begin")
         for v in params
-            println(io, "        ", _decl_target(v, false), " = ", normalize_expr(get(v, "value", "")), ",")
-            println(io, "            ", _meta_code(v))
+            _print_leading(io, _comment_of(v), "        ")
+            println(io, _indented(_as_written(v, "declaration", _declaration_code(v)), "        "))
         end
         println(io, "    end")
     end
     if !isempty(others)
         println(io, "    @variables begin")
         for v in others
-            d = get(v, "inputDefault", nothing)
-            dflt = d isa AbstractString && !isempty(strip(d)) ? " = " * normalize_expr(d) : ""
-            println(io, "        ", _decl_target(v, v["kind"] != "initial"), dflt, ", ", _meta_code(v))
+            _print_leading(io, _comment_of(v), "        ")
+            println(io, _indented(_as_written(v, "declaration", _declaration_code(v)), "        "))
         end
         println(io, "    end")
     end
-    eqs = String[]
-    for v in others
-        append!(eqs, _equations(v, named))
+    # the equations, each with its key (`x`, `x(t₀)`, `x[selector]`; a connection: the input's id),
+    # its comment and its text
+    eqs = Tuple{String,String,String}[]
+    eqs_leading = Dict{String,Any}()      # key → Dict("x" => its leading text), when it has one
+    for v in others, (key, line) in _keyed_equations(v, named)
+        push!(eqs, (key, "", _as_written(v, (key,), line)))
+        ec = get(get(v, "equationComments", Dict()), key, nothing)
+        ec isa AbstractString && (eqs_leading[key] = Dict("x" => ec))
     end
     if connections
         comps = Dict(x["id"] => x for x in doc["components"])
         conn = sort!([v for v in doc["variables"] if get(v, "input", false) && haskey(v, "equation") &&
                       get(comps, v["component"], Dict("name" => nothing))["name"] !== nothing]; by = v -> v["id"])
         for v in conn
-            push!(eqs, "$(v["component"]).$(v["name"]) ~ $(normalize_expr(v["equation"]))")
+            push!(eqs, (v["id"], "", _as_written(v, (v["id"],), _connection_code(v))))
+            ec = get(get(v, "equationComments", Dict()), v["id"], nothing)
+            ec isa AbstractString && (eqs_leading[v["id"]] = Dict("x" => ec))
         end
     end
-    if !isempty(eqs)
-        println(io)
-        for e in eqs
-            println(io, "    ", e)
-        end
+    # in the order they were written, then the rest as they come
+    order = Dict(String(n) => k for (k, n) in enumerate(get(c, "equationOrder", Any[])))
+    sort!(eqs; by = e -> get(order, e[1], length(order) + 1), alg = Base.Sort.DEFAULT_STABLE)
+    # (what is above each: its comments and blank lines; by default a blank line above the first)
+    for (k, (key, _, text)) in enumerate(eqs)
+        lead = get(get(eqs_leading, key, Dict()), "x", nothing)
+        _print_leading(io, something(lead, k == 1 ? "\n" : ""), "    ")
+        println(io, _indented(text, "    "))
     end
     print(io, "end")
     return String(take!(io))
+end
+
+"""
+    _declaration_code(v) -> String
+
+A variable's declaration as the editor writes it (unindented): a parameter's
+value and, on the next line, its metadata; a variable's name, its default and
+its metadata.
+"""
+function _declaration_code(v)
+    if v["kind"] in _PARAM_KINDS
+        return string(_decl_target(v, false), " = ", normalize_expr(get(v, "value", "")), ",\n    ", _meta_code(v))
+    end
+    d = get(v, "inputDefault", nothing)
+    dflt = d isa AbstractString && !isempty(strip(d)) ? " = " * normalize_expr(d) : ""
+    return string(_decl_target(v, v["kind"] != "initial"), dflt, ", ", _meta_code(v))
+end
+
+"A named component's input connected: `retailer.x ~ …`."
+_connection_code(v) = "$(v["component"]).$(v["name"]) ~ $(normalize_expr(v["equation"]))"
+
+"""
+    _as_written(v, key, code)
+
+What to write for a variable's declaration (`key` "declaration") or one of
+its equations (its key): the text it was read from while the editor would
+still write `code` for it (it is as it was read), else `code`.
+"""
+function _as_written(v, key, code)
+    s = get(v, "source", nothing)
+    s isa AbstractDict || return code
+    # (`key`: "declaration", or an equation's key in a tuple)
+    pick(d) = key isa Tuple ? get(get(d, "equations", Dict()), key[1], nothing) : get(d, key, nothing)
+    pick(get(s, "written", Dict())) == code || return code
+    t = pick(get(s, "text", Dict()))
+    return t isa AbstractString ? String(t) : code
+end
+
+# the comment above one of a variable's equations (by its key)
+_equation_comment(v, key) = (c = get(get(v, "equationComments", Dict()), key, nothing); c isa AbstractString ? c : "")
+
+# text at an indentation, line by line (blank lines empty)
+_indented(text, indent) = join((isempty(strip(l)) ? "" : indent * l for l in split(text, '\n')), '\n')
+
+# what is above a declaration or an equation: its comments and blank lines (`leading_text`)
+function _print_leading(io, text, indent)
+    for l in leading_lines(text)
+        println(io, isempty(l) ? "" : indent * l)
+    end
 end
 
 function _decl_target(v, timevarying::Bool)
@@ -288,28 +439,38 @@ function _decl_target(v, timevarying::Bool)
 end
 
 function _equations(v, named_component::Bool)
+    return String[line for (_, line) in _keyed_equations(v, named_component)]
+end
+
+"""
+    _keyed_equations(v, named_component) -> Vector{Tuple{String,String}}
+
+A variable's equations as the editor writes them, each with its key: `x` (its
+equation or rate), `x(t₀)` (its initial value), `x[selector]` (a part).
+"""
+function _keyed_equations(v, named_component::Bool)
     n = v["name"]
-    out = String[]
+    out = Tuple{String,String}[]
     parts = get(v, "parts", Any[])
     # an input of a named component: its connection is written in the unnamed component
     conn = named_component && get(v, "input", false)
     if v["kind"] == "stock"
         if !isempty(parts)
             for p in parts
-                push!(out, "∂t($n[$(p["selector"])]) ~ $(normalize_expr(p["equation"]))")
+                push!(out, ("$n[$(p["selector"])]", "∂t($n[$(p["selector"])]) ~ $(normalize_expr(p["equation"]))"))
             end
         else
-            push!(out, "∂t($n) ~ $(stock_rate(v))")
+            push!(out, (n, "∂t($n) ~ $(stock_rate(v))"))
         end
         iv = get(v, "initialValue", nothing)
-        iv isa AbstractString && !isempty(strip(iv)) && push!(out, "$n(t₀) ~ $(normalize_expr(iv))")
+        iv isa AbstractString && !isempty(strip(iv)) && push!(out, ("$n(t₀)", "$n(t₀) ~ $(normalize_expr(iv))"))
     else
         eq = get(v, "equation", nothing)
         if eq isa AbstractString && !isempty(strip(eq)) && !conn
-            push!(out, "$n ~ $(normalize_expr(eq))")
+            push!(out, (n, "$n ~ $(normalize_expr(eq))"))
         end
         for p in parts
-            push!(out, "$n[$(p["selector"])] ~ $(normalize_expr(p["equation"]))")
+            push!(out, ("$n[$(p["selector"])]", "$n[$(p["selector"])] ~ $(normalize_expr(p["equation"]))"))
         end
     end
     return out
