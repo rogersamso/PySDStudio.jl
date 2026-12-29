@@ -16,6 +16,7 @@ import { KIND_ICON, Icon } from "../shell/icons";
 import { isIdentifier } from "./lib/util";
 import { refName } from "../editor/completions";
 import { deleteOps } from "../canvas/keys";
+import { commentText, equationKeys, withComment } from "./lib/comments";
 
 const KIND_GROUPS: VarKind[][] = [["auxiliary", "flow", "initial"], ["parameter", "lookup", "data"], ["stock"]];
 const KIND_NAMES: Record<VarKind, string> = {
@@ -188,6 +189,8 @@ function VariableInspector({ v }: { v: Variable }) {
         )}
       </Section>
 
+      <CommentsSection v={v} named={namespaced} upd={upd} />
+
       <Section title="Other metadata" collapsed={!Object.keys(v.extra ?? {}).filter((k) => k !== "operators").length}>
         <KeyValueEditor value={Object.fromEntries(Object.entries(v.extra ?? {}).filter(([k]) => k !== "operators"))}
           onCommit={(x) => upd({ extra: { ...(v.extra?.operators ? { operators: v.extra.operators } : {}), ...x } as never })} />
@@ -203,6 +206,35 @@ function VariableInspector({ v }: { v: Variable }) {
         <UsedBy v={v} />
       </Section>
     </div>
+  );
+}
+
+/** The comments written above its declaration and its equations in the model's code (not the
+ *  description: that one is metadata). Plain text: saving writes each line as "# line". */
+function CommentsSection({ v, named, upd }: { v: Variable; named: boolean; upd: (s: Set) => void }) {
+  const eqs = equationKeys(v, named);
+  const has = !!commentText(v.comment) || Object.values(v.equationComments ?? {}).some((c) => !!commentText(c));
+  const setEquation = (key: string, plain: string) => {
+    const all = { ...(v.equationComments ?? {}) };
+    const t = withComment(all[key], plain);
+    if (t === undefined) delete all[key];
+    else all[key] = t;
+    upd({ equationComments: Object.keys(all).length ? all : CLEAR });
+  };
+  return (
+    <Section title="Comments in the code" collapsed={!has}>
+      <Field label="Above its declaration">
+        <TextInput value={commentText(v.comment)} multiline ariaLabel="comment above its declaration"
+          placeholder="a note for whoever reads the model's code"
+          onCommit={(t) => upd({ comment: withComment(v.comment, t) ?? CLEAR })} />
+      </Field>
+      {eqs.map(({ key, label }) => (
+        <Field key={key} label={`Above ${label}`}>
+          <TextInput value={commentText(v.equationComments?.[key])} multiline ariaLabel={`comment above ${label}`}
+            onCommit={(t) => setEquation(key, t)} />
+        </Field>
+      ))}
+    </Section>
   );
 }
 

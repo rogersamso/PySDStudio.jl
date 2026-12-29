@@ -311,6 +311,13 @@ function _validate_variable!(p, v)
     for k in ("equation", "value", "rate", "initialValue", "inputDefault", "title", "description", "comment")
         haskey(v, k) && !(v[k] isa AbstractString) && _bad("`$k` must be a string")
     end
+    # comments: what is written above it in the code, so comment lines and blank lines only
+    haskey(v, "comment") && _check_comment(v["comment"], "comment")
+    if haskey(v, "equationComments")
+        ec = v["equationComments"]
+        ec isa AbstractDict || _bad("`equationComments` must be an object: equation key → comment")
+        foreach(((k, c),) -> _check_comment(c, "the comment above `$k`"), ec)
+    end
     for k in ("inflows", "outflows")
         haskey(v, k) && !(v[k] isa AbstractVector && all(x -> x isa AbstractString, v[k])) && _bad("`$k` must be an array of ids")
     end
@@ -561,6 +568,14 @@ _OPS["renameVariable"] = function (p, op, st)
     st.all = true
 end
 _comps_named(p, w) = (i = _findcomp(p, w["component"]); i !== nothing && _comps(p)[i]["name"] !== nothing)
+
+# a comment above a declaration or an equation: lines that are comments ("# …") or blank
+function _check_comment(c, what)
+    c isa AbstractString || _bad("$what must be a string")
+    all(l -> isempty(strip(l)) || startswith(lstrip(l), '#'), split(c, '\n')) ||
+        _bad("$what must be comment lines (each starting with #) or blank lines")
+    return nothing
+end
 
 # an equation's key with a variable renamed: `x`, `x(t₀)`, `x[…]` (or an id) of `old` → of `new`
 _rekey(k::AbstractString, old, new) =

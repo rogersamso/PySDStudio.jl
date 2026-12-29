@@ -164,6 +164,14 @@ come from:
 Variables of a namespaced component also have **Component I/O** (input,
 output) and an **Input default**; see [Modules and lenses](modules.md).
 
+**Comments in the code** are the comments written above the variable in the
+model's files: above its declaration, and above each of its equations (its
+equation or rate, its initial value, each partial equation, its connection).
+Type them as plain text; saving writes each line as a `# …` comment, and keeps
+the blank lines around it as they were. Unlike the description, a comment is
+not part of the model: it is there for whoever reads the code. The comments of
+a model written by hand are read with it, and saved back where they were.
+
 **Other metadata** holds any other settings the variable has, as names and
 values, kept as they are.
 

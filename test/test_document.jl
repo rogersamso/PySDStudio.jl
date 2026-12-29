@@ -217,6 +217,26 @@ end
         @test occursin("    # starting levels, at the end as in many hand-written models\n    level(t₀) ~ start_level\nend", t3)
         @test occursin("    # the tap fills the tank\n    tank.inflow ~ tap.opening", read(joinpath(out3, "connections.jl"), String))
 
+        # comments edited in the editor (the inspector's "Comments in the code"): written above
+        # their item; a comment that isn't one refused; none: removed
+        c, _ = P.apply_ops(p, [Dict("op" => "updateVariable", "id" => "tank.total",
+                                    "set" => Dict("comment" => "# the two halves together",
+                                                  "equationComments" => Dict("total" => "\n# summed over the halves")))])
+        out4 = mktempdir()
+        P.write_project(c, out4)
+        t4 = read(joinpath(out4, "tank.jl"), String)
+        @test occursin("        # the two halves together\n        total(t), [unit = NoUnits, output = true]\n", t4)
+        @test occursin("\n\n    # summed over the halves\n    total ~ sum_over(water, half)\n", t4)
+        @test only(v for v in P.read_project(out4)["doc"]["variables"] if v["id"] == "tank.total")["comment"] ==
+              "# the two halves together"
+        for bad in (Dict("comment" => "total = 3"), Dict("equationComments" => Dict("total" => "# ok\nx ~ 1")),
+                    Dict("equationComments" => "# not an object"), Dict("comment" => 3))
+            e = try P.apply_ops(p, [Dict("op" => "updateVariable", "id" => "tank.total", "set" => bad)]); nothing catch e; e end
+            @test e isa P.ApiError && e.status == 400
+        end
+        u, _ = P.apply_ops(p, [Dict("op" => "updateVariable", "id" => "tank.drain_time", "set" => Dict("comment" => nothing))])
+        @test !haskey(only(v for v in u["doc"]["variables"] if v["id"] == "tank.drain_time"), "comment")
+
         # a model the editor wrote keeps none of this: it is the editor's own
         e = P.empty_project("plain")
         dir = mktempdir()

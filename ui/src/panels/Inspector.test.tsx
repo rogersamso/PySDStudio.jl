@@ -47,3 +47,42 @@ describe("Inspector delete", () => {
     expect(send.mock.calls[0][0].some((o) => o.op === "layout")).toBe(true);
   });
 });
+
+describe("Inspector comments", () => {
+  afterEach(cleanup);
+
+  it("shows the comments in the code as plain text and sends them back as comment lines", () => {
+    const p = fixture("teacup.project.json");
+    const v = p.doc.variables.find((x) => x.id === "teacup_temperature")!;
+    v.comment = "\n# the tea, cooling";
+    v.equationComments = { "teacup_temperature(t₀)": "# hot from the pot" };
+    useProject.getState().load(p);
+    useProject.getState().select(["teacup_temperature"]);
+    const send = vi.fn((_ops: Op[]) => Promise.resolve(null));
+    useProject.setState({ send });
+    render(<Inspector />);
+    const decl = screen.getByLabelText("comment above its declaration") as HTMLTextAreaElement;
+    expect(decl.value).toBe("the tea, cooling");
+    expect((screen.getByLabelText("comment above its initial value") as HTMLTextAreaElement).value).toBe("hot from the pot");
+    // edited: "# " lines, the blank line above kept
+    fireEvent.focus(decl);
+    fireEvent.change(decl, { target: { value: "the tea\nin its cup" } });
+    fireEvent.blur(decl);
+    expect(send.mock.calls[0][0]).toEqual([{ op: "updateVariable", id: "teacup_temperature",
+      set: { comment: "\n# the tea\n# in its cup" } }]);
+    // an equation's comment emptied: removed, and the others with it when none is left
+    const init = screen.getByLabelText("comment above its initial value") as HTMLTextAreaElement;
+    fireEvent.focus(init);
+    fireEvent.change(init, { target: { value: "" } });
+    fireEvent.blur(init);
+    expect(send.mock.calls[1][0]).toEqual([{ op: "updateVariable", id: "teacup_temperature",
+      set: { equationComments: null } }]);
+    // a new comment above its rate
+    const rate = screen.getByLabelText("comment above its rate") as HTMLTextAreaElement;
+    fireEvent.focus(rate);
+    fireEvent.change(rate, { target: { value: "Newton's law of cooling" } });
+    fireEvent.blur(rate);
+    expect(send.mock.calls[2][0]).toEqual([{ op: "updateVariable", id: "teacup_temperature",
+      set: { equationComments: { "teacup_temperature(t₀)": "# hot from the pot", teacup_temperature: "# Newton's law of cooling" } } }]);
+  });
+});
