@@ -58,11 +58,11 @@ comes first:
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.4")
+Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.5")
 Pkg.add(url = "https://github.com/rogersamso/PySDStudio.jl", rev = "v0.1.0")
 ```
 
-`rev = "v0.14.4"` and `rev = "v0.1.0"` pick the releases; leave them out
+`rev = "v0.14.5"` and `rev = "v0.1.0"` pick the releases; leave them out
 for the newest development versions, which may be less stable.
 
 The first `using PySDStudio` takes a few minutes: Julia compiles the

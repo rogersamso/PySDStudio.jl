@@ -13,7 +13,7 @@ SD tools can be imported with their diagrams.
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.4")          # not registered yet
+Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.5")          # not registered yet
 Pkg.add(url = "https://github.com/rogersamso/PySDStudio.jl", rev = "v0.1.0")
 ```
 
