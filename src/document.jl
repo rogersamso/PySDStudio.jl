@@ -658,6 +658,7 @@ function _read_document(main, files, mod, m)
     end
     refresh_deps!(doc)
     layout = read_layout(joinpath(dir, "$name.studio.json"))
+    apply_subrange_choices!(dims, pop!(layout, "subranges", nothing))
     return Dict{String,Any}("format" => "pysdstudio/1", "name" => name, "path" => dir,
                             "doc" => doc, "layout" => layout, "version" => 0, "dirty" => false)
 end
@@ -700,13 +701,67 @@ function _read_dimensions(mod, dim_stmts)
         els = String[string(x) for x in DimensionalData.lookup(d)]
         push!(dims, Dict{String,Any}("name" => n, "elements" => els))
     end
-    # subranges: a dimension whose elements are some of another's
+    infer_subranges!(dims)
+    return dims
+end
+
+"""
+    infer_subranges!(dims) -> dims
+
+Mark each dimension whose elements are all elements of a larger one as its
+subrange (`"subrangeOf"`), as a subscript range of a model is: the code has no
+other sign of one. The parent preferred is the one whose name is in the
+dimension's own, then the smallest. Numbered index sets (`0`, `1`, `2`, …)
+are left alone: one that starts as another does is not a part of it.
+"""
+function infer_subranges!(dims)
     for d in dims
-        e = Set(d["elements"])
-        parents = [p for p in dims if p !== d && length(p["elements"]) > length(e) && e ⊆ Set(p["elements"])]
-        isempty(parents) && continue
-        sort!(parents; by = p -> (occursin(p["name"], d["name"]) ? 0 : 1, length(p["elements"]), p["name"]))
-        d["subrangeOf"] = first(parents)["name"]
+        delete!(d, "subrangeOf")
+        p = inferred_subrange(d, dims)
+        p === nothing || (d["subrangeOf"] = p)
+    end
+    return dims
+end
+
+# the parent dimension's name `d` would have from its elements, or nothing
+function inferred_subrange(d, dims)
+    els = d["elements"]
+    all(e -> tryparse(Int, string(e)) !== nothing, els) && return nothing
+    e = Set(els)
+    parents = [p for p in dims if p !== d && length(p["elements"]) > length(e) && e ⊆ Set(p["elements"])]
+    isempty(parents) && return nothing
+    sort!(parents; by = p -> (occursin(p["name"], d["name"]) ? 0 : 1, length(p["elements"]), p["name"]))
+    return first(parents)["name"]
+end
+
+"""
+    subrange_choices(dims) -> Dict{String,Any}
+
+The subranges that the elements alone wouldn't give, by dimension: its parent,
+or `nothing` for a dimension that is no subrange though its elements say so.
+Kept in the layout (`"subranges"`), so a choice made in the editor stays.
+"""
+function subrange_choices(dims)
+    out = Dict{String,Any}()
+    for d in dims
+        mine = get(d, "subrangeOf", nothing)
+        mine == inferred_subrange(d, dims) || (out[d["name"]] = mine)
+    end
+    return out
+end
+
+# the layout's subrange choices applied to the dimensions read from the code
+function apply_subrange_choices!(dims, choices)
+    choices isa AbstractDict || return dims
+    names = Set(d["name"] for d in dims)
+    for d in dims
+        haskey(choices, d["name"]) || continue
+        p = choices[d["name"]]
+        if p isa AbstractString && p in names && p != d["name"]
+            d["subrangeOf"] = p
+        elseif p === nothing
+            delete!(d, "subrangeOf")
+        end
     end
     return dims
 end

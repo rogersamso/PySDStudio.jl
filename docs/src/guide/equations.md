@@ -189,6 +189,13 @@ dimension, fill in "New dimension" at the bottom: a name and its elements,
 or, for a subrange, the parent dimension and the elements you pick from it.
 Deleting a dimension that variables use asks first.
 
+The code has no separate mark for a subrange: when a model is opened, a
+dimension whose elements are all elements of a larger one is shown as its
+subrange. Numbered dimensions (`0, 1, 2, …`) are not, since a short
+numbered list is rarely a part of a longer one. A subrange you set or
+remove in the Dims tab is kept in the layout file (`<name>.studio.json`),
+so it stays that way the next time the model is opened.
+
 Give a variable its dimensions with "+ dim" in the Inspector. Its equation
 then applies to every element.
 

@@ -301,6 +301,8 @@ interface Layout {
   links: Record<string, LinkLayout>;       // key = "<fromId>-><toId>": curvature of an info arrow
   lenses: Lens[];
   stories: Story[];
+  subranges?: Record<string, string | null>; // dimension → parent, or null: only where the elements
+                                             // alone would say otherwise (the engine's; not sent to the UI)
 }
 interface Point { x: number; y: number }
 interface NodeLayout extends Point { w?: number; h?: number; region?: string; labelPos?: "top"|"bottom"|"left"|"right"|"center" }

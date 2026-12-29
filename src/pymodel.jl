@@ -164,19 +164,7 @@ function read_python_project(file::AbstractString;
         o == id || (d["description"] = o)
         push!(dims, d)
     end
-    for d in dims
-        set = Set(d["elements"])
-        best = nothing
-        for e in dims
-            e === d && continue
-            other = Set(e["elements"])
-            if length(other) > length(set) && issubset(set, other) &&
-               (best === nothing || length(e["elements"]) < length(best["elements"]))
-                best = e
-            end
-        end
-        best === nothing || (d["subrangeOf"] = best["name"])
-    end
+    infer_subranges!(dims)
 
     # components: one per module of a model split in views, else one
     comps = Any[]
@@ -297,6 +285,7 @@ function read_python_project(file::AbstractString;
     lf = python_layout_file(project)
     if isfile(lf)
         project["layout"] = read_layout(lf)
+        apply_subrange_choices!(doc["dimensions"], pop!(project["layout"], "subranges", nothing))
     elseif source !== nothing
         try
             project["layout"] = layout_from_source(source, project; names_tsv = nothing)
@@ -343,7 +332,7 @@ function save_python_layout!(s::Session, path = nothing; name = nothing, by::Abs
                                 "Convert to PySD.jl to save it as a PySD.jl project elsewhere or under another name"))
         end
         f = python_layout_file(p)
-        write(f, layout_json(p["layout"]))
+        write(f, layout_json(saved_layout(p)))
         q = copy(p)
         q["dirty"] = false
         q["version"] = p["version"] + 1

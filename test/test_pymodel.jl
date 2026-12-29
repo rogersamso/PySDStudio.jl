@@ -121,6 +121,11 @@ byid(p) = Dict(v["id"] => v for v in p["doc"]["variables"])
         d = Dict(x["name"] => x for x in P.read_python_project(joinpath(dir, "sub.py"))["doc"]["dimensions"])
         @test d["north"]["subrangeOf"] == "region" && !haskey(d["region"], "subrangeOf")
         @test haskey(d, "_9_x")
+        # the editor's choice, kept in the layout next to the .py
+        write(joinpath(dir, "sub.studio.json"), "{\"subranges\": {\"north\": null}}")
+        pp = P.read_python_project(joinpath(dir, "sub.py"))
+        @test !any(x -> haskey(x, "subrangeOf"), pp["doc"]["dimensions"]) && !haskey(pp["layout"], "subranges")
+        @test P.saved_layout(pp)["subranges"] == Dict("north" => nothing)
     end
 
     @testset "modules" begin

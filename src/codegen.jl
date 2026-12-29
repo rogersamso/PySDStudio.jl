@@ -548,7 +548,7 @@ function write_project(project::AbstractDict, path::AbstractString)
         push!(written, f)
     end
     lf = joinpath(path, "$(project["name"]).studio.json")
-    write(lf, layout_json(project["layout"]))
+    write(lf, layout_json(saved_layout(project)))
     push!(written, lf)
     neutral_wording!(path)
     return written
@@ -604,6 +604,14 @@ _neutral_dims(s::AbstractString) =
 
 The layout as JSON with sorted keys and two-space indentation (stable diffs).
 """
+# the layout to write: with the subrange choices of the dimensions
+function saved_layout(project)
+    layout = Dict{String,Any}(k => v for (k, v) in project["layout"] if k != "subranges")
+    choices = subrange_choices(project["doc"]["dimensions"])
+    isempty(choices) || (layout["subranges"] = choices)
+    return layout
+end
+
 function layout_json(layout)
     io = IOBuffer()
     _json(io, layout, 0)

@@ -208,7 +208,7 @@ separate lines.
   in the inspector); lookups and data read from Excel files show the call
   that reads them.
 - Subscript ranges become dimensions (a range whose elements another one
-  holds is shown as a subrange of it).
+  holds is shown as a subrange of it, unless its elements are numbers).
 - Macros and the "Time" and control variables (initial and final time,
   time step, saving interval) are not drawn: the time settings are in the
   Model tab.

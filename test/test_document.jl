@@ -85,6 +85,40 @@ end
         @test [c["source"] for c in d["code"]] == ["growth_rate(x) = 0.02 * x        # a helper the equations use"]
     end
 
+    @testset "subranges: numbered sets, the editor's choice" begin
+        dims(xs...) = Any[Dict{String,Any}("name" => n, "elements" => Any[e...]) for (n, e) in xs]
+        # numbered index sets that start alike are no subranges; named ones are
+        ds = P.infer_subranges!(dims("lt" => string.(0:8), "ly" => string.(0:100),
+                                     "region" => ["north", "south", "east"], "coast" => ["north", "east"],
+                                     "regionsub" => ["south", "east"]))
+        @test !any(d -> haskey(d, "subrangeOf"), ds[1:3])
+        @test ds[4]["subrangeOf"] == "region" && ds[5]["subrangeOf"] == "region"
+        # the parent named in the dimension's name, then the smallest
+        ds = P.infer_subranges!(dims("ab" => ["a", "b", "c", "d"], "abc" => ["a", "b", "c"], "x" => ["a"], "abx" => ["a", "b"]))
+        @test ds[3]["subrangeOf"] == "abx" && ds[4]["subrangeOf"] == "ab"
+        # choices: only what the elements wouldn't give, and back
+        ds[3]["subrangeOf"] = "ab"; delete!(ds[4], "subrangeOf")
+        ch = P.subrange_choices(ds)
+        @test ch == Dict("x" => "ab", "abx" => nothing)
+        again = P.infer_subranges!(dims("ab" => ["a", "b", "c", "d"], "abc" => ["a", "b", "c"], "x" => ["a"], "abx" => ["a", "b"]))
+        P.apply_subrange_choices!(again, merge(ch, Dict("gone" => "ab", "abc" => "nosuch", "ab" => "ab")))
+        @test again == ds
+        @test P.apply_subrange_choices!(again, nothing) === again
+        # saved in the layout file and read back with the project
+        dir = mktempdir()
+        cp(joinpath(DSL, "regions"), dir; force = true)
+        p = P.read_project(dir)
+        sub = findfirst(d -> haskey(d, "subrangeOf"), p["doc"]["dimensions"])
+        delete!(p["doc"]["dimensions"][sub], "subrangeOf")
+        P.write_project(p, dir)
+        @test occursin("\"subranges\"", read(joinpath(dir, p["name"] * ".studio.json"), String))
+        q = P.read_project(dir)
+        @test !any(d -> haskey(d, "subrangeOf"), q["doc"]["dimensions"]) && !haskey(q["layout"], "subranges")
+        P.write_project(P.read_project(joinpath(DSL, "regions")), dir)      # as the code says: no choice kept
+        @test !occursin("\"subranges\"", read(joinpath(dir, p["name"] * ".studio.json"), String))
+        @test haskey(P.read_project(dir)["doc"]["dimensions"][sub], "subrangeOf")
+    end
+
     @testset "components written as functions" begin
         d = P.read_project(joinpath(DSL, "supply_chain"))["doc"]
         @test [c["id"] for c in d["components"]] == ["retailer", "wholesaler", "connections"]
