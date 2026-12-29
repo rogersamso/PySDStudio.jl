@@ -98,6 +98,42 @@ end
         @test isempty(d["code"])                     # the function and the assignment make the sets
     end
 
+    @testset "diagnostics: ∂t of any variable, a connected input's default" begin
+        dir = mktempdir()
+        write(joinpath(dir, "linked.jl"), """
+        using PySD
+        source = @equations :source begin
+            @variables begin
+                level(t), [unit = NoUnits, output = true]
+            end
+            ∂t(level) ~ 1
+            level(t₀) ~ 1
+        end
+        sink = @equations :sink begin
+            @parameters begin
+                base = 3, [unit = NoUnits]
+            end
+            @variables begin
+                inflow(t) = 2 * base, [unit = NoUnits, input = true]
+                growth(t), [unit = u"1/yr"]
+            end
+            growth ~ ∂t(inflow) / inflow
+        end
+        connections = @equations begin
+            sink.inflow ~ source.level
+        end
+        linked = Model(source, sink, connections; time = 0:1:2, time_unit = u"yr")
+        """)
+        d = P.read_project(dir)["doc"]
+        byid = Dict(v["id"] => v for v in d["variables"])
+        # ∂t is the DSL's own: not an unknown name
+        @test !haskey(byid["sink.growth"], "diagnostics")
+        @test byid["sink.growth"]["deps"] == ["sink.inflow"]
+        # the connection read with the connections' names, the default with its component's
+        @test !haskey(byid["sink.inflow"], "diagnostics")
+        @test byid["sink.inflow"]["deps"] == ["sink.base", "source.level"]
+    end
+
     @testset "new project" begin
         p = P.empty_project("mymodel")
         files = P.generate_code(p)

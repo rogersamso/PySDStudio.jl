@@ -775,14 +775,22 @@ function with_deps(v::AbstractDict, doc, ctxs = Dict{String,NameContext}(),
                    first_unnamed = findfirst(c -> c["name"] === nothing, doc["components"]))
     comp = v["component"]
     compdict = findfirst(c -> c["id"] == comp, doc["components"])
-    # an input's connection is written in the first unnamed component
-    ctxcomp = comp
+    ctx = get!(() -> name_context(doc, comp), ctxs, comp)
+    # an input's connection is written in the first unnamed component, and read
+    # with its names; the rest (its default) with its own component's
     if compdict !== nothing && doc["components"][compdict]["name"] !== nothing && get(v, "input", false) &&
        haskey(v, "equation") && first_unnamed !== nothing
-        ctxcomp = doc["components"][first_unnamed]["id"]
+        conn = doc["components"][first_unnamed]["id"]
+        cctx = get!(() -> name_context(doc, conn), ctxs, conn)
+        own = copy(v)
+        delete!(own, "equation")
+        found = (variable_deps(Dict{String,Any}("id" => v["id"], "equation" => v["equation"]), cctx),
+                 variable_deps(own, ctx))
+        deps, unknown, ops, errors = (sort!(union(first.(found)...)), sort!(union(getindex.(found, 2)...)),
+                                      sort!(union(getindex.(found, 3)...)), vcat(last.(found)...))
+    else
+        deps, unknown, ops, errors = variable_deps(v, ctx)
     end
-    ctx = get!(() -> name_context(doc, ctxcomp), ctxs, ctxcomp)
-    deps, unknown, ops, errors = variable_deps(v, ctx)
     w = copy(v)
     w["deps"] = Any[deps...]
     extra = copy(get(w, "extra", Dict{String,Any}()))

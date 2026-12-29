@@ -241,7 +241,8 @@ struct NameContext
     known::Set{Symbol}
 end
 
-const _ALWAYS_KNOWN = Set([:t, :t₀, :Δt, :end, :begin, :nothing, :true, :false, :Inf, :NaN, :π, :ℯ, :im,
+# (∂t(x): the rate of change of any variable, the DSL's own syntax)
+const _ALWAYS_KNOWN = Set([:t, :t₀, :Δt, :∂t, :end, :begin, :nothing, :true, :false, :Inf, :NaN, :π, :ℯ, :im,
                            :NoUnits, :missing])
 
 """
