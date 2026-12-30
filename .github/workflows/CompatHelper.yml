@@ -1,0 +1,42 @@
+# Opens a pull request when a dependency has a new version that [compat] in Project.toml
+# excludes (a new minor version of a 0.x package, a new major version otherwise). Weekly, or by
+# hand from the Actions tab. A pull request opened with GITHUB_TOKEN starts no CI: run CI from the
+# Actions tab on its branch, or close and reopen it (or set the DOCUMENTER_KEY secret, as TagBot).
+# Dependencies not in the General registry (PySD.jl, until it is registered) are left alone.
+name: CompatHelper
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  CompatHelper:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1"
+      - name: Add the General registry
+        shell: julia --color=yes {0}
+        run: |
+          import Pkg
+          ENV["JULIA_PKG_SERVER"] = ""
+          Pkg.Registry.add("General")
+      - name: Install CompatHelper
+        shell: julia --color=yes {0}
+        run: |
+          import Pkg
+          Pkg.add(; name = "CompatHelper", uuid = "aa819f21-2bde-4658-8897-bab36330d9b7", version = "3")
+      - name: Run CompatHelper
+        shell: julia --color=yes {0}
+        run: |
+          import CompatHelper
+          CompatHelper.main()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMPATHELPER_PRIV: ${{ secrets.DOCUMENTER_KEY }}

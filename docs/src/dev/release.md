@@ -204,6 +204,16 @@ step says who does it.
    `docs/make.jl` to `/stable`, and update the "Early development" note on the
    docs' home page and in the README.
 
+## Dependency updates
+
+CompatHelper (`.github/workflows/CompatHelper.yml`) runs every Monday and
+opens a pull request when a dependency has a version that `[compat]`
+excludes. Its pull requests start no CI by themselves (they are opened with
+`GITHUB_TOKEN`): run CI from the Actions tab on the branch, or close and
+reopen the pull request. It leaves PySD.jl alone until PySD.jl is
+registered: bump `[compat] PySD` by hand with each PySD.jl release
+PySDStudio needs.
+
 ## Registration in the General registry
 
 Registration makes `Pkg.add("PySDStudio")` work. It is **blocked**: a
@@ -227,10 +237,13 @@ not in the General registry**. Don't register PySDStudio before it is.
    `PYSD_REF`) and `docs/Project.toml` pins it in `[sources]`; with PySD.jl
    registered, drop both: `Pkg.instantiate()` is enough. Keep `[compat] PySD` matching the registered versions.
 2. Install the [Julia Registrator](https://github.com/JuliaRegistries/Registrator.jl)
-   GitHub app on the repository, and add TagBot
-   (`.github/workflows/TagBot.yml`, from the
-   [TagBot README](https://github.com/JuliaRegistries/TagBot)) so that each
-   registered version gets its `vX.Y.Z` tag and GitHub release by itself.
+   GitHub app on the repository. TagBot (`.github/workflows/TagBot.yml`,
+   from the [TagBot README](https://github.com/JuliaRegistries/TagBot)) is
+   in place already: each registered version gets its `vX.Y.Z` tag and
+   GitHub release by itself. For the tag to start the Docs workflow, add a
+   deploy key with write access and its private key as the `DOCUMENTER_KEY`
+   secret (`DocumenterTools.genkeys`); CompatHelper's pull requests then
+   start CI too.
 3. Check what the registry's automatic merge requires: the name
    (`PySDStudio`: fine), a first version of 0.1.0 (fine, or the next one), an
    OSI licence (MIT: fine), `[compat]` for every dependency including the
