@@ -164,7 +164,7 @@ interface Project {
   layout: Layout;
   version: number;              // incremented by every operation
   dirty: boolean;               // unsaved changes
-  backend?: "julia" | "python"; // "python": a model translated by Python PySD, read-only (§8); absent = "julia"
+  backend?: "julia" | "python" | "mtk"; // "python": translated by Python PySD, "mtk": by its ModelingToolkit backend, both read-only (§8); absent = "julia"
   python?: { file: string; source: string | null; pysdVersion: string | null; notes: string[] };
                                 // a Python model: its .py, the .mdl/XMILE next to it (or null), PySD's version, reader notes
   conversion?: { from: "source" | "python"; file: string; variables: number; attention: string[]; notes?: string[] };
@@ -478,7 +478,7 @@ can't send headers). JSON in and out. Errors: `{error: string, details?: any}` w
 | GET `/api/health` | | `{ok, version, pysd}` |
 | GET `/api/project` | | `Project` |
 | POST `/api/project/new` | `{name}` | `Project` |
-| POST `/api/project/open` | `{path}` (folder or main .jl, or a Python PySD `.py`: §8) | `Project` |
+| POST `/api/project/open` | `{path}` (folder or main .jl, a Python PySD `.py` or a ModelingToolkit `.jl`: §8) | `Project` |
 | POST `/api/project/import` | `{path, into?}` (.mdl/.xmile/.stmx; folder to write) | `Project` |
 | POST `/api/project/convert` | | `Project` with `conversion` (a Python model → PySD.jl, from its source file or its code, §8) |
 | POST `/api/project/save` | `{path?, name?}` (`name`: Save as a new model name) | `{path, name, files: string[]}` |
@@ -752,6 +752,51 @@ A `.py` model translated by Python PySD opens read-only: the Project has
 - **Not mapped:** macros (PySD's `Macro` objects and their modules),
   `Time` and the control variables (they are the time settings);
   external objects and subscripted lookups show their call, not a table.
+
+### ModelingToolkit models
+
+A `.jl` model written by Python PySD's ModelingToolkit backend
+(`translate_to_julia(…; backend = "mtk")`) opens read-only too: the Project
+has `backend: "mtk"` and `mtk: {file, files, source, packages}` (§3.1).
+`src/mtkmodel.jl`.
+
+- **Which files.** `is_mtk_file`: a `.jl` that builds `@named sys =
+  System(eqs, …)` and calls `mtkcompile`; `open_project` and the uploads try
+  it before `read_project`. `files`: the main file and the view files it
+  `include`s (`modules_<name>/…`), relative to its folder.
+- **Reading.** The files are parsed (`Meta.parseall`), never run:
+  `@variables x(t)` (a stock when the declaration carries
+  `[irreducible = true]`), `@variables x(t)[1:N_A, …]` (its dimensions from
+  the `N_A` sizes), `@parameters x = v`, `const x = v` (the code's
+  constants: data read from files, folded auxiliaries of a large model;
+  `parameter` with `extra.mtk.constant`, not changeable for a run), the
+  equations of `eqs = Equation[…]` and `<view>_eqs = Equation[…]` (`D(x) ~
+  …` → the stock's rate; `inflows`/`outflows` when it is a plain sum or
+  difference of auxiliaries of its component, which become `flow`s), `u0`
+  (the stocks' `initialValue`), `_dim_labels` (dimensions and element
+  labels), `@register_symbolic f(…)` (lookups, with the lines that define
+  them), the controls (`initial_time` …). Units and descriptions come from the
+  comments the translation writes (`# units: U | description` above a
+  variable), limits from `#= limits: [a, b] =#`. Equations show as Julia,
+  several parts of a variable as `lhs ~ rhs` lines. Components: one for the
+  main file, one per view file (`group` from its folders); a parameter or
+  constant goes with the first view that uses it. Layout as for Python
+  models (`<name>.studio.json`, else the `.mdl`/XMILE's sketch).
+- **Read-only.** As Python models (`is_readonly`): edits, copying, XMILE
+  export and Excel inputs refused, save writes only the layout,
+  `/api/project/code` answers the files, `/api/check` an info diagnostic.
+- **Runs.** `run_mtk` loads the model into a module of its own, once per
+  session and version of its files (`_MTK_LOADED`; `mtkcompile` and the
+  compilation can take minutes), and calls its `run_model` (`tspan`, `dt`
+  from the run's time settings); parameters change on a copy of the
+  module's `prob` (`remake(prob; p)`), put back after the run. Loading needs
+  the packages of the file's `using` line in Studio's environment; a missing
+  one is named, with the `pkg> add` to run. `mtk_results` reads every
+  variable from the solution (`sol[x]`, `sol[x[i, j]]`), a constant's value
+  as it is, into a `PyResults`, so series and exports work as for the other
+  runs. Run records: `backend: "mtk"`, "Run N (MTK)".
+- **Convert to PySD.jl.** Only from the source next to the file
+  (`import_model`, as for Python models); without it, 409 with what to do.
 
 ### Python → DSL converter
 

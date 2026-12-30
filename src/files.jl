@@ -279,6 +279,13 @@ function open_upload!(s::Session, batch; file = nothing, by::AbstractString = "?
             e isa ApiError && rethrow()
             throw(ApiError(400, "can't open the Python model: " * first(sprint(showerror, e), 2000)))
         end
+    elseif is_mtk_file(target)
+        try
+            read_mtk_project(target)
+        catch e
+            e isa ApiError && rethrow()
+            throw(ApiError(400, "can't open the ModelingToolkit model: " * first(sprint(showerror, e), 2000)))
+        end
     elseif lowercase(splitext(target)[2]) in MODEL_EXTENSIONS
         try
             # into a hidden folder of the upload, so opening the upload again finds the one model
@@ -315,6 +322,7 @@ included). A project with a folder also brings its data files: those next to it,
 """
 function project_zip(project::AbstractDict)
     is_python(project) && return _python_zip(project)
+    is_mtk(project) && return _mtk_zip(project)
     name = project["name"]
     texts = generate_code(project)
     texts["$name.studio.json"] = layout_json(project["layout"])
@@ -368,6 +376,27 @@ function _python_zip(project::AbstractDict)
             p = joinpath(root, f)
             isfile(p) && !islink(p) && (endswith(f, ".py") || endswith(f, ".json")) && push!(files, p)
         end
+    end
+    io = IOBuffer()
+    ZipWriter(io) do w
+        for p in unique!(files)
+            _zipfile(w, _zipname(stem, relpath(p, dir)), read(p))
+        end
+        _zipfile(w, _zipname(stem, stem * ".studio.json"), codeunits(layout_json(project["layout"])))
+    end
+    return take!(io)
+end
+
+# a ModelingToolkit model as a .zip: its files, the data files next to it and its layout
+function _mtk_zip(project::AbstractDict)
+    file = project["mtk"]["file"]
+    dir, stem = dirname(file), splitext(basename(file))[1]
+    files = String[joinpath(dir, f) for f in project["mtk"]["files"]]
+    src = project["mtk"]["source"]
+    src isa AbstractString && isfile(src) && push!(files, src)          # what Convert translates
+    for f in readdir(dir)
+        p = joinpath(dir, f)
+        isfile(p) && !islink(p) && (_isdata(f) || endswith(f, "_data.json")) && push!(files, p)
     end
     io = IOBuffer()
     ZipWriter(io) do w

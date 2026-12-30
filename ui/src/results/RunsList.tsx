@@ -21,6 +21,7 @@ export function RunsList({ active }: { active: string | null }) {
             onClick={(e) => e.stopPropagation()}
             onChange={(e) => dispatch({ type: "rename", id: r.id, name: e.target.value })} />
           {r.backend === "python" && <span className="res-chip res-py" title="Run with Python PySD">Py</span>}
+          {r.backend === "mtk" && <span className="res-chip res-py" title="Run with the ModelingToolkit model's run_model">MTK</span>}
           {r.id === sliderRun && (
             <button className="res-chip" title="Keep this run (the next slider change will not replace it)"
               onClick={(e) => { e.stopPropagation(); dispatch({ type: "keep", id: r.id }); }}>keep</button>

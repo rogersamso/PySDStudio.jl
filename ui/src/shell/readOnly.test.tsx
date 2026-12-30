@@ -208,3 +208,51 @@ describe("read-only (Python PySD) models", () => {
     expect(screen.getAllByTitle("Run with Python PySD")).toHaveLength(1);
   });
 });
+
+// A model of PySD's ModelingToolkit backend (design.md §8): read-only as a Python model; converted
+// only from the .mdl/XMILE next to it.
+const mtk = (source: string | null = "/m/teacup.mdl") => {
+  const p = seed("teacup-python");
+  const { python: _py, ...rest } = p;
+  useProject.setState({ project: { ...rest, backend: "mtk",
+    mtk: { file: "/m/teacup.jl", files: ["teacup.jl"], source, packages: ["ModelingToolkit", "PySD"] } } });
+  return useProject.getState().project!;
+};
+
+describe("read-only (ModelingToolkit) models", () => {
+  it("isReadOnly: backend mtk too", () => {
+    expect(isReadOnly(mtk())).toBe(true);
+  });
+
+  it("the banner says what it is and converts from the original model", async () => {
+    mtk();
+    vi.mocked(api.convert).mockResolvedValueOnce(fixture("teacup") as never);
+    render(<ReadOnlyBanner />);
+    const region = screen.getByRole("region", { name: "Read-only model" });
+    expect(region.textContent).toContain("teacup.jl is a ModelingToolkit model");
+    expect(region.textContent).toContain("run_model");
+    const b = screen.getByRole("button", { name: "Convert to PySD.jl" }) as HTMLButtonElement;
+    expect(b.disabled).toBe(false);
+    expect(b.getAttribute("title")).toContain("teacup.mdl");
+    await act(async () => { fireEvent.click(b); });
+    expect(api.convert).toHaveBeenCalled();
+  });
+
+  it("without the original model: no Convert, and why", () => {
+    mtk(null);
+    render(<ReadOnlyBanner />);
+    expect((screen.getByRole("button", { name: "Convert to PySD.jl" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId("ro-why").textContent).toContain("teacup.mdl");
+    expect(screen.getByTestId("ro-why").textContent).toContain("translates that model again");
+  });
+
+  it("the runs list tags MTK runs", () => {
+    mtk();
+    useProject.setState({ runs: [
+      { id: "r1", name: "Run 1 (MTK)", status: "done", createdAt: "1", params: {}, backend: "mtk" },
+      { id: "r2", name: "Run 2", status: "done", createdAt: "2", params: {}, backend: "julia" },
+    ] });
+    render(<RunsList active="r2" />);
+    expect(screen.getAllByText("MTK")).toHaveLength(1);
+  });
+});

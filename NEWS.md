@@ -37,6 +37,13 @@ started from Julia with `studio()`.
   values with sliders, and replay the last run on the map. Export results to
   CSV or XLSX.
 - Import `.mdl` and XMILE models with their diagram layout.
+- Open models translated by Python PySD read-only: its Python code (`.py`,
+  run with Python PySD) or its ModelingToolkit code (`.jl`, run with the
+  model's own `run_model()`), with the map, lenses and equations, and convert
+  them to PySD.jl.
+- Dimensions whose elements are all elements of another one are shown as its
+  subranges, except numbered ones; a subrange set or removed in the Dims tab
+  is kept in the layout file.
 - Export a model to XMILE 1.0 (Export → XMILE…, or the MCP tool
   `export_xmile`) for other system dynamics tools and Python PySD, with its
   diagram. What XMILE can't say is listed, and marked in the file.

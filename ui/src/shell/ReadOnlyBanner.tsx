@@ -14,9 +14,11 @@ export function ReadOnlyBanner() {
   const project = useProject((s) => s.project);
   const [busy, setBusy] = useState(false);
   if (!project || !isReadOnly(project)) return null;
-  const file = base(project.python?.file ?? `${project.name}.py`);
-  const stem = file.replace(/\.py$/i, "");
-  const source = project.python?.source ? base(project.python.source) : null;
+  const mtk = project.backend === "mtk";
+  const file = base(mtk ? project.mtk?.file ?? `${project.name}.jl` : project.python?.file ?? `${project.name}.py`);
+  const stem = file.replace(/\.(py|jl)$/i, "");
+  const src = mtk ? project.mtk?.source : project.python?.source;
+  const source = src ? base(src) : null;
   const convert = async () => {
     setBusy(true);
     try { await convertToJulia(); } finally { setBusy(false); }
@@ -25,17 +27,26 @@ export function ReadOnlyBanner() {
     <div className="ro-banner" role="region" aria-label="Read-only model">
       <span className="ro-badge">Read-only</span>
       <span className="ro-text">
-        <strong>{file}</strong> is a Python PySD model. You can explore it (map, lenses, equations) and run it with
-        Python PySD, but not edit it.
+        {mtk
+          ? <><strong>{file}</strong> is a ModelingToolkit model (PySD&apos;s MTK backend). You can explore it (map, lenses,
+            equations) and run it with its own run_model, but not edit it.</>
+          : <><strong>{file}</strong> is a Python PySD model. You can explore it (map, lenses, equations) and run it with
+            Python PySD, but not edit it.</>}
       </span>
-      <button type="button" className="ro-convert" onClick={() => void convert()} disabled={busy}
+      <button type="button" className="ro-convert" onClick={() => void convert()} disabled={busy || (mtk && !source)}
         title={source
           ? `Translate ${source} again into a PySD.jl project you can edit (the runs made so far stay, to compare)`
           : `Convert the Python code of ${file} into a PySD.jl project you can edit: what can't be converted is ` +
             "marked with an error, for you to write in Julia (the runs made so far stay, to compare)"}>
         {busy ? "Converting…" : "Convert to PySD.jl"}
       </button>
-      {!source && (
+      {!source && mtk && (
+        <span className="ro-why" data-testid="ro-why">
+          To convert it, put the model it was translated from ({stem}.mdl or an XMILE file) next to {file}: Convert
+          translates that model again.
+        </span>
+      )}
+      {!source && !mtk && (
         <span className="ro-why" data-testid="ro-why">
           The model it was translated from ({stem}.mdl or an XMILE file) isn't next to {file}: Convert writes its
           Python code in Julia instead, and marks what it can't convert for you to finish.

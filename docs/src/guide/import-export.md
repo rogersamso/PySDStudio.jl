@@ -213,6 +213,50 @@ separate lines.
   time step, saving interval) are not drawn: the time settings are in the
   Model tab.
 
+## Open a ModelingToolkit model
+
+Python PySD can also translate a model for
+[ModelingToolkit](https://docs.sciml.ai/ModelingToolkit/stable/)
+(`translate_to_julia(…; backend = "mtk")`): a `.jl` file (plus a
+`modules_<name>` folder when the model was split into its views) that builds
+the model as a ModelingToolkit system and has a `run_model()`. PySDStudio
+opens such a file read-only, as a Python PySD model:
+
+1. Click **Open…** in the toolbar.
+2. Find the `.jl` file and double-click it.
+
+The banner under the toolbar says it is a ModelingToolkit model.
+
+- **Explore it**: the map, lenses, the navigator and modules. Stocks are
+  the variables with a `D(x) ~ …` equation; the plain terms added to or
+  taken from a stock are its flows. Units, descriptions and limits come from
+  the comments the translation wrote. A model split into views shows each
+  view as a component. When the `.mdl` or XMILE file the model was
+  translated from is next to it (same name), the first opening lays the map
+  out from that model's diagram.
+- **Read the equations**: as Julia, the way the translation wrote them.
+  **Code** shows the `.jl` files.
+- **Run it**: **Run** runs the model's own `run_model()`; the results go to
+  the results panel as usual (the run's name ends in "(MTK)"). The first
+  run of a session loads the model, which for a large model takes minutes
+  (ModelingToolkit simplifies and compiles it); the next runs take seconds.
+  Running needs the packages the file loads (its first `using` line, such as
+  ModelingToolkit and OrdinaryDiffEq) in the Julia environment PySDStudio
+  runs in: when one is missing, the run says which, and how to add it:
+
+  ```julia
+  using Pkg
+  Pkg.add(["ModelingToolkit", "OrdinaryDiffEq", "OrdinaryDiffEqLowOrderRK", "NCDatasets"])
+  ```
+
+  Sliders work for the parameters with limits. The code's constants (data
+  read from files) are shown but can't be changed for a run.
+- **Arrange it** and **Save**: only the layout, to `<name>.studio.json` next
+  to the `.jl`.
+- **Convert to PySD.jl**: translates the `.mdl` or XMILE file next to it
+  again into a PySD.jl project you can edit. Without that file, Convert is off:
+  a ModelingToolkit model can't be converted from its code.
+
 ## Save as PySD.jl code
 
 **Save** and **Save as…** write the model as PySD.jl DSL code (see

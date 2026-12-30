@@ -225,9 +225,10 @@ end
 route!("POST", "/api/check") do req, params, s
     b = json_body(req)
     p = lock(() -> s.project, s.lock)
-    is_python(p) && return Dict("ok" => true, "diagnostics" => Dict{String,Any}(), "global" => Any[
+    is_readonly(p) && return Dict("ok" => true, "diagnostics" => Dict{String,Any}(), "global" => Any[
         Dict("severity" => "info", "source" => "build",
-             "message" => "a Python PySD model isn't checked by the editor: Python PySD reports its problems when it runs")])
+             "message" => is_mtk(p) ? "a ModelingToolkit model isn't checked by the editor: ModelingToolkit reports its problems when it is built" :
+                                      "a Python PySD model isn't checked by the editor: Python PySD reports its problems when it runs")])
     r = offload(() -> check_project(p; units = get(b, "units", true) !== false, session = s))
     emit!(s, "diagnostics", Dict("diagnostics" => r["diagnostics"], "global" => r["global"]))
     r

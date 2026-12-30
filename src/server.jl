@@ -139,10 +139,12 @@ end
 
 Read the project at `path`: a PySD.jl project (folder or main `.jl`,
 [`read_project`](@ref)) or a model translated by Python PySD (a `.py` file,
-[`read_python_project`](@ref), read-only).
+[`read_python_project`](@ref), read-only) or by its ModelingToolkit backend
+(a `.jl` file that builds a `System`, [`read_mtk_project`](@ref), read-only).
 """
 open_project(path::AbstractString) =
-    isfile(path) && lowercase(splitext(path)[2]) == ".py" ? read_python_project(path) : read_project(path)
+    isfile(path) && lowercase(splitext(path)[2]) == ".py" ? read_python_project(path) :
+    is_mtk_file(path) ? read_mtk_project(path) : read_project(path)
 
 route!("POST", "/api/project/save") do req, params, s
     b = json_body(req)
@@ -151,7 +153,7 @@ end
 
 route!("GET", "/api/project/code") do req, params, s
     p = lock(() -> s.project, s.lock)
-    Dict("files" => is_python(p) ? python_code(p) : generate_code(p))
+    Dict("files" => is_python(p) ? python_code(p) : is_mtk(p) ? mtk_code(p) : generate_code(p))
 end
 
 route!("POST", "/api/ops") do req, params, s
@@ -164,8 +166,11 @@ end
 route!("POST", "/api/fragment") do req, params, s
     ids = get(json_body(req), "ids", nothing)
     ids isa AbstractVector || throw(ApiError(400, "give ids: the variables to copy (\"region:<key>\" for a whole region)"))
-    is_python(lock(() -> s.project, s.lock)) &&
+    p = lock(() -> s.project, s.lock)
+    is_python(p) &&
         throw(ApiError(409, "can't copy from a Python PySD model: its equations are Python code. Convert it to PySD.jl first"))
+    is_mtk(p) &&
+        throw(ApiError(409, "can't copy from a ModelingToolkit model: its equations are ModelingToolkit code. Convert it to PySD.jl first"))
     lock(() -> fragment(s.project, collect(Any, ids)), s.lock)
 end
 
@@ -237,7 +242,7 @@ under a new name into the project's own folder removes the old main file and
 layout there, so the folder holds one model.
 """
 function save_project!(s::Session, path = nothing; name = nothing, by::AbstractString = "?")
-    is_python(lock(() -> s.project, s.lock)) && return save_python_layout!(s, path; name, by)
+    is_readonly(lock(() -> s.project, s.lock)) && return save_python_layout!(s, path; name, by)
     res = lock(s.lock) do
         p = s.project
         dir = path === nothing ? p["path"] : expanduser(String(path))

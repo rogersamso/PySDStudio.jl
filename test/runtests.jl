@@ -26,6 +26,7 @@ const DSL = joinpath(FIXTURES, "dsl")
              startswith(f, "test_pymodel")) &&
             include(f)
     end
+    include("test_mtkmodel.jl")      # (after test_pymodel.jl: its helpers)
     # the corpus round trip needs Python PySD with the Julia translator (PYSDSTUDIO_PYTHON)
     if haskey(ENV, "PYSDSTUDIO_PYTHON")
         include("test_roundtrip_corpus.jl")

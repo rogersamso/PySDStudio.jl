@@ -49,10 +49,11 @@ holds an operation that edits the model (anything but layout, lenses and
 stories).
 """
 function check_editable(p::AbstractDict, ops)
-    is_python(p) || return nothing
+    is_readonly(p) || return nothing
+    msg = is_mtk(p) ? MTK_READ_ONLY_MESSAGE : READ_ONLY_MESSAGE
     for op in ops
         o = op isa AbstractDict ? get(op, "op", nothing) : nothing
-        o in VIEW_OPS || throw(ApiError(409, "$(something(o, "?")): " * READ_ONLY_MESSAGE))
+        o in VIEW_OPS || throw(ApiError(409, "$(something(o, "?")): " * msg))
     end
     return nothing
 end
@@ -121,8 +122,23 @@ end
 
 Where a Python project's layout is saved: `<name>.studio.json` next to its `.py`.
 """
-python_layout_file(p::AbstractDict) =
-    (f = p["python"]["file"]; joinpath(dirname(f), splitext(basename(f))[1] * ".studio.json"))
+python_layout_file(p::AbstractDict) = readonly_layout_file(p)
+
+"""
+    readonly_file(project) -> String
+
+The model file of a read-only project: the `.py` of a Python PySD model, the
+main `.jl` of a ModelingToolkit one.
+"""
+readonly_file(p::AbstractDict) = get(p, "backend", "") == "mtk" ? p["mtk"]["file"] : p["python"]["file"]
+
+"""
+    readonly_layout_file(project) -> String
+
+Where a read-only project's layout is saved: `<name>.studio.json` next to its file.
+"""
+readonly_layout_file(p::AbstractDict) =
+    (f = readonly_file(p); joinpath(dirname(f), splitext(basename(f))[1] * ".studio.json"))
 
 """
     read_python_project(file; python, pythonpath) -> Dict
@@ -328,10 +344,11 @@ function save_python_layout!(s::Session, path = nothing; name = nothing, by::Abs
         dir = p["path"]
         if (path !== nothing && abspath(expanduser(String(path))) != abspath(dir)) ||
            (name !== nothing && name != p["name"])
-            throw(ApiError(409, "a Python PySD model saves only its layout, next to its .py file: " *
+            throw(ApiError(409, (is_mtk(p) ? "a ModelingToolkit model saves only its layout, next to its .jl file: " :
+                                             "a Python PySD model saves only its layout, next to its .py file: ") *
                                 "Convert to PySD.jl to save it as a PySD.jl project elsewhere or under another name"))
         end
-        f = python_layout_file(p)
+        f = readonly_layout_file(p)
         write(f, layout_json(saved_layout(p)))
         q = copy(p)
         q["dirty"] = false
@@ -389,9 +406,12 @@ function convert_python!(s::Session; by::AbstractString = "?",
                          python::AbstractString = get(ENV, "PYSDSTUDIO_PYTHON", "python3"),
                          pythonpath::AbstractString = get(ENV, "PYSDSTUDIO_PYTHONPATH", ""))
     p = lock(() -> s.project, s.lock)
-    is_python(p) || throw(ApiError(409, "the open model is already a PySD.jl model"))
-    file = p["python"]["file"]
+    is_readonly(p) || throw(ApiError(409, "the open model is already a PySD.jl model"))
+    file = readonly_file(p)
     source = python_source(file)
+    is_mtk(p) && source === nothing && throw(ApiError(409,
+        "a ModelingToolkit model is converted from the model it was translated from: put its .mdl or XMILE " *
+        "file next to $(basename(file)), with the same name, or translate that model with backend = \"dsl\""))
     if source !== nothing
         project = try
             import_model(source; python, pythonpath)

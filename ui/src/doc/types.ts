@@ -11,12 +11,17 @@ export interface Project {
   layout: Layout;
   version: number;
   dirty: boolean;
-  /** "python": a model translated by Python PySD (a .py file), opened read-only (design.md §8).
+  /** "python": a model translated by Python PySD (a .py file); "mtk": by its ModelingToolkit
+   *  backend (a .jl that builds a System). Both are opened read-only (design.md §8).
    *  Absent = "julia", a PySD.jl project. */
-  backend?: "julia" | "python";
+  backend?: "julia" | "python" | "mtk";
   /** a Python model's files: the .py, the .mdl/XMILE it was translated from (next to it, null when
    *  not there: then Convert converts the Python code), PySD's version, what the reader noticed */
   python?: { file: string; source: string | null; pysdVersion: string | null; notes: string[] };
+  /** a ModelingToolkit model's files: the main .jl, all its files (the main one first, relative to
+   *  the folder), the .mdl/XMILE it was translated from (null when not next to it), the packages
+   *  it loads (needed to run it) */
+  mtk?: { file: string; files: string[]; source: string | null; packages: string[] };
   /** only in the answer to Convert to PySD.jl (POST /api/project/convert): how it was converted */
   conversion?: Conversion;
 }
@@ -32,8 +37,9 @@ export interface Conversion {
   notes?: string[];
 }
 
-/** Whether the project is read-only (a Python PySD model): only how it is drawn can change. */
-export const isReadOnly = (p: Project | null | undefined): boolean => p?.backend === "python";
+/** Whether the project is read-only (a Python PySD or ModelingToolkit model): only how it is drawn
+ *  can change. */
+export const isReadOnly = (p: Project | null | undefined): boolean => p?.backend === "python" || p?.backend === "mtk";
 
 /** Operations a read-only project accepts: they change how it is drawn, not the model. */
 export const VIEW_OPS: ReadonlySet<string> = new Set(["layout", "setLenses", "setStories"]);
@@ -277,7 +283,7 @@ export interface RunRecord {
   params: Record<string, number | number[]>; error?: string; seconds?: number;
   times?: number;       // done: how many saved times
   elements?: number;    // done: values per saved time (every element of every name with values)
-  backend?: "julia" | "python";   // who ran it: PySD.jl, or Python PySD (a Python model)
+  backend?: "julia" | "python" | "mtk";   // who ran it: PySD.jl, Python PySD (a Python model), or a ModelingToolkit model's run_model
 }
 export interface RunVariables { variables: { id: string; dims: string[]; elements: string[] }[] }
 export interface Series { time: number[]; series: Record<string, Record<string, number[]>> }
