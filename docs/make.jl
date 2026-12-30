@@ -41,6 +41,7 @@ makedocs(;
         (isempty(guide) ? [] : ["Guide" => guide])...,
         "Reference" => ["Julia API" => "reference/api.md"],
         "Developers" => [
+            "Contributing" => "dev/contributing.md",
             "Design" => "dev/design.md",
             "UI development" => "dev/ui.md",
             "Automatic layout" => "dev/layout.md",
