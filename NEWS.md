@@ -21,6 +21,9 @@ started from Julia with `studio()`.
 - The MCP server for AI assistants comes with the editor; it needs Node.js 20
   or later. `PySDStudio.mcp_config()` prints how to register it with Claude
   Code, Claude Desktop or Codex.
+- PySDStudio is MIT-licensed. The ready-built editor and MCP server come with
+  `THIRD_PARTY_LICENSES.txt`, the licences of the open-source packages built
+  into them.
 
 ### What you can do
 

@@ -30,10 +30,32 @@ in its repository:
 The tarball holds:
 
 ```
-ui/                        the built web interface (index.html, assets/…)
-mcp/pysdstudio-mcp.mjs     the MCP server, one file
-VERSION                    the release, e.g. 0.1.0
+ui/                              the built web interface (index.html, assets/…)
+ui/THIRD_PARTY_LICENSES.txt      the licences of the npm packages built into it
+mcp/pysdstudio-mcp.mjs           the MCP server, one file
+mcp/THIRD_PARTY_LICENSES.txt     the licences of the npm packages bundled into it
+LICENSE                          PySDStudio's licence (MIT)
+VERSION                          the release, e.g. 0.1.0
 ```
+
+### Licences of the bundled packages
+
+The built interface and the MCP server file contain the code of their npm
+dependencies (React, CodeMirror, elkjs, the MCP SDK, …), but not those
+packages' licence files, which their licences (MIT, ISC, BSD, EPL) ask to go
+with every copy. So `npm run build` in `ui/` and `npm run bundle` in `mcp/`
+end by running `release/third_party_licenses.mjs`, which writes
+`dist/THIRD_PARTY_LICENSES.txt`: every production dependency (what
+`npm ls --omit=dev` lists; the bundler, tests and other dev tools aren't
+shipped) with its version, licence, source and licence text. It stops the
+build if a package states no licence. `release/make_assets.jl` refuses to
+pack assets without both files, and the GitHub release attaches the MCP
+server's next to the MCP server alone
+(`pysdstudio-mcp-X.Y.Z-THIRD_PARTY_LICENSES.txt`).
+
+A new dependency needs nothing more: the next build lists it. Before adding
+one, check that its licence allows redistribution in a MIT-licensed project
+(permissive licences such as MIT, ISC, BSD and Apache do).
 
 ### Where `studio()` looks
 
@@ -128,7 +150,8 @@ tag `assets-vX.Y.Z`. Never on ordinary pushes or pull requests. It:
 3. packs the assets and binds them in `Artifacts.toml`
    (`release/make_assets.jl`);
 4. publishes the GitHub release `assets-vX.Y.Z`, marked as a pre-release, with
-   the tarball, the MCP server alone and `SHA256SUMS`, then downloads the
+   the tarball, the MCP server alone with its licences file, and
+   `SHA256SUMS`, then downloads the
    tarball again and checks its SHA-256;
 5. pushes the branch `release/assets-vX.Y.Z` and opens the pull request
    "Release X.Y.Z: bind the release assets" with the new `Artifacts.toml`.

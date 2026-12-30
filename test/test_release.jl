@@ -60,19 +60,31 @@ using TOML
                 ui = joinpath(src, "dist"); mkpath(joinpath(ui, "assets"))
                 write(joinpath(ui, "index.html"), "<!DOCTYPE html><title>test UI</title>")
                 write(joinpath(ui, "assets", "app.js"), "console.log(1)")
+                write(joinpath(ui, "THIRD_PARTY_LICENSES.txt"), "ui licences\n")
                 mcp = joinpath(src, "pysdstudio-mcp.mjs"); write(mcp, "#!/usr/bin/env node\n")
+                write(joinpath(src, "THIRD_PARTY_LICENSES.txt"), "mcp licences\n")
+                license = joinpath(src, "LICENSE"); write(license, "MIT License\n")
                 out = joinpath(src, "out")
                 toml = joinpath(src, "Artifacts.toml")
                 url = "file://" * replace(joinpath(out, "pysdstudio-assets-9.9.9.tar.gz"), '\\' => '/')
-                r = ReleaseAssets.make_assets(; version = "9.9.9", url, ui, mcp, out, artifacts_toml = toml)
+                r = ReleaseAssets.make_assets(; version = "9.9.9", url, ui, mcp, license, out, artifacts_toml = toml)
                 @test isfile(r.tarball) && isfile(r.mcp)
+                @test read(r.licenses, String) == "mcp licences\n" && basename(r.licenses) == "pysdstudio-mcp-9.9.9-THIRD_PARTY_LICENSES.txt"
                 sums = read(joinpath(out, "SHA256SUMS"), String)
-                @test contains(sums, r.sha256) && contains(sums, "pysdstudio-mcp-9.9.9.mjs")
+                @test contains(sums, r.sha256) && contains(sums, "pysdstudio-mcp-9.9.9.mjs") &&
+                      contains(sums, "pysdstudio-mcp-9.9.9-THIRD_PARTY_LICENSES.txt")
+                packed = ReleaseAssets.artifact_path(Base.SHA1(r.tree_hash))
+                @test read(joinpath(packed, "LICENSE"), String) == "MIT License\n"
+                @test read(joinpath(packed, "ui", "THIRD_PARTY_LICENSES.txt"), String) == "ui licences\n"
+                @test read(joinpath(packed, "mcp", "THIRD_PARTY_LICENSES.txt"), String) == "mcp licences\n"
                 meta = TOML.parsefile(toml)["pysdstudio_assets"]
                 @test meta["lazy"] == true && meta["git-tree-sha1"] == r.tree_hash &&
                       only(meta["download"])["url"] == url && only(meta["download"])["sha256"] == r.sha256
-                @test_throws ErrorException ReleaseAssets.make_assets(; version = "1", url, ui = src, mcp, out, artifacts_toml = toml)
-                @test_throws ErrorException ReleaseAssets.make_assets(; version = "1", url, ui, mcp = joinpath(src, "no.mjs"), out, artifacts_toml = toml)
+                @test_throws ErrorException ReleaseAssets.make_assets(; version = "1", url, ui = src, mcp, license, out, artifacts_toml = toml)
+                @test_throws ErrorException ReleaseAssets.make_assets(; version = "1", url, ui, mcp = joinpath(src, "no.mjs"), license, out, artifacts_toml = toml)
+                @test_throws ErrorException ReleaseAssets.make_assets(; version = "1", url, ui, mcp, license = joinpath(src, "NO"), out, artifacts_toml = toml)
+                nolic = joinpath(src, "nolic"); mkpath(nolic); nomcp = joinpath(nolic, "pysdstudio-mcp.mjs"); write(nomcp, "")
+                @test_throws ErrorException ReleaseAssets.make_assets(; version = "1", url, ui, mcp = nomcp, license, out, artifacts_toml = toml)
                 @test ReleaseAssets.main(["only-one"]; io = devnull) == 2
 
                 nowhere = joinpath(src, "nowhere")
