@@ -328,7 +328,7 @@ function read_mtk_project(file::AbstractString)
     end
 
     # components: the main file's, and one per view file
-    rel(f) = relpath(f, dirname(file))
+    rel(f) = replace(relpath(f, dirname(file)), '\\' => '/')      # the same on Windows
     comps = Any[]
     compof = Dict{String,String}()
     mainid = name * "_view"
@@ -337,7 +337,7 @@ function read_mtk_project(file::AbstractString)
     compof[file] = mainid
     taken = Set([mainid])
     for f in files[2:end]
-        parts = splitpath(rel(f))
+        parts = split(rel(f), '/')
         p = [splitext(x)[1] for x in parts[2:end]]
         id = join(p, "_") * "_view"
         while id in taken
