@@ -107,11 +107,18 @@ tool_timeout_sec = 300   # run_model waits for the simulation; the default is 60
 |---|---|
 | read | `get_model` (summary; `component` filter for big models), `get_variable`, `list_dimensions`, `list_functions`, `get_code` (the DSL files), `check_model`, `list_runs`, `get_results` (≤ 200 points + initial/final/min/max) |
 | edit | `add_stock`, `add_flow` (`from`/`to` a stock or `null` = cloud), `add_variable` (auxiliary, parameter, lookup, initial, data), `update_variable`, `rename_variable`, `delete_variable`, `connect_flow`, `add_component`, `set_dimension`, `set_time`, `set_input`, `add_unit` (a unit of the model's own, such as `animal`), `apply_ops` (raw batch), `undo`, `redo` |
-| project | `new_model`, `open_model` (a DSL project, or a Python PySD `.py` read-only), `import_model` (.mdl/XMILE), `save_model` (`name`: save as a new model name), `convert_model` (a Python PySD model → PySD.jl, from its .mdl/XMILE or its Python code), `export_xmile` (the model as an XMILE 1.0 file, with what could not be exported) |
+| copy | `copy_variables` (variables or whole components as a model fragment: the JSON the map's Copy puts on the clipboard), `paste_fragment` (into the open model or another one; names that are taken get the next free one), `duplicate_variables` (copy + paste next to the originals) |
+| project | `new_model`, `open_model` (a DSL project; or, read-only, a Python PySD `.py` or a ModelingToolkit `.jl` translated by PySD), `import_model` (.mdl/XMILE), `save_model` (`name`: save as a new model name), `convert_model` (a read-only model → PySD.jl: from its .mdl/XMILE, or a Python model from its Python code), `export_xmile` (the model as an XMILE 1.0 file, with what could not be exported) |
 | run | `run_model` (optional `params` for this run only; waits; summarises the stocks) |
 
 Names are checked before anything is sent (Julia identifiers, snake_case advice); engine
 errors come back verbatim. New variables are placed on the canvas automatically.
+
+On a read-only model (translated by Python PySD to Python or to ModelingToolkit) the read,
+run and project tools work; the edit and copy tools refuse with what to do instead
+(`convert_model`). `get_model` says how such a model runs: a ModelingToolkit model's first run
+in a session loads it, which takes minutes for a large one, and needs the packages it names in
+the app's Julia environment.
 
 ## Example conversation
 

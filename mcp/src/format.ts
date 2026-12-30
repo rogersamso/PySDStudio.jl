@@ -56,6 +56,9 @@ export function variableLine(v: Variable): string {
 export interface SummaryOptions { component?: string; maxVariables?: number }
 
 /** Compact model summary (get_model). */
+/** A model opened read-only: translated by Python PySD to Python or to ModelingToolkit. */
+export const isReadOnly = (p: Project): boolean => p.backend === "python" || p.backend === "mtk";
+
 export function modelSummary(p: Project, opts: SummaryOptions = {}): string {
   const d = p.doc;
   const max = opts.maxVariables ?? 150;
@@ -67,6 +70,13 @@ export function modelSummary(p: Project, opts: SummaryOptions = {}): string {
       (p.python?.source ? `convert_model makes it editable (from ${p.python.source}).`
         : "convert_model makes it editable from its Python code (the .mdl/XMILE it came from isn't next to it)."));
     for (const n of p.python?.notes ?? []) out.push(`Note: ${n}`);
+  }
+  if (p.backend === "mtk") {
+    out.push(`Read-only: a ModelingToolkit model (${p.mtk?.file ?? "a .jl file"}); equations are ModelingToolkit code. ` +
+      "It runs with ModelingToolkit: the first run of a session loads the model (minutes for a large one), later runs take seconds. " +
+      (p.mtk?.source ? `convert_model makes it editable (from ${p.mtk.source}).`
+        : "It can't be converted: the .mdl/XMILE it came from isn't next to it."));
+    if (p.mtk?.packages?.length) out.push(`Packages it needs in the app's Julia environment: ${p.mtk.packages.join(", ")}`);
   }
   out.push(`Time: ${t.start} → ${t.stop} ${t.unit}, dt ${t.dt}, saveat ${t.saveat}${d.numerics !== "julia" ? `, numerics ${d.numerics}` : ""}`);
   if (d.dimensions.length) {

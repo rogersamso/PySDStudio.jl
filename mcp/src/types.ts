@@ -16,9 +16,11 @@ export interface Dimension { name: string; elements: string[]; subrangeOf?: stri
 export interface TimeSettings { start: number | string; stop: number | string; dt: number | string; saveat: number | string; unit: string }
 export interface Project {
   format: string; name: string; path: string | null; version: number; dirty: boolean;
-  /** "python": a model translated by Python PySD (.py), read-only (design.md §8) */
-  backend?: "julia" | "python";
+  /** "python": a model translated by Python PySD (.py); "mtk": by its ModelingToolkit backend (a .jl
+   *  that builds a System). Both are read-only (design.md §8). */
+  backend?: "julia" | "python" | "mtk";
   python?: { file: string; source: string | null; pysdVersion: string | null; notes: string[] };
+  mtk?: { file: string; files: string[]; source: string | null; packages: string[] };
   /** only in convert's answer: from the .mdl/XMILE ("source") or the Python code ("python"), and
    *  the variables left as python"…" placeholders to write in Julia (design.md §8) */
   conversion?: { from: "source" | "python"; file: string; variables: number; attention: string[]; notes?: string[] };

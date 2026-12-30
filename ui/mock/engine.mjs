@@ -279,9 +279,9 @@ function fakeRun(body) {
   ++runNumber;
   const doc = clone(project.doc);
   if (body.time) Object.assign(doc.time, body.time);
-  const py = isPython();
-  const run = { id, name: body.name ?? (py ? `Run ${runNumber} (Python)` : `Run ${runNumber}`), status: "queued",
-    createdAt: new Date().toISOString(), params: body.params ?? {}, backend: py ? "python" : "julia" };
+  const py = isPython(), mtk = isMtk();
+  const run = { id, name: body.name ?? (py ? `Run ${runNumber} (Python)` : mtk ? `Run ${runNumber} (MTK)` : `Run ${runNumber}`), status: "queued",
+    createdAt: new Date().toISOString(), params: body.params ?? {}, backend: py ? "python" : mtk ? "mtk" : "julia" };
   runs.push(run);
   emit("run", { type: "run", run: publicRun(run) });
   const t0 = Date.now();
@@ -318,11 +318,18 @@ function checkModel() {
   return { ok: Object.keys(diagnostics).length === 0, diagnostics, global };
 }
 
-// a Python PySD model (backend "python", design.md §8): read-only, as the engine
+// a model translated by Python PySD, to Python (backend "python") or ModelingToolkit ("mtk"),
+// design.md §8: read-only, as the engine
 const isPython = () => project.backend === "python";
+const isMtk = () => project.backend === "mtk";
+const isReadOnly = () => isPython() || isMtk();
 const VIEW_OPS = new Set(["layout", "setLenses", "setStories"]);
-const READ_ONLY = "this is a Python PySD model, opened read-only: the editor can show and run it, not change it. " +
+const readOnlyMessage = () => (isMtk()
+  ? "this is a ModelingToolkit model, opened read-only: the editor can show and run it, not change it. "
+  : "this is a Python PySD model, opened read-only: the editor can show and run it, not change it. ") +
   'Use "Convert to PySD.jl" to get a model you can edit';
+/** the .py or .jl file of a read-only model */
+const readOnlyFile = () => (isMtk() ? project.mtk.file : project.python.file);
 
 // open/import: a project JSON file; a folder holding one; or a model file (.jl, .py, .mdl, XMILE)
 // with a project JSON of the same name next to it (the mock's stand-in for reading/translating)
@@ -463,7 +470,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(uploads.zip(project, generate()));
     }
     if (p === "/api/project/xmile") {
-      if (isPython()) return send(res, 409, { error: "a Python PySD model can't be exported to XMILE: convert it to PySD.jl first" });
+      if (isReadOnly()) return send(res, 409, { error: "a read-only (Python PySD or ModelingToolkit) model can't be exported to XMILE: convert it to PySD.jl first" });
       const x = mockXmile(project);
       const ans = { name: `${project.name}.xmile`, notes: x.notes, warnings: x.notes.filter((n) => n.severity === "warning").length };
       if (json.save || json.path) {
@@ -482,8 +489,8 @@ const server = http.createServer(async (req, res) => {
       res.write(": hi\n\n"); clients.add(res); req.on("close", () => clients.delete(res)); return;
     }
     if (p === "/api/ops") {
-      const bad = isPython() ? json.ops.find((op) => !VIEW_OPS.has(op.op)) : null;
-      if (bad) return send(res, 409, { error: `operation 1 (${bad.op}): ${bad.op}: ${READ_ONLY}` });
+      const bad = isReadOnly() ? json.ops.find((op) => !VIEW_OPS.has(op.op)) : null;
+      if (bad) return send(res, 409, { error: `operation 1 (${bad.op}): ${bad.op}: ${readOnlyMessage()}` });
       const before = clone(project), patch = {};
       let results;
       try { results = json.ops.map((op) => apply(op, patch) ?? null); } catch (e) { project = before; throw e; }
@@ -505,15 +512,19 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { version: project.version });
     }
     if (p === "/api/project/code") {
-      if (isPython()) {
-        const f = project.python.file;
-        return send(res, 200, { files: { [path.basename(f)]: fs.existsSync(f) ? fs.readFileSync(f, "utf8") : `# ${path.basename(f)}: Python PySD model\n` } });
+      if (isReadOnly()) {
+        const f = readOnlyFile();
+        return send(res, 200, { files: { [path.basename(f)]: fs.existsSync(f) ? fs.readFileSync(f, "utf8") : `# ${path.basename(f)}: ${isMtk() ? "ModelingToolkit" : "Python PySD"} model\n` } });
       }
       return send(res, 200, { files: generate() });
     }
     if (p === "/api/project/convert") {
-      if (!isPython()) return send(res, 409, { error: "the open model is already a PySD.jl model" });
-      const src = project.python.source, file = project.python.file;
+      if (!isReadOnly()) return send(res, 409, { error: "the open model is already a PySD.jl model" });
+      const file = readOnlyFile(), src = (isMtk() ? project.mtk : project.python).source;
+      if (isMtk() && !src) {
+        return send(res, 409, { error: "a ModelingToolkit model is converted from the model it was translated from: put its .mdl or XMILE " +
+          `file next to ${path.basename(file)}, with the same name, or translate that model with backend = "dsl"` });
+      }
       const stem = path.basename(file).replace(/\.py$/i, "");
       if (!src || !fs.existsSync(src)) {
         // the mock's stand-in for converting the Python code: <stem>_py2dsl.project.json next to the .py;
@@ -534,16 +545,19 @@ const server = http.createServer(async (req, res) => {
     if (p === "/api/fragment") {
       if (!Array.isArray(json.ids)) return send(res, 400, { error: "give ids" });
       if (isPython()) return send(res, 409, { error: "can't copy from a Python PySD model: its equations are Python code. Convert it to PySD.jl first" });
+      if (isMtk()) return send(res, 409, { error: "can't copy from a ModelingToolkit model: its equations are ModelingToolkit code. Convert it to PySD.jl first" });
       return send(res, 200, fragment(project, json.ids));
     }
     if (p === "/api/project/save") {
-      if (isPython()) {
+      if (isReadOnly()) {
         if ((json.path && json.path !== project.path) || (json.name != null && json.name !== project.name)) {
-          return send(res, 409, { error: "a Python PySD model saves only its layout, next to its .py file: Convert to PySD.jl to save it as a PySD.jl project elsewhere or under another name" });
+          return send(res, 409, { error: (isMtk() ? "a ModelingToolkit model saves only its layout, next to its .jl file: "
+            : "a Python PySD model saves only its layout, next to its .py file: ") +
+            "Convert to PySD.jl to save it as a PySD.jl project elsewhere or under another name" });
         }
         project.dirty = false; project.version += 1;
         emit("ops", { type: "ops", ops: [], version: project.version, by, patch: { dirty: false, path: project.path, name: project.name } });
-        return send(res, 200, { path: project.path, name: project.name, files: [path.basename(project.python.file).replace(/\.py$/i, ".studio.json")] });
+        return send(res, 200, { path: project.path, name: project.name, files: [path.basename(readOnlyFile()).replace(/\.(py|jl)$/i, ".studio.json")] });
       }
       if (json.name != null && json.name !== project.name) {
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(json.name)) return send(res, 400, { error: "the model name must be a valid Julia name" });
@@ -557,8 +571,9 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { path: project.path, name: project.name, files: Object.keys(generate()) });
     }
     if (p === "/api/check") {
-      if (isPython()) return send(res, 200, { ok: true, diagnostics: {}, global: [{ severity: "info", source: "build",
-        message: "a Python PySD model isn't checked by the editor: Python PySD reports its problems when it runs" }] });
+      if (isReadOnly()) return send(res, 200, { ok: true, diagnostics: {}, global: [{ severity: "info", source: "build",
+        message: isMtk() ? "a ModelingToolkit model isn't checked by the editor: ModelingToolkit reports its problems when it is built"
+          : "a Python PySD model isn't checked by the editor: Python PySD reports its problems when it runs" }] });
       return send(res, 200, checkModel());
     }
     if (p === "/api/expr/deps") { const ds = deps(json.expr); return send(res, 200, { deps: ds, unknown: unknownNames(json.expr, json.component) }); }
