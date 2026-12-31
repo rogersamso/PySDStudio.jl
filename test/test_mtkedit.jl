@@ -13,9 +13,11 @@ mtkops!(s, ops...) = P.apply_ops!(s, Any[ops...])
 upd(id, set) = Dict("op" => "updateVariable", "id" => id, "set" => Dict{String,Any}(set))
 addvar(v) = Dict("op" => "addVariable", "variable" => Dict{String,Any}(v))
 mtkvar(p, id) = only(v for v in p["doc"]["variables"] if v["id"] == id)
+# a file's text with its line ends as \n (the fixtures have \r\n on Windows: the edits keep them)
+rd(f) = replace(read(f, String), "\r\n" => "\n")
 # the lines of `new` that aren't in `old`, and the reverse (as a diff of the lines, in order)
 function linediff(old, new)
-    a, b = split(old, '\n'), split(new, '\n')
+    a, b = split(replace(old, "\r\n" => "\n"), '\n'), split(replace(new, "\r\n" => "\n"), '\n')
     [l for l in b if !(l in a)], [l for l in a if !(l in b)]
 end
 
@@ -23,7 +25,7 @@ end
     @testset "equations, values, units, limits, initial values" begin
         s, dir = mtksession("teacup")
         f = joinpath(dir, "teacup.jl")
-        old = read(f, String)
+        old = rd(f)
         mtkops!(s, upd("room_temperature", Dict("equation" => "72.0", "unit" => "Degrees F")),
                    upd("characteristic_time", Dict("limits" => Any[1.0, 50.0], "description" => "")),
                    upd("teacup_temperature", Dict("initialValue" => "185.0")),
@@ -40,7 +42,9 @@ end
         @test length(plus) == length(minus) == 6                # nothing else changed
         # read again: the model as edited
         P.save_project!(s)
-        @test read(f, String) == new
+        @test rd(f) == replace(new, "\r\n" => "\n")
+        raw = read(f, String)
+        @test !(occursin("\r\n", raw) && occursin(r"(?<!\r)\n", raw))       # its line ends, not a mix
         q = P.read_mtk_project(f)
         @test mtkvar(q, "room_temperature")["equation"] == "72.0" && mtkvar(q, "room_temperature")["unit"] == "Degrees F"
         @test mtkvar(q, "characteristic_time")["limits"] == [1.0, 50.0] && !haskey(mtkvar(q, "characteristic_time"), "description")
@@ -63,7 +67,7 @@ end
                    Dict("op" => "connectFlow", "stock" => "sweetness", "flow" => "dissolving", "direction" => "in"),
                    Dict("op" => "renameVariable", "id" => "characteristic_time", "newName" => "tau"))
         P.save_project!(s)
-        text = read(f, String)
+        text = rd(f)
         @test occursin("@variables tau(t)\n", text) && !occursin("characteristic_time", text)
         @test occursin("heat_loss_to_room ~ ((teacup_temperature - room_temperature) / tau),", text)   # its text kept
         @test occursin("# units: g\n@parameters sugar = 3.0\n", text)
@@ -79,23 +83,23 @@ end
         mtkops!(s, Dict("op" => "deleteVariable", "id" => "sweetness"), Dict("op" => "deleteVariable", "id" => "dissolving"),
                    Dict("op" => "deleteVariable", "id" => "sugar"))
         P.save_project!(s)
-        @test !occursin("sweetness", read(f, String)) && !occursin("sugar", read(f, String))
-        @test !occursin("dissolving", read(f, String))
+        @test !occursin("sweetness", rd(f)) && !occursin("sugar", rd(f))
+        @test !occursin("dissolving", rd(f))
         # undo past the save: the deleted ones written back
         P.undo!(s)
         P.save_project!(s)
-        @test occursin("D(sweetness) ~ dissolving", read(f, String)) && occursin("@parameters sugar = 3.0", read(f, String))
+        @test occursin("D(sweetness) ~ dissolving", rd(f)) && occursin("@parameters sugar = 3.0", rd(f))
     end
 
     @testset "arrays, and a model in view files" begin
         s, dir = mtksession("regions")
         f = joinpath(dir, "regions.jl")
-        old = read(f, String)
+        old = rd(f)
         mtkops!(s, upd("scaled", Dict("equation" => "hist[_i0, _i1] * growth * 2")),
                    addvar(Dict("id" => "double", "name" => "double", "component" => s.project["doc"]["components"][1]["id"],
                                "kind" => "auxiliary", "dims" => Any["sector"], "equation" => "2 * current[_i0]")))
         P.save_project!(s)
-        plus, _ = linediff(old, read(f, String))
+        plus, _ = linediff(old, rd(f))
         @test "    [scaled[_i0, _i1] ~ (hist[_i0, _i1] * growth * 2) for _i0 in 1:N_YEAR, _i1 in 1:N_SECTOR]...," in plus
         @test "@variables double(t)[1:N_SECTOR]" in plus
         @test "    [double[_i0] ~ 2 * current[_i0] for _i0 in 1:N_SECTOR]...," in plus
@@ -111,10 +115,10 @@ end
                                "equation" => "0.5")),
                    Dict("op" => "connectFlow", "stock" => "other_stock", "flow" => "leak", "direction" => "out"))
         P.save_project!(s)
-        v = read(view, String)
+        v = rd(view)
         @test occursin("D(other_stock) ~ variable_x - leak,", v) && occursin("variable_x ~ (7.0 * another_var),", v)
         @test occursin("leak ~ 0.5,", v)
-        @test occursin("@variables leak(t)", read(joinpath(dir, "split.jl"), String))     # declared in the main file
+        @test occursin("@variables leak(t)", rd(joinpath(dir, "split.jl")))     # declared in the main file
         q = P.read_mtk_project(joinpath(dir, "split.jl"))
         @test mtkvar(q, "leak")["component"] == comp && mtkvar(q, "other_stock")["outflows"] == ["leak"]
     end
@@ -123,17 +127,17 @@ end
         dir = mtkfixture("regions")
         f = joinpath(dir, "regions.jl")
         # an array written element by element, and a parameter without a units comment
-        write(f, replace(read(f, String),
+        write(f, replace(rd(f),
             "@variables growth(t)" => "@variables growth(t)\n@variables pair(t)[1:N_SECTOR]\n@parameters rate = 0.5",
             "    growth ~ 2.0  #= limits: [0.0, 5.0] =#," => "    growth ~ 2.0  #= limits: [0.0, 5.0] =#,\n    pair[1] ~ 1.0,\n    pair[2] ~ 2.0,"))
         s = P.Session(P.read_mtk_project(f))
         @test mtkvar(s.project, "pair")["equation"] == "pair[1] ~ 1.0\npair[2] ~ 2.0"
-        old = read(f, String)
+        old = rd(f)
         mtkops!(s, Dict("op" => "setTime", "time" => Dict("stop" => 2010, "dt" => 0.25)),
                    upd("pair", Dict("equation" => "pair[1] ~ 1.5\npair[2] ~ 2.0")),
                    upd("rate", Dict("unit" => "1/Year", "limits" => Any[0.0, 1.0])))
         P.save_project!(s)
-        plus, minus = linediff(old, read(f, String))
+        plus, minus = linediff(old, rd(f))
         @test "    pair[1] ~ 1.5," in plus && !("    pair[2] ~ 2.0," in minus)
         @test "# units: 1/Year" in plus && "@parameters rate = 0.5  #= limits: [0.0, 1.0] =#" in plus
         @test any(l -> occursin("final_time", l) && occursin("2010", l), plus)
@@ -144,10 +148,10 @@ end
         # a part removed, one added
         mtkops!(s, upd("pair", Dict("equation" => "pair[1] ~ 1.5")))
         P.save_project!(s)
-        @test !occursin("pair[2] ~", read(f, String))
+        @test !occursin("pair[2] ~", rd(f))
         mtkops!(s, upd("pair", Dict("equation" => "pair[1] ~ 1.5\npair[2] ~ 3.0")))
         P.save_project!(s)
-        @test occursin("pair[2] ~ 3.0,", read(f, String))
+        @test occursin("pair[2] ~ 3.0,", rd(f))
         @test mtkvar(P.read_mtk_project(f), "pair")["equation"] == "pair[1] ~ 1.5\npair[2] ~ 3.0"
         # parts that aren't `lhs ~ rhs` lines: said so
         mtkops!(s, upd("pair", Dict("equation" => "pair[1] ~ 1.5\n2.0")))
@@ -169,12 +173,12 @@ end
         @test isempty(first(P.mtk_texts(s.project)))
         # code that doesn't parse: the save says so, and writes nothing
         f = s.project["mtk"]["file"]
-        old = read(f, String)
+        old = rd(f)
         mtkops!(s, upd("growth", Dict("equation" => "2.0 +")))
         @test !P.mtk_check(s.project)["ok"]
         @test any(d -> d["source"] == "syntax", P.mtk_check(s.project)["diagnostics"]["growth"])
         e = try P.save_project!(s) catch e; e end
-        @test e isa P.ApiError && e.status == 400 && occursin("doesn't parse", e.msg) && read(f, String) == old
+        @test e isa P.ApiError && e.status == 400 && occursin("doesn't parse", e.msg) && rd(f) == old
     end
 
     @testset "checks: names of the model, its code, Julia and PySD.jl" begin
@@ -188,7 +192,7 @@ end
         # a model with a parameter: `building` declared with `@parameters`
         dir = mtkfixture("regions")
         f = joinpath(dir, "regions.jl")
-        write(f, replace(read(f, String), "@variables building(t)" => "@parameters building = 1.0",
+        write(f, replace(rd(f), "@variables building(t)" => "@parameters building = 1.0",
                          "    building ~ (current[1] + current[2]),\n" => ""))
         s = P.Session(P.read_mtk_project(f))
         @test mtkvar(s.project, "building")["kind"] == "parameter"

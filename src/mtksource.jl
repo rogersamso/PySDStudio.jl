@@ -716,12 +716,13 @@ function apply_mtk_edits(src::MtkSource, edits::AbstractVector{MtkEdit})
             !isempty(a.range) && !isempty(b.range) && first(b.range) <= last(a.range) &&
                 throw(ApiError(409, "two changes of the code overlap in $(basename(f)): save the changes one at a time"))
         end
+        crlf = occursin("\r\n", String(copy(bytes)))          # a file with Windows line ends keeps them
         buf = IOBuffer()
         pos = 1
         for e in keep
             a = first(e.range)
             write(buf, @view bytes[pos:a-1])
-            write(buf, e.text)
+            write(buf, crlf ? replace(e.text, r"(?<!\r)\n" => "\r\n") : e.text)
             pos = isempty(e.range) ? a : last(e.range) + 1
         end
         write(buf, @view bytes[pos:end])
