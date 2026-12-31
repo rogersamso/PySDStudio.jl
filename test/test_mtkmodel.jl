@@ -1,5 +1,5 @@
-# Models of PySD's ModelingToolkit backend (.jl that builds a System), read-only
-# (src/mtkmodel.jl). Reading needs nothing but Julia. Runs need ModelingToolkit and
+# Models of PySD's ModelingToolkit backend (.jl that builds a System)
+# (src/mtkmodel.jl; their edits: test_mtkedit.jl). Reading needs nothing but Julia. Runs need ModelingToolkit and
 # the packages the model loads: without them the run is tested with a stand-in
 # module for the model, and the real run is skipped; "Convert to PySD.jl" needs
 # PySD's Julia translator (helpers of test_pymodel.jl).
@@ -58,7 +58,7 @@ end
 
     @testset "read teacup.jl" begin
         p = P.read_mtk_project(joinpath(MTKFIX, "teacup", "teacup.jl"))
-        @test P.is_mtk(p) && P.is_readonly(p) && !P.is_python(p) && !P.is_readonly(P.empty_project("m"))
+        @test P.is_mtk(p) && !P.is_readonly(p) && P.is_translated(p) && !P.is_python(p) && !P.is_readonly(P.empty_project("m"))
         @test p["name"] == "teacup" && p["mtk"]["files"] == ["teacup.jl"]
         @test p["mtk"]["source"] == joinpath(MTKFIX, "teacup", "teacup.mdl")
         @test "ModelingToolkit" in p["mtk"]["packages"] && "PySD" in p["mtk"]["packages"]
@@ -107,28 +107,43 @@ end
         @test length(P.mtk_code(p)) == 4 && occursin("Equation[", P.mtk_code(p)["modules_split/view_2.jl"])
     end
 
-    @testset "read-only session" begin
+    @testset "a session: edited in its code" begin
         dir = mtkfixture("teacup")
         s = P.Session()
         ch = P.subscribe!(s)
         p = pycall(s, "POST", "/api/project/open", Dict("path" => joinpath(dir, "teacup.jl")))
-        @test p["backend"] == "mtk" && s.project === p
-        e = try P.apply_ops!(s, Any[Dict("op" => "updateVariable", "id" => "room_temperature", "set" => Dict("value" => "60"))]) catch e; e end
-        @test e isa P.ApiError && e.status == 409 && occursin("ModelingToolkit model", e.msg) && occursin("Convert to PySD.jl", e.msg)
+        @test p["backend"] == "mtk" && s.project === p && !P.is_readonly(p) && P.is_translated(p)
+        P.apply_ops!(s, Any[Dict("op" => "updateVariable", "id" => "room_temperature", "set" => Dict("equation" => "60.0"))])
+        e = try P.apply_ops!(s, Any[Dict("op" => "setDimension", "dimension" => Dict("name" => "d", "elements" => ["a"]))]) catch e; e end
+        @test e isa P.ApiError && e.status == 409 && occursin("setDimension", e.msg) && occursin("ModelingToolkit", e.msg)
         r = P.apply_ops!(s, Any[Dict("op" => "layout", "set" => Dict("nodes" => Dict("room_temperature" => Dict("x" => 10, "y" => 20))))])
         @test s.project["dirty"]
         e = try pycall(s, "POST", "/api/fragment", Dict("ids" => ["room_temperature"])) catch e; e end
         @test e isa P.ApiError && e.status == 409 && occursin("ModelingToolkit", e.msg)
+        # the code view: the files with the unsaved change
         code = pycall(s, "GET", "/api/project/code")
-        @test collect(keys(code["files"])) == ["teacup.jl"] && occursin("mtkcompile", code["files"]["teacup.jl"])
+        @test collect(keys(code["files"])) == ["teacup.jl"] && occursin("room_temperature ~ 60.0", code["files"]["teacup.jl"])
         c = pycall(s, "POST", "/api/check", Dict())
-        @test c["ok"] && occursin("ModelingToolkit", c["global"][1]["message"])
-        # saving writes only the layout, next to the .jl; opening it again reads it
+        @test c["ok"] && isempty(c["diagnostics"])
+        # saving writes the change into the .jl, and the layout next to it; opening it again reads both
+        before = read(joinpath(dir, "teacup.jl"), String)
         r = pycall(s, "POST", "/api/project/save", Dict())
-        @test r["files"] == ["teacup.studio.json"] && isfile(joinpath(dir, "teacup.studio.json"))
-        e = try pycall(s, "POST", "/api/project/save", Dict("path" => mktempdir())) catch e; e end
-        @test e isa P.ApiError && e.status == 409 && occursin(".jl file", e.msg)
-        @test P.open_project(joinpath(dir, "teacup.jl"))["layout"]["nodes"]["room_temperature"] == Dict("x" => 10, "y" => 20)
+        @test sort(r["files"]) == ["teacup.jl", "teacup.studio.json"] && !s.project["dirty"]
+        after = read(joinpath(dir, "teacup.jl"), String)
+        @test after == replace(before, "room_temperature ~ 70.0" => "room_temperature ~ 60.0")
+        q = P.open_project(joinpath(dir, "teacup.jl"))
+        @test q["layout"]["nodes"]["room_temperature"] == Dict("x" => 10, "y" => 20)
+        @test only(v for v in q["doc"]["variables"] if v["id"] == "room_temperature")["equation"] == "60.0"
+        # under another name: refused (the files keep theirs); into another folder: a copy, then the project there
+        e = try pycall(s, "POST", "/api/project/save", Dict("name" => "other")) catch e; e end
+        @test e isa P.ApiError && e.status == 409 && occursin("another folder", e.msg)
+        to = mktempdir()
+        r = pycall(s, "POST", "/api/project/save", Dict("path" => to))
+        @test isfile(joinpath(to, "teacup.jl")) && isfile(joinpath(to, "teacup.mdl")) && isfile(joinpath(to, "teacup.studio.json"))
+        @test s.project["path"] == to && s.project["mtk"]["file"] == joinpath(to, "teacup.jl")
+        @test pycall(s, "POST", "/api/project/save", Dict("path" => to))["path"] == to   # its own folder again: a save
+        e = try pycall(s, "POST", "/api/project/save", Dict("path" => dir)) catch e; e end
+        @test e isa P.ApiError && e.status == 409 && occursin("already in", e.msg)
         # the model as a .zip: its file, its source and the layout
         names = ZipArchives.zip_names(ZipArchives.ZipReader(P.project_zip(s.project)))
         @test "teacup/teacup.jl" in names && "teacup/teacup.mdl" in names && "teacup/teacup.studio.json" in names
@@ -215,5 +230,10 @@ end
         @test r2.time[end] == 10.0
         # loaded once: the same module the second time
         @test P._mtk_module(p) === P._mtk_module(p)
+        # an unsaved change of an equation: the changed code is run
+        s = P.Session(P.read_mtk_project(joinpath(mtkfixture("teacup"), "teacup.jl")))
+        P.apply_ops!(s, Any[Dict("op" => "updateVariable", "id" => "room_temperature", "set" => Dict("equation" => "20.0"))])
+        r3 = P.run_mtk(s.project)
+        @test all(==(20.0), r3.values["room_temperature"][1]) && r3.values["teacup_temperature"][1][end] < 30
     end
 end

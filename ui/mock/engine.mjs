@@ -318,12 +318,16 @@ function checkModel() {
   return { ok: Object.keys(diagnostics).length === 0, diagnostics, global };
 }
 
-// a model translated by Python PySD, to Python (backend "python") or ModelingToolkit ("mtk"),
-// design.md §8: read-only, as the engine
+// a model translated by Python PySD, to Python (backend "python": read-only) or ModelingToolkit
+// ("mtk": edited in its code, within what its code takes), design.md §8, as the engine.
+// (`isReadOnly` here: either of them, for what they share: the code view, convert, no XMILE)
 const isPython = () => project.backend === "python";
 const isMtk = () => project.backend === "mtk";
 const isReadOnly = () => isPython() || isMtk();
 const VIEW_OPS = new Set(["layout", "setLenses", "setStories"]);
+const MTK_OPS = new Set(["updateVariable", "addVariable", "deleteVariable", "renameVariable", "connectFlow", "disconnectFlow", "setTime"]);
+const MTK_MESSAGE = "not in a ModelingToolkit model, which the editor changes in its own code (equations, values, initial values, " +
+  "units, descriptions, limits, new and deleted variables, renames, flows, the time settings)";
 const readOnlyMessage = () => (isMtk()
   ? "this is a ModelingToolkit model, opened read-only: the editor can show and run it, not change it. "
   : "this is a Python PySD model, opened read-only: the editor can show and run it, not change it. ") +
@@ -489,8 +493,9 @@ const server = http.createServer(async (req, res) => {
       res.write(": hi\n\n"); clients.add(res); req.on("close", () => clients.delete(res)); return;
     }
     if (p === "/api/ops") {
-      const bad = isReadOnly() ? json.ops.find((op) => !VIEW_OPS.has(op.op)) : null;
-      if (bad) return send(res, 409, { error: `operation 1 (${bad.op}): ${bad.op}: ${readOnlyMessage()}` });
+      const bad = isPython() ? json.ops.find((op) => !VIEW_OPS.has(op.op))
+        : isMtk() ? json.ops.find((op) => !VIEW_OPS.has(op.op) && !MTK_OPS.has(op.op)) : null;
+      if (bad) return send(res, 409, { error: `operation 1 (${bad.op}): ${bad.op}: ${isMtk() ? MTK_MESSAGE : readOnlyMessage()}` });
       const before = clone(project), patch = {};
       let results;
       try { results = json.ops.map((op) => apply(op, patch) ?? null); } catch (e) { project = before; throw e; }
@@ -549,6 +554,17 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, fragment(project, json.ids));
     }
     if (p === "/api/project/save") {
+      if (isMtk()) {
+        // the mock's stand-in for writing the changes into the code: the .jl and the layout
+        if (json.name != null && json.name !== project.name) {
+          return send(res, 409, { error: "a ModelingToolkit model keeps the names of its files: save it into another folder to copy it" });
+        }
+        if (json.path) project.path = json.path;
+        project.dirty = false; project.version += 1;
+        emit("ops", { type: "ops", ops: [], version: project.version, by, patch: { dirty: false, path: project.path, name: project.name } });
+        const jl = path.basename(readOnlyFile());
+        return send(res, 200, { path: project.path, name: project.name, files: [jl, jl.replace(/\.jl$/i, ".studio.json")] });
+      }
       if (isReadOnly()) {
         if ((json.path && json.path !== project.path) || (json.name != null && json.name !== project.name)) {
           return send(res, 409, { error: (isMtk() ? "a ModelingToolkit model saves only its layout, next to its .jl file: "
@@ -571,9 +587,10 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { path: project.path, name: project.name, files: Object.keys(generate()) });
     }
     if (p === "/api/check") {
+      // (the engine checks an MTK model's names against its code; the mock has no code to check against)
+      if (isMtk()) return send(res, 200, { ok: true, diagnostics: {}, global: [] });
       if (isReadOnly()) return send(res, 200, { ok: true, diagnostics: {}, global: [{ severity: "info", source: "build",
-        message: isMtk() ? "a ModelingToolkit model isn't checked by the editor: ModelingToolkit reports its problems when it is built"
-          : "a Python PySD model isn't checked by the editor: Python PySD reports its problems when it runs" }] });
+        message: "a Python PySD model isn't checked by the editor: Python PySD reports its problems when it runs" }] });
       return send(res, 200, checkModel());
     }
     if (p === "/api/expr/deps") { const ds = deps(json.expr); return send(res, 200, { deps: ds, unknown: unknownNames(json.expr, json.component) }); }

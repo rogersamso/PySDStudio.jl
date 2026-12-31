@@ -5,7 +5,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { Engine, EngineError } from "./engine.js";
 import {
-  checkName, diagnosticsText, downsampleIndices, fmtNum, isReadOnly, modelSummary, nameAdvice, patchSummary, stats, statsLines,
+  checkName, diagnosticsText, downsampleIndices, fmtNum, isMtk, isReadOnly, isTranslated, modelSummary, nameAdvice, patchSummary, stats, statsLines,
   variableDetail,
 } from "./format.js";
 import type { Component, Fragment, FunctionInfo, Op, OpsAnswer, PasteResult, Project, RunInfo, RunRecord, Series, Variable } from "./types.js";
@@ -34,10 +34,13 @@ A model translated by Python PySD (a .py file, open_model) is read-only: explore
 refuse; convert_model makes an editable one: from the .mdl/XMILE it came from when it is next to the .py, else
 from its Python code (variables it can't convert hold python"…" with an error: write them in Julia).
 Its equations are Python code, as PySD wrote them.
-A model translated by PySD's ModelingToolkit backend (a .jl file that builds a System, open_model) is read-only
-too: explore and run it (with ModelingToolkit: the first run of a session loads the model, minutes for a large
-one), not edit it; convert_model makes an editable one only from the .mdl/XMILE it came from, next to the .jl.
-Its equations are ModelingToolkit code.
+A model translated by PySD's ModelingToolkit backend (a .jl file that builds a System, open_model) is edited in
+its own code: equations, values, initial values, units, descriptions, limits, new and deleted stocks, flows,
+auxiliaries and parameters, renames, flows and the time settings are written into the .jl files on save_model.
+Write its expressions as its code reads (Julia, ModelingToolkit and PySD.jl functions; in an array's equation
+its indices, current[_i0]). Not there: dimensions, lookups, data, units, components, Excel inputs, copy and
+paste. Run it with ModelingToolkit (the first run of a session loads the model, minutes for a large one);
+convert_model makes a PySD.jl project of it only from the .mdl/XMILE it came from, next to the .jl.
 Names are Julia identifiers in snake_case (\`prey_births\`). A variable's id is its name, or "component.name" when
 it lives in a named (namespaced) component; refer to other variables by id in equations.
 
@@ -67,14 +70,16 @@ const componentSchema = z.string().optional()
   .describe("Component id to put it in (see get_model). Default: the first component.");
 const dimsSchema = z.array(z.string()).optional().describe("Dimension names for an arrayed variable (define them with set_dimension).");
 
-/** Why an edit tool refuses on a read-only (Python PySD or ModelingToolkit) model, and what to do. */
+/** Why an edit tool refuses on a read-only (Python PySD) model, or on a ModelingToolkit model one its code
+ *  can't take, and what to do. */
 export function readOnlyText(p: Project): string {
   if (p.backend === "mtk") {
     const jl = p.mtk?.file.split(/[\\/]/).pop() ?? `${p.name}.jl`;
-    return `The open model "${p.name}" (${jl}) is a ModelingToolkit model, open read-only: it can be explored and run, not edited. ` +
+    return `The open model "${p.name}" (${jl}) is a ModelingToolkit model, edited in its own code: this tool changes what its code ` +
+      "doesn't take here (dimensions, units, components, inputs, copy and paste). Edit the .jl for those, or " +
       (p.mtk?.source
-        ? "Use convert_model to translate the model it came from into a PySD.jl project you can edit."
-        : `It can't be converted here: put the .mdl or XMILE file it was translated from next to ${jl}, with the same name, ` +
+        ? "use convert_model to translate the model it came from into a PySD.jl project."
+        : `convert it to PySD.jl: put the .mdl or XMILE file it was translated from next to ${jl}, with the same name, ` +
           "then use convert_model (or translate that model with backend = \"dsl\").");
   }
   const file = p.python?.file.split("/").pop() ?? `${p.name}.py`;
@@ -107,10 +112,13 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
 
   const project = () => engine.get<Project>("/api/project");
 
-  // tools that change the model: refused on a read-only (Python PySD or ModelingToolkit) model, with the way out
+  // tools that change the model: refused on a read-only (Python PySD) model, with the way out; on a
+  // ModelingToolkit model those its code can't take (the engine refuses the rest of what it can't)
   const EDIT_TOOLS = new Set(["add_stock", "add_flow", "add_variable", "update_variable", "rename_variable", "delete_variable",
     "connect_flow", "add_component", "set_dimension", "set_time", "add_unit", "set_input", "copy_variables",
     "paste_fragment", "duplicate_variables"]);
+  const NOT_MTK = new Set(["add_component", "set_dimension", "add_unit", "set_input", "copy_variables", "paste_fragment",
+    "duplicate_variables"]);
 
   function tool<S extends z.ZodRawShape>(name: string, description: string, shape: S,
     run: (args: z.infer<z.ZodObject<S>>) => Promise<Result>, annotations: { readOnlyHint?: boolean; destructiveHint?: boolean } = {}) {
@@ -118,7 +126,7 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
       try {
         if (EDIT_TOOLS.has(name)) {
           const p = await project();
-          if (isReadOnly(p)) return fail(readOnlyText(p));
+          if (isReadOnly(p) || (isMtk(p) && NOT_MTK.has(name))) return fail(readOnlyText(p));
         }
         return await run(args);
       } catch (e) { return fail(errorText(e)); }
@@ -666,7 +674,7 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
     },
     async ({ path, return_text }) => {
       const cur = await project();
-      if (isReadOnly(cur)) return fail(`"${cur.name}" is a ${cur.backend === "mtk" ? "ModelingToolkit" : "Python PySD"} model: convert_model first, then export it.`);
+      if (isTranslated(cur)) return fail(`"${cur.name}" is a ${cur.backend === "mtk" ? "ModelingToolkit" : "Python PySD"} model: convert_model first, then export it.`);
       if (!return_text && !path && !cur.path) return fail(`"${cur.name}" isn't saved yet: give a \`path\`, save_model first, or pass return_text: true.`);
       const body = return_text ? {} : path ? { path } : { save: true };
       const r = await engine.post<{ name: string; xmile?: string; file?: string; warnings: number;
@@ -690,7 +698,7 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
     { force: z.boolean().optional().describe("Discard unsaved layout changes of the open model.") },
     async ({ force }) => {
       const cur = await project();
-      if (!isReadOnly(cur)) return fail(`The open model "${cur.name}" is already a PySD.jl model: nothing to convert.`);
+      if (!isTranslated(cur)) return fail(`The open model "${cur.name}" is already a PySD.jl model: nothing to convert.`);
       if (cur.backend === "mtk" && !cur.mtk?.source) return fail(readOnlyText(cur));
       if (cur.dirty && !force) return fail(`The open model "${cur.name}" has unsaved layout changes. save_model first, or pass force: true.`);
       const p = await engine.post<Project>("/api/project/convert");

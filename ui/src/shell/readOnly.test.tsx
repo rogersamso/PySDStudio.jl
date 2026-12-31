@@ -1,15 +1,16 @@
 // A Python PySD model (design.md §8), read-only: the banner and Convert, the toolbar without edit
-// tools, the side panel's fields disabled, the store refusing edits, copy/paste blocked.
+// tools, the side panel's fields disabled, the store refusing edits, copy/paste blocked. A
+// ModelingToolkit model: edited in its code, within what its code can take.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 vi.mock("../api/client", () => import("../test/api"));
 import { api } from "../api/client";
-import { READ_ONLY_MESSAGE, useProject } from "../store/project";
+import { MTK_MESSAGE, READ_ONLY_MESSAGE, useProject } from "../store/project";
 import { useTool } from "../canvas/tools";
 import { useCanvas } from "../canvas/state";
 import { copySelection, cutSelection, duplicateSelection, pasteFragment, installClipboard } from "../canvas/copyPaste";
 import { fixture, seed } from "../test/fixtures";
-import { isReadOnly, type Fragment, type Project } from "../doc/types";
+import { isMtk, isReadOnly, isTranslated, type Fragment, type Project } from "../doc/types";
 import { ConversionNotice, ReadOnlyBanner } from "./ReadOnlyBanner";
 import { Toolbar } from "./Toolbar";
 import { SidePanel } from "../panels/SidePanel";
@@ -219,18 +220,48 @@ const mtk = (source: string | null = "/m/teacup.mdl") => {
   return useProject.getState().project!;
 };
 
-describe("read-only (ModelingToolkit) models", () => {
-  it("isReadOnly: backend mtk too", () => {
-    expect(isReadOnly(mtk())).toBe(true);
+describe("ModelingToolkit models", () => {
+  it("not read-only: an MTK model, translated", () => {
+    const p = mtk();
+    expect(isReadOnly(p)).toBe(false);
+    expect(isMtk(p)).toBe(true);
+    expect(isTranslated(p)).toBe(true);
+    expect(isTranslated(fixture("teacup"))).toBe(false);
+  });
+
+  it("the store sends the edits its code takes, refuses the others", async () => {
+    mtk();
+    vi.mocked(api.ops).mockResolvedValue({ version: 0, patch: {} } as never);
+    await useProject.getState().send([{ op: "updateVariable", id: "room_temperature", set: { equation: "72" } }]);
+    expect(api.ops).toHaveBeenCalledTimes(1);
+    const r = await useProject.getState().send([{ op: "setDimension", dimension: { name: "d", elements: ["a"] } } as never]);
+    expect(r).toBeNull();
+    expect(useProject.getState().error).toBe(MTK_MESSAGE);
+    expect(api.ops).toHaveBeenCalledTimes(1);
+  });
+
+  it("the tools of what its code takes; no copy and paste, no XMILE", () => {
+    mtk();
+    useTool.getState().setTool("stock");
+    expect(useTool.getState().tool).toBe("stock");
+    useTool.getState().setTool("lookup");
+    expect(useTool.getState().tool).toBe("select");
+    render(<Toolbar />);
+    expect((screen.getByTitle(/^Lookup/) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTitle(/^Stock/) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByTitle(/^Copy/) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTitle(/^Export → XMILE/) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTitle(/^Save \(/).getAttribute("title")).toContain("into the model's code");
   });
 
   it("the banner says what it is and converts from the original model", async () => {
     mtk();
     vi.mocked(api.convert).mockResolvedValueOnce(fixture("teacup") as never);
     render(<ReadOnlyBanner />);
-    const region = screen.getByRole("region", { name: "Read-only model" });
+    const region = screen.getByRole("region", { name: "ModelingToolkit model" });
     expect(region.textContent).toContain("teacup.jl is a ModelingToolkit model");
     expect(region.textContent).toContain("run_model");
+    expect(region.textContent).toContain("writes your changes into its code");
     const b = screen.getByRole("button", { name: "Convert to PySD.jl" }) as HTMLButtonElement;
     expect(b.disabled).toBe(false);
     expect(b.getAttribute("title")).toContain("teacup.mdl");

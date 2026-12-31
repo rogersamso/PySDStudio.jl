@@ -59,9 +59,10 @@ model.
 - **Import .mdl and XMILE models** from other SD tools, keeping their diagram
   layout (through Python PySD's translator, PySD 3.15 or newer). See
   [Import and export](guide/import-export.md).
-- **Open translated models.** A model Python PySD translated to Python, or to
-  ModelingToolkit with its Julia builder, opens read-only: its map, lenses,
-  equations and runs, and a conversion to PySD.jl code. See
+- **Open translated models.** A model Python PySD translated to Python opens
+  read-only; one translated to ModelingToolkit with its Julia builder is
+  edited in its own code. Both have their map, lenses, equations and runs,
+  and a conversion to PySD.jl code. See
   [Open a Python PySD model](guide/import-export.md#Open-a-Python-PySD-model)
   and [Open a ModelingToolkit model](guide/import-export.md#Open-a-ModelingToolkit-model).
 - **Plain-code models.** Saving writes the PySD.jl DSL files in a fixed order,

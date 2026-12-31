@@ -1,7 +1,7 @@
 // Copy, cut, paste and duplicate on the map (design §6): the actions the keyboard, the toolbar and
 // the menus call. Ctrl/Cmd+C, X and V go through the browser's clipboard events (they work over plain
 // http too); buttons and menus use the Clipboard API, with the app's own copy as a fallback.
-import { isReadOnly, type Fragment, type Point } from "../doc/types";
+import { isTranslated, type Fragment, type Point } from "../doc/types";
 import { useProject } from "../store/project";
 import { isTypingTarget, inModal } from "../shell/shortcuts";
 import { deleteOps } from "./keys";
@@ -33,7 +33,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 /** A read-only (Python PySD) model: nothing is copied out of it (its equations are Python) nor
  *  pasted into it. Says so and returns true. */
 function readOnlyBlocked(): boolean {
-  if (!isReadOnly(useProject.getState().project)) return false;
+  if (!isTranslated(useProject.getState().project)) return false;
   say("A Python PySD model can't be copied or changed: convert it to PySD.jl first");
   return true;
 }

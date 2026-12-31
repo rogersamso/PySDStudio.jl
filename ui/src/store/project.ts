@@ -2,9 +2,11 @@
 // operations (send), and come back as patches (from the reply or the event stream).
 import { create } from "zustand";
 import { api, subscribe } from "../api/client";
-import { isReadOnly, VIEW_OPS, type Conversion, type Op, type OpsAnswer, type Patch, type Project, type RunRecord, type ServerEvent, type Variable } from "../doc/types";
+import { isMtk, isReadOnly, MTK_OPS, VIEW_OPS, type Conversion, type Op, type OpsAnswer, type Patch, type Project, type RunRecord, type ServerEvent, type Variable } from "../doc/types";
 
 /** What the UI says when something tries to edit a read-only (Python PySD) model. */
+export const MTK_MESSAGE = "Not in a ModelingToolkit model: the editor changes its code for equations, values, " +
+  "initial values, units, descriptions, limits, new and deleted variables, renames, flows and the time settings.";
 export const READ_ONLY_MESSAGE = "This is a Python PySD model, open read-only: it can be explored and run, not edited. " +
   "Use Convert to PySD.jl (in the banner) to get a model you can edit.";
 
@@ -125,6 +127,10 @@ export const useProject = create<ProjectState>((set, get) => ({
     // a read-only model takes only what changes how it is drawn (the engine refuses the rest too)
     if (isReadOnly(get().project) && ops.some((op) => !VIEW_OPS.has(op.op))) {
       set({ error: READ_ONLY_MESSAGE });
+      return null;
+    }
+    if (isMtk(get().project) && ops.some((op) => !VIEW_OPS.has(op.op) && !MTK_OPS.has(op.op))) {
+      set({ error: MTK_MESSAGE });
       return null;
     }
     let done!: () => void;

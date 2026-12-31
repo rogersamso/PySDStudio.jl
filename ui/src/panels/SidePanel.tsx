@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import { useUi, type SideTab } from "../shell/ui";
 import { useProject, useReadOnly } from "../store/project";
+import { isMtk } from "../doc/types";
 import { Inspector } from "./Inspector";
 import { ModelTab } from "./ModelTab";
 import { DimensionsTab } from "./DimensionsTab";
@@ -28,8 +29,11 @@ export function SidePanel() {
   const { errors } = countDiagnostics(vars.values(), check?.global);
   const prevSel = useRef(selection);
   const readOnly = useReadOnly();
+  // a ModelingToolkit model: its dimensions, inputs and units are its code's, not changed here
+  const mtk = useProject((s) => isMtk(s.project));
+  const mtkFixed = mtk && (tab === "dimensions" || tab === "inputs" || tab === "units");
   const body = useRef<HTMLDivElement>(null);
-  useReadOnlyFields(body, readOnly);
+  useReadOnlyFields(body, readOnly || mtkFixed);
 
   useEffect(() => installInsertRefListener(), []);
   useEffect(() => {
@@ -72,6 +76,7 @@ export function SidePanel() {
       </div>
       <div className="side-body" role="tabpanel" ref={body}>
         {readOnly && <div className="ro-note muted" role="note">Read-only: a Python PySD model. Expressions are Python, as PySD wrote them.</div>}
+        {mtkFixed && <div className="ro-note muted" role="note">A ModelingToolkit model: change its {tab === "dimensions" ? "dimensions" : tab} in its code.</div>}
         {tab === "inspector" && <Inspector />}
         {tab === "model" && <ModelTab />}
         {tab === "dimensions" && <DimensionsTab />}

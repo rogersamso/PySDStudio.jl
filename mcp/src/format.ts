@@ -56,8 +56,14 @@ export function variableLine(v: Variable): string {
 export interface SummaryOptions { component?: string; maxVariables?: number }
 
 /** Compact model summary (get_model). */
-/** A model opened read-only: translated by Python PySD to Python or to ModelingToolkit. */
-export const isReadOnly = (p: Project): boolean => p.backend === "python" || p.backend === "mtk";
+/** A model opened read-only: translated by Python PySD to Python. */
+export const isReadOnly = (p: Project): boolean => p.backend === "python";
+
+/** A model of PySD's ModelingToolkit backend: edited in its own code, within what its code takes. */
+export const isMtk = (p: Project): boolean => p.backend === "mtk";
+
+/** A model in the code of another of PySD's backends (Python, ModelingToolkit): convert_model, no XMILE. */
+export const isTranslated = (p: Project): boolean => isReadOnly(p) || isMtk(p);
 
 export function modelSummary(p: Project, opts: SummaryOptions = {}): string {
   const d = p.doc;
@@ -72,9 +78,11 @@ export function modelSummary(p: Project, opts: SummaryOptions = {}): string {
     for (const n of p.python?.notes ?? []) out.push(`Note: ${n}`);
   }
   if (p.backend === "mtk") {
-    out.push(`Read-only: a ModelingToolkit model (${p.mtk?.file ?? "a .jl file"}); equations are ModelingToolkit code. ` +
+    out.push(`A ModelingToolkit model (${p.mtk?.file ?? "a .jl file"}); equations are ModelingToolkit code, and edits are written ` +
+      "into it (equations, values, initial values, units, descriptions, limits, new and deleted stocks, flows, auxiliaries and " +
+      "parameters, renames, flows, time settings; not dimensions, lookups, data, units, components, inputs, copy and paste). " +
       "It runs with ModelingToolkit: the first run of a session loads the model (minutes for a large one), later runs take seconds. " +
-      (p.mtk?.source ? `convert_model makes it editable (from ${p.mtk.source}).`
+      (p.mtk?.source ? `convert_model makes a PySD.jl project of it (from ${p.mtk.source}).`
         : "It can't be converted: the .mdl/XMILE it came from isn't next to it."));
     if (p.mtk?.packages?.length) out.push(`Packages it needs in the app's Julia environment: ${p.mtk.packages.join(", ")}`);
   }

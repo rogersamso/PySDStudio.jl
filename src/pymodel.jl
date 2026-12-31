@@ -49,11 +49,11 @@ holds an operation that edits the model (anything but layout, lenses and
 stories).
 """
 function check_editable(p::AbstractDict, ops)
+    is_mtk(p) && return check_mtk_editable(p, ops)
     is_readonly(p) || return nothing
-    msg = is_mtk(p) ? MTK_READ_ONLY_MESSAGE : READ_ONLY_MESSAGE
     for op in ops
         o = op isa AbstractDict ? get(op, "op", nothing) : nothing
-        o in VIEW_OPS || throw(ApiError(409, "$(something(o, "?")): " * msg))
+        o in VIEW_OPS || throw(ApiError(409, "$(something(o, "?")): " * READ_ONLY_MESSAGE))
     end
     return nothing
 end
@@ -406,7 +406,7 @@ function convert_python!(s::Session; by::AbstractString = "?",
                          python::AbstractString = get(ENV, "PYSDSTUDIO_PYTHON", "python3"),
                          pythonpath::AbstractString = get(ENV, "PYSDSTUDIO_PYTHONPATH", ""))
     p = lock(() -> s.project, s.lock)
-    is_readonly(p) || throw(ApiError(409, "the open model is already a PySD.jl model"))
+    is_translated(p) || throw(ApiError(409, "the open model is already a PySD.jl model"))
     file = readonly_file(p)
     source = python_source(file)
     is_mtk(p) && source === nothing && throw(ApiError(409,

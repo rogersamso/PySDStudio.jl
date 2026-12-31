@@ -756,7 +756,7 @@ A `.py` model translated by Python PySD opens read-only: the Project has
 ### ModelingToolkit models
 
 A `.jl` model written by Python PySD's ModelingToolkit backend
-(`translate_to_julia(…; backend = "mtk")`) opens read-only too: the Project
+(`translate_to_julia(…; backend = "mtk")`) opens as an MTK model: the Project
 has `backend: "mtk"` and `mtk: {file, files, source, packages}` (§3.1).
 `src/mtkmodel.jl`.
 
@@ -782,9 +782,8 @@ has `backend: "mtk"` and `mtk: {file, files, source, packages}` (§3.1).
   main file, one per view file (`group` from its folders); a parameter or
   constant goes with the first view that uses it. Layout as for Python
   models (`<name>.studio.json`, else the `.mdl`/XMILE's sketch).
-- **Read-only.** As Python models (`is_readonly`): edits, copying, XMILE
-  export and Excel inputs refused, save writes only the layout,
-  `/api/project/code` answers the files, `/api/check` an info diagnostic.
+- **Editable** in its own code: see "Editing ModelingToolkit models" below.
+  `/api/project/code` answers the files.
 - **Runs.** `run_mtk` loads the model into a module of its own, once per
   session and version of its files (`_MTK_LOADED`; `mtkcompile` and the
   compilation can take minutes), and calls its `run_model` (`tspan`, `dt`
@@ -797,6 +796,64 @@ has `backend: "mtk"` and `mtk: {file, files, source, packages}` (§3.1).
   runs. Run records: `backend: "mtk"`, "Run N (MTK)".
 - **Convert to PySD.jl.** Only from the source next to the file
   (`import_model`, as for Python models); without it, 409 with what to do.
+
+### Editing ModelingToolkit models
+
+A ModelingToolkit model is edited in its own code: saving changes only the
+lines of what changed, so the rest of each file (hand-written code, the
+translator's helpers, comments, blank lines) stays byte for byte. Nothing is
+regenerated. `src/mtksource.jl`.
+
+- **Source map.** Reading a model also records where each item is
+  (`JuliaSyntax`, byte ranges per file): a variable's declaration
+  (`@variables x(t) …`, an entry of `@parameters` or `@parameters begin … end`,
+  `const x = v`), each of its equations in an `…eqs = Equation[…]` list (a
+  comprehension `[x[i] ~ … for i in 1:N_A]...` too), its `u0` entry, the
+  comment line above it (`# units: U | description`) and its `#= limits: [a,
+  b] =#`; also the controls (`initial_time` …) and the end of each list, for
+  new entries. The map stays in the session, not in the Project.
+- **Edits are the difference.** Saving compares each variable with the
+  model as read and writes only the changes, as text in place:
+  - an equation, rate, value or initial value: its right-hand side, as typed
+    (Julia, as the code reads: `ifelse`, `pysd_tick_time(_ticks, t)` …);
+    a stock's flows: its rate, `in₁ + in₂ - out₁`;
+  - unit and description: the `# units:` comment (added when there was none);
+    limits: the `#= limits: =#` comment;
+  - a new variable: a declaration after the last one of its kind in its
+    component's file (`@variables x(t)`, `[irreducible = true]` for a stock;
+    a parameter in `@parameters`), its equation at the end of that file's
+    equation list, a stock's initial value in `u0`;
+  - a deleted variable: its declaration, equations, `u0` entry and comments;
+  - a rename: every use of the name in every file (identifier tokens, never
+    text inside strings or comments);
+  - the time settings: the controls.
+  Several parts of a variable shown as `lhs ~ rhs` lines are written back
+  part by part, by their left-hand sides.
+- **What stays as the code has it, refused with a message**
+  (`check_mtk_editable`, as the operations arrive): dimensions (`N_A` sizes
+  and `_dim_labels`), lookups and data (registered functions), components
+  (view files and their `include`s), Excel inputs, units and code blocks; a
+  change of kind but between auxiliary and flow, or of dimensions; copy and
+  paste. A constant's value (`const x = v`) is text like any other.
+- **Checks.** No DSL checks: each expression must parse, and its names must be
+  the model's (or Julia's or PySD.jl's functions) as `deps` diagnostics.
+- **Runs** use the edited code without saving: the edited files are loaded
+  with `include_string` under their own paths (`@__DIR__` and `include` of the
+  view files see the edited text). Only parameter values changed: the loaded
+  model's `prob` is reused (`remake(prob; p)`), as sliders do; anything else
+  builds the system again (minutes for a large model), once per version.
+- **Save as** writes all the files into another folder, edits applied; the
+  layout goes in `<name>.studio.json` as before.
+
+### Writing ModelingToolkit code (PySD.jl)
+
+Any PySD.jl model can be written as ModelingToolkit code by PySD.jl's
+`write_mtk(model, folder)`, in the layout of Python PySD's ModelingToolkit
+backend, so it opens here as an MTK model and runs on its own (`julia
+model.jl`). Studio offers it as Export → ModelingToolkit…: the DSL project
+stays the one edited; the MTK folder is a product, written again on each
+export. PySD.jl checks that a written model gives the same results as the
+DSL model (its test models).
 
 ### Python → DSL converter
 
