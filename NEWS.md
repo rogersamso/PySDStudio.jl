@@ -63,4 +63,3 @@ started from Julia with `studio()`.
 ### Known limitations
 
 - One model is open at a time in an editor.
-- The Open, Import and Save as dialogs only browse your home folder.

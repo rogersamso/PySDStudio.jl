@@ -73,6 +73,17 @@ status(s, args...; kw...) = first(call(s, args...; kw...))
             st, r = call(s, "GET", "/api/fs/list?path=" * HTTP.escapeuri(home))
             @test st == 200
             @test sort([(e.name, e.dir) for e in r.entries]) == [("a.jl", false), ("sub", true)]
+            if !Sys.iswindows()                                      # a folder you can't read: 403, said so
+                chmod(joinpath(home, "sub"), 0o000)
+                try
+                    if !isreadable(joinpath(home, "sub"))                # (root reads any folder)
+                        st, r = call(s, "GET", "/api/fs/list?path=" * HTTP.escapeuri(joinpath(home, "sub")))
+                        @test st == 403 && occursin("can't read this folder", r.error)
+                    end
+                finally
+                    chmod(joinpath(home, "sub"), 0o755)
+                end
+            end
         finally
             rm(home; recursive = true)
         end
