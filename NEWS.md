@@ -18,6 +18,9 @@ started from Julia with `studio()`.
   [Getting started](https://rogersamso.github.io/PySDStudio.jl/dev/guide/getting-started/)
   guide).
 - Importing `.mdl` and XMILE models needs Python with PySD 3.15 or later.
+- From Python, juliapkg installs Julia and both packages, and starts the editor
+  as its own program (see
+  [From Python](https://rogersamso.github.io/PySDStudio.jl/dev/guide/getting-started/#From-Python)).
 - The MCP server for AI assistants comes with the editor; it needs Node.js 20
   or later. `PySDStudio.mcp_config()` prints how to register it with Claude
   Code, Claude Desktop or Codex.

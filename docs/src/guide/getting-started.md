@@ -41,7 +41,8 @@ You need three things; the last two are optional.
 | Node.js 20 or later | the AI assistants' MCP server | from [nodejs.org](https://nodejs.org), see [AI assistants](ai-assistants.md) |
 
 Drawing, editing and running models need Julia only: no Python and no
-Node.js.
+Node.js. If you work in Python, Python can install Julia and both packages
+for you: see [From Python](#From-Python).
 
 ### 1. Install Julia
 
@@ -174,6 +175,68 @@ new address Julia prints.
 
 You can open the same editor in several browser tabs. They show the same
 model and every edit appears in all of them at once.
+
+## From Python
+
+If you work in Python, in scripts or notebooks, Python can install Julia,
+PySD.jl and PySDStudio for you and start the editor. The package that does
+it is [juliapkg](https://github.com/JuliaPy/pyjuliapkg), which keeps the
+Julia packages a Python environment needs. Install it, with Python PySD
+for importing `.mdl` and XMILE models, in a terminal:
+
+```sh
+pip install juliapkg pysd
+```
+
+Then, once, in Python:
+
+```python
+import juliapkg
+
+juliapkg.add("PySD", "d7e3e0f0-7a2b-4e3a-9c1d-5a6b8c9d0e1f",
+             url="https://github.com/SDXorg/PySD.jl", rev="v0.14.5")
+juliapkg.add("PySDStudio", "c6231aea-900a-465d-be3c-1ae463784080",
+             url="https://github.com/rogersamso/PySDStudio.jl", rev="v0.1.0")
+juliapkg.resolve()
+```
+
+`juliapkg.resolve()` downloads Julia if your computer doesn't have a
+recent enough one, and installs the two packages into the Python
+environment's own Julia environment. The first time takes several minutes:
+Julia compiles the packages.
+
+To start the editor:
+
+```python
+import os, subprocess, sys
+import juliapkg
+
+studio = subprocess.Popen(
+    [juliapkg.executable(), f"--project={juliapkg.project()}", "--threads=auto,1",
+     "-e", "using PySDStudio; studio()"],
+    env={**os.environ, "PYSDSTUDIO_PYTHON": sys.executable},
+)
+```
+
+The editor runs as a program of its own: Julia prints the address and the
+token and opens your browser, as when you start it from Julia, while your
+Python goes on (in a notebook, the cell finishes at once). `PYSDSTUDIO_PYTHON`
+makes the editor import models with this same Python and its PySD. Options go
+into the `studio(…)` call, for example
+`"using PySDStudio; studio(path = \"models/teacup\")"`.
+
+To stop the editor:
+
+```python
+studio.terminate()
+```
+
+Call it before you close Python or restart the notebook's kernel: the
+editor may otherwise keep running.
+
+[juliacall](https://github.com/JuliaPy/PythonCall.jl), which runs Julia
+inside Python, doesn't suit the editor: its engine would answer the browser
+only while Python waits in a Julia call.
 
 ## Start, open or import a model
 

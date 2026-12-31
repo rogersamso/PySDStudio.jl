@@ -31,6 +31,9 @@ using PySDStudio
 studio()                                      # opens the editor in your browser
 ```
 
+From Python, juliapkg installs Julia and both packages and starts the editor:
+see [From Python](https://rogersamso.github.io/PySDStudio.jl/dev/guide/getting-started/#From-Python).
+
 ## Features
 
 - One map for the whole model: stocks, flows, auxiliaries, parameters,
