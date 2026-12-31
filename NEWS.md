@@ -37,8 +37,9 @@ started from Julia with `studio()`.
 - Write equations in Julia, with completion of names, functions and units and
   a live check of unknown names. Units, dimensions (arrays), lookups and Excel
   inputs have their own editors.
-- Lenses (what drives a variable, what it drives, paths, filters) and stories
-  show parts of the model with their own layout, without moving the map.
+- Lenses (what drives a variable, what it drives, paths, feedback loops marked
+  reinforcing or balancing, filters) and stories show parts of the model with
+  their own layout, without moving the map.
 - Run with one click, plot and tabulate results, compare runs, try parameter
   values with sliders, and replay the last run on the map. Export results to
   CSV or XLSX.
@@ -54,7 +55,10 @@ started from Julia with `studio()`.
   `export_xmile`) for other system dynamics tools and Python PySD, with its
   diagram. What XMILE can't say is listed, and marked in the file.
 - Models are saved as plain PySD.jl code. An unchanged model saves to the same
-  bytes, so project folders work well with git.
+  bytes, so project folders work well with git. A model written by hand keeps
+  its comments, blank lines and order when the editor saves it.
+- Work from another device (a tablet, the editor on a server): upload models
+  from it, and download models and run results to it.
 - Undo and redo every edit, also the edits of an AI assistant. Undoing back to
   the model as it was opened or last saved clears "unsaved changes" again.
 - An optional autosave, a light and a dark theme, and a touch-friendly layout
