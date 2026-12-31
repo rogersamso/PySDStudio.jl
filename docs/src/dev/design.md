@@ -496,7 +496,7 @@ can't send headers). JSON in and out. Errors: `{error: string, details?: any}` w
 | POST `/api/runs/:id/series` | `{ids: string[]}` | `{time: number[], series: {[id]: {[elementLabel]: number[]}}}` (scalar: key `""`) |
 | DELETE `/api/runs/:id` | | `{ok}` (emits a `run` event with status `"deleted"`) |
 | GET `/api/runs/:id/export?format=csv\|xlsx&layout=wide\|long` | | file; CSV `wide` (default: a column per element) or `long` (`variable, element, <one column per dimension>, time, value`) |
-| GET `/api/fs/list?path=` | | `{path, entries: [{name, dir}]}` (open dialog; under home only) |
+| GET `/api/fs/list?path=` | | `{path, parent, entries: [{name, dir}]}` (the file dialogs; any readable folder, `parent` null at a root; 403 if it can't be read) |
 | GET `/api/files/info` | | `{workspace, limit, extensions}` (where uploads go, the largest file in bytes, the types taken) |
 | POST `/api/files/upload?name=&batch=&into=` | the file's bytes | `{batch, folder, files, skipped}` (`name`: relative path, folders allowed; `batch`: an earlier answer's, to add to that upload; `into=project`: a data file into the open project's folder, when it is in the workspace) |
 | POST `/api/files/open` | `{batch, file?}` | `Project` (opens or imports what the upload holds; 400 with `details: string[]` when there are several to choose from) |

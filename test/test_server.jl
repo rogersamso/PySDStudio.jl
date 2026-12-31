@@ -75,7 +75,11 @@
 
         fs = get("/api/fs/list")
         @test fs.status == 200 && body(fs).path == realpath(homedir())
-        @test get("/api/fs/list?path=" * HTTP.escapeuri(dirname(realpath(homedir())))).status == 403   # outside home
+        @test body(fs).parent == dirname(realpath(homedir()))
+        out = get("/api/fs/list?path=" * HTTP.escapeuri(dirname(realpath(homedir()))))  # outside home too
+        @test out.status == 200 && body(out).path == dirname(realpath(homedir()))
+        root = body(get("/api/fs/list?path=" * HTTP.escapeuri(Sys.iswindows() ? splitdrive(homedir())[1] * "\\" : "/")))
+        @test root.parent === nothing                                               # a root has no parent
 
         @test length(body(get("/api/functions"))) > 40
         @test any(f -> f.name == "smooth" && haskey(f, :aka), body(get("/api/functions")))

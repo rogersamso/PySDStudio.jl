@@ -87,6 +87,23 @@ describe("FileDialog open", () => {
     expect(useProject.getState().project!.name).toBe("arrays");
   });
 
+  it("the up button goes to the engine's parent, and is off at a root", async () => {
+    vi.mocked(api.listDir).mockImplementation(async (p?: string) => {
+      if (!p || p === "C:\\Users\\u") return { path: "C:\\Users\\u", parent: "C:\\Users", entries: [] };
+      if (p === "C:\\Users") return { path: "C:\\Users", parent: "C:\\", entries: [{ name: "u", dir: true }] };
+      return { path: "C:\\", parent: null, entries: [{ name: "Users", dir: true }] };
+    });
+    render(<FileDialog mode="open" onClose={vi.fn()} />);
+    const upBtn = () => screen.getByLabelText("Parent folder") as HTMLButtonElement;
+    await vi.waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("Folder").value).toBe("C:\\Users\\u"));
+    fireEvent.click(upBtn());
+    await vi.waitFor(() => expect(names()).toEqual(["u"]));
+    expect(api.listDir).toHaveBeenLastCalledWith("C:\\Users");
+    fireEvent.click(upBtn());
+    await vi.waitFor(() => expect(names()).toEqual(["Users"]));
+    expect(upBtn().disabled).toBe(true);
+  });
+
   it("a click selects a file, double-click (or Open) opens it", async () => {
     const onClose = vi.fn();
     vi.mocked(api.open).mockResolvedValue(fixture("arrays") as never);

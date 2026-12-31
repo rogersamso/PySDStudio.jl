@@ -20,14 +20,18 @@ const TITLES: Record<Exclude<DialogMode, null>, string> = {
 function join(dir: string, name: string) {
   return dir.endsWith("/") ? dir + name : `${dir}/${name}`;
 }
+// the folder a path is in, before the engine says (a project's folder): `/` or `\\`, and `C:\\` kept
 function parent(dir: string) {
-  const i = dir.replace(/\/$/, "").lastIndexOf("/");
-  return i <= 0 ? "/" : dir.slice(0, i);
+  const d = dir.replace(/(?<!^[A-Za-z]:)[\\/]+$/, "");
+  const i = Math.max(d.lastIndexOf("/"), d.lastIndexOf("\\"));
+  if (i < 0) return d;
+  return i === 0 || /^[A-Za-z]:$/.test(d.slice(0, i)) ? d.slice(0, i + 1) : d.slice(0, i);
 }
 
 export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>; onClose: () => void }) {
   const project = useProject((s) => s.project);
   const [dir, setDir] = useState<string>("");
+  const [up, setUp] = useState<string | null>(null);         // the listed folder's parent, from the engine (none at a root)
   const [entries, setEntries] = useState<{ name: string; dir: boolean }[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -45,6 +49,7 @@ export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>;
     api.listDir(p).then((r) => {
       if (n !== latest.current) return;
       if (edits.current === e0) setDir(r.path);
+      setUp(r.parent === undefined ? parent(r.path) : r.parent);
       setEntries([...r.entries].filter((e) => !e.name.startsWith(".")).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name)));
       setSel(null);
     }, (e) => { if (n === latest.current) setErr((e as Error).message); });
@@ -90,7 +95,7 @@ export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>;
         {mode !== "new" && (
           <>
             <div className="fd-path">
-              <button className="icon-btn fd-up" title="Parent folder" aria-label="Parent folder" onClick={() => load(parent(dir))}>
+              <button className="icon-btn fd-up" title="Parent folder" aria-label="Parent folder" disabled={!up} onClick={() => up && load(up)}>
                 <Icon.Up /><span className="tb-label tb-touch" aria-hidden="true">Up</span></button>
               <input value={dir} onChange={(e) => { edits.current++; setDir(e.target.value); }} onKeyDown={(e) => e.key === "Enter" && load(dir)}
                 aria-label="Folder" spellCheck={false} />
@@ -101,7 +106,7 @@ export function FileDialog({ mode, onClose }: { mode: Exclude<DialogMode, null>;
                 if (e.key === "ArrowDown") { setSel(shown[Math.min(shown.length - 1, i + 1)]?.name ?? null); e.preventDefault(); }
                 if (e.key === "ArrowUp") { setSel(shown[Math.max(0, i - 1)]?.name ?? null); e.preventDefault(); }
                 if (e.key === "Enter" && sel) activate(shown[i]);
-                if (e.key === "Backspace") load(parent(dir));
+                if (e.key === "Backspace" && up) load(up);
               }}>
               {err && <div className="fd-err">{err}</div>}
               {!err && shown.length === 0 && <div className="muted fd-empty">No folders or {mode === "import" ? ".mdl/.xmile/.stmx/.itmx" : ".jl/.py"} files here.</div>}

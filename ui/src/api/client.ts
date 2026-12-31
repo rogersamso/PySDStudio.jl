@@ -100,7 +100,7 @@ export const api = {
   /** The project as a .zip (a link: the token goes in the query). */
   projectZipUrl: () => `/api/project/export?token=${encodeURIComponent(token())}`,
   listDir: (path?: string) =>
-    call<{ path: string; entries: { name: string; dir: boolean }[] }>(
+    call<{ path: string; parent?: string | null; entries: { name: string; dir: boolean }[] }>(
       "GET", `/api/fs/list?path=${encodeURIComponent(path ?? "")}`),
 };
 

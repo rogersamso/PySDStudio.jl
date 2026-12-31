@@ -259,8 +259,8 @@ The Open, Import and Save as dialogs are small file browsers: click a
 folder to go into it, click a file to select it and double-click it (or
 use the main button) to open it. Use the arrow button for the parent
 folder, or type a folder in the box at the top and press Enter. To open a
-project folder, go into it and press "Open this folder". They only show
-folders under your home folder.
+project folder, go into it and press "Open this folder". They start in
+your home folder (or the open model's) and reach any folder you can read.
 
 If the open model has unsaved changes, New, Open and Import first ask
 whether to continue without saving.
@@ -341,5 +341,3 @@ another tab or an AI assistant.
 ## Current limitations
 
 - One model is open at a time per editor.
-- The Open, Import and Save as dialogs can't browse outside your home
-  folder.

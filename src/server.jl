@@ -206,14 +206,18 @@ end
 
 route!("GET", "/api/fs/list") do req, params, s
     q = query_params(req)
-    home = realpath(homedir())
     path = get(q, "path", "")
-    path = isempty(path) ? home : expanduser(path)
+    path = isempty(path) ? homedir() : expanduser(path)
     isdir(path) || throw(ApiError(404, "no such folder: $path"))
     rp = realpath(path)
-    (rp == home || startswith(rp, joinpath(home, ""))) || throw(ApiError(403, "only folders in your home"))
+    names = try
+        readdir(rp)
+    catch e
+        e isa Base.IOError || rethrow()
+        throw(ApiError(403, "can't read this folder: $rp"))
+    end
     entries = Any[]
-    for n in readdir(rp)
+    for n in names
         startswith(n, '.') && continue
         f = joinpath(rp, n)
         dir = try
@@ -224,7 +228,8 @@ route!("GET", "/api/fs/list") do req, params, s
         push!(entries, Dict("name" => n, "dir" => dir))
     end
     sort!(entries; by = e -> (!e["dir"], lowercase(e["name"])))
-    Dict("path" => rp, "entries" => entries)
+    up = dirname(rp)                                       # a root (`/`, `C:\\`) is its own dirname
+    Dict("path" => rp, "parent" => up == rp ? nothing : up, "entries" => entries)
 end
 
 """
