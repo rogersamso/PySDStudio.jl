@@ -153,7 +153,7 @@ end
 
 route!("GET", "/api/project/code") do req, params, s
     p = lock(() -> s.project, s.lock)
-    Dict("files" => is_python(p) ? python_code(p) : is_mtk(p) ? mtk_code(p) : generate_code(p))
+    Dict("files" => is_python(p) ? python_code(p) : is_mtk(p) ? mtk_code(p; edited = true) : generate_code(p))
 end
 
 route!("POST", "/api/ops") do req, params, s
@@ -247,7 +247,9 @@ under a new name into the project's own folder removes the old main file and
 layout there, so the folder holds one model.
 """
 function save_project!(s::Session, path = nothing; name = nothing, by::AbstractString = "?")
-    is_readonly(lock(() -> s.project, s.lock)) && return save_python_layout!(s, path; name, by)
+    p0 = lock(() -> s.project, s.lock)
+    is_mtk(p0) && return save_mtk_project!(s, path; name, by)
+    is_readonly(p0) && return save_python_layout!(s, path; name, by)
     res = lock(s.lock) do
         p = s.project
         dir = path === nothing ? p["path"] : expanduser(String(path))

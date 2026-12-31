@@ -1,6 +1,6 @@
 # mtkmodel.jl — models translated by Python PySD's ModelingToolkit backend
 # (`translate_to_julia(…; backend = "mtk")`: a `model.jl` that builds a
-# ModelingToolkit `System`), opened read-only as Python PySD models are.
+# ModelingToolkit `System`), edited in its own code (src/mtksource.jl).
 # See docs/src/dev/design.md §8 "Read-only models".
 #
 # An MTK project is a Project (§3.1) with `backend: "mtk"` and
@@ -25,10 +25,19 @@ is_mtk(p::AbstractDict) = get(p, "backend", "julia") == "mtk"
 """
     is_readonly(project) -> Bool
 
-Whether `project` is opened read-only: a Python PySD model or a
-ModelingToolkit one. Only its layout, lenses and stories change.
+Whether `project` is opened read-only: a Python PySD model. Only its layout,
+lenses and stories change.
 """
-is_readonly(p::AbstractDict) = is_python(p) || is_mtk(p)
+is_readonly(p::AbstractDict) = is_python(p)
+
+"""
+    is_translated(project) -> Bool
+
+Whether `project` is a model in the code of one of Python PySD's other
+backends (Python, ModelingToolkit), not a PySD.jl project: it converts to
+PySD.jl, and doesn't export to XMILE.
+"""
+is_translated(p::AbstractDict) = is_python(p) || is_mtk(p)
 
 """
     is_mtk_file(path) -> Bool
@@ -52,9 +61,6 @@ struct MtkModelError <: Exception
     msg::String
 end
 Base.showerror(io::IO, e::MtkModelError) = print(io, "MtkModelError: ", e.msg)
-
-const MTK_READ_ONLY_MESSAGE = "this is a ModelingToolkit model, opened read-only: the editor can show " *
-                              "and run it, not change it. Use \"Convert to PySD.jl\" to get a model you can edit"
 
 # names of the generated code that are not the model's variables
 const _MTK_CONTROLS = ("initial_time", "final_time", "time_step", "saveper")
@@ -371,7 +377,7 @@ function read_mtk_project(file::AbstractString)
         id = String(n)
         v = Dict{String,Any}("id" => id, "name" => id, "component" => get(comp_of_var, n, mainid),
                              "unit" => get(units, id, ""), "title" => _mtk_pretty(id),
-                             "extra" => Dict{String,Any}("mtk" => Dict{String,Any}()))
+                             "extra" => Dict{String,Any}("mtk" => Dict{String,Any}("name" => id)))
         haskey(descr, id) && (v["description"] = descr[id])
         lim = get(limits, id, nothing)
         lim !== nothing && any(!isnothing, lim) && (v["limits"] = lim)
@@ -410,7 +416,7 @@ function read_mtk_project(file::AbstractString)
         push!(vars, Dict{String,Any}("id" => String(n), "name" => String(n), "component" => get(comp_of_var, n, mainid),
                                      "kind" => "lookup", "dims" => Any[], "unit" => get(units, String(n), ""),
                                      "title" => _mtk_pretty(n), "value" => get(lookup_lines, n, ""), "deps" => Any[],
-                                     "extra" => Dict{String,Any}("mtk" => Dict{String,Any}())))
+                                     "extra" => Dict{String,Any}("mtk" => Dict{String,Any}("name" => String(n)))))
     end
     # flows: the plain +/- terms of a stock's rate that are auxiliaries of its component
     byid = Dict(v["id"] => v for v in vars)
@@ -463,15 +469,6 @@ function read_mtk_project(file::AbstractString)
     project
 end
 
-"""
-    mtk_code(project) -> Dict{String,String}
-
-The model's files, for the code view: the main file and its view files, by
-path relative to the folder.
-"""
-mtk_code(p::AbstractDict) =
-    Dict{String,String}(String(f) => read(joinpath(p["path"], f), String) for f in p["mtk"]["files"])
-
 # ---------------------------------------------------------------------------
 # runs
 
@@ -481,11 +478,12 @@ const _MTK_LOCK = ReentrantLock()
 
 _mtk_stamp(p) = [(f, mtime(joinpath(p["path"], f))) for f in p["mtk"]["files"]]
 
-# the model loaded into a module of its own: once per version of its files
-function _mtk_module(p::AbstractDict)
+# the model loaded into a module of its own: once per version of its files, or of
+# their text with the open document's changes written in (`texts`: file → text)
+function _mtk_module(p::AbstractDict, texts::AbstractDict = Dict{String,String}())
     file = p["mtk"]["file"]
     lock(_MTK_LOCK) do
-        stamp = _mtk_stamp(p)
+        stamp = isempty(texts) ? _mtk_stamp(p) : Any[sort!([(f, hash(t)) for (f, t) in texts])..., _mtk_stamp(p)...]
         got = get(_MTK_LOADED, file, nothing)
         got !== nothing && got[1] == stamp && return got[2]
         missing = [pkg for pkg in p["mtk"]["packages"] if Base.find_package(String(pkg)) === nothing]
@@ -493,9 +491,13 @@ function _mtk_module(p::AbstractDict)
             "running a ModelingToolkit model needs the packages it uses in the environment Studio runs in: add " *
             join(missing, ", ") * " (pkg> add " * join(missing, " ") * ")"))
         m = Module(Symbol("MtkModel_", splitext(basename(file))[1]))
-        Core.eval(m, :(include(f) = Base.include($m, f)))
+        # a view file `include`d: its changed text when there is one (paths relative to the main file's folder)
+        dir = dirname(file)
+        load = (f -> (g = isabspath(f) ? f : joinpath(dir, f);
+                      haskey(texts, abspath(g)) ? include_string(m, texts[abspath(g)], abspath(g)) : Base.include(m, g)))
+        Core.eval(m, :(include(f) = $load(f)))
         try
-            Base.include(m, file)
+            haskey(texts, abspath(file)) ? include_string(m, texts[abspath(file)], abspath(file)) : Base.include(m, file)
         catch e
             e isa LoadError && (e = e.error)
             throw(MtkModelError("the model couldn't be loaded: " * sprint(showerror, e)))
@@ -515,7 +517,13 @@ session and version of its files. `params`: parameter id → number or numbers
 """
 function run_mtk(p::AbstractDict, params::AbstractDict = Dict{String,Any}(),
                  time::AbstractDict = Dict{String,Any}())
-    m = _mtk_module(p)
+    # unsaved changes: only parameters' values → the saved model, those values for the run; else the changed code
+    texts, edits = mtk_texts(p)
+    if !isempty(edits) && all(e -> e.param !== nothing && tryparse(Float64, e.param[2]) !== nothing, edits)
+        params = merge(Dict{String,Any}(e.param[1] => parse(Float64, e.param[2]) for e in edits), params)
+        texts = Dict{String,String}()
+    end
+    m = _mtk_module(p, texts)
     doc = p["doc"]
     byid = Dict(String(v["id"]) => v for v in doc["variables"])
     for (k, _) in params
@@ -549,7 +557,8 @@ function run_mtk(p::AbstractDict, params::AbstractDict = Dict{String,Any}(),
             setglobal!(m, :prob, prob0)
         end
     end
-    mtk_results(p, m, sol)
+    # (in the newest world: the model's names were defined after this call began, when it loaded the model)
+    Base.invokelatest(mtk_results, p, m, sol)
 end
 
 """
@@ -584,7 +593,8 @@ function mtk_results(p::AbstractDict, m::Module, sol)
         for c in cells
             series = try
                 target = isempty(c) ? x : x[c...]
-                target isa Real ? fill(Float64(target), length(ts)) : Float64.(sol[target])
+                # a number of the code (not a ModelingToolkit variable: those are `Real`s too)
+                target isa Union{AbstractFloat,Integer} ? fill(Float64(target), length(ts)) : Float64.(sol[target])
             catch
                 fill(NaN, length(ts))
             end

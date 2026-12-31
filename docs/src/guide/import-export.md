@@ -220,7 +220,7 @@ Python PySD can also translate a model for
 (`translate_to_julia(…; backend = "mtk")`): a `.jl` file (plus a
 `modules_<name>` folder when the model was split into its views) that builds
 the model as a ModelingToolkit system and has a `run_model()`. PySDStudio
-opens such a file read-only, as a Python PySD model:
+opens such a file and edits it in its own code:
 
 1. Click **Open…** in the toolbar.
 2. Find the `.jl` file and double-click it.
@@ -235,11 +235,27 @@ The banner under the toolbar says it is a ModelingToolkit model.
   translated from is next to it (same name), the first opening lays the map
   out from that model's diagram.
 - **Read the equations**: as Julia, the way the translation wrote them.
-  **Code** shows the `.jl` files.
-- **Run it**: **Run** runs the model's own `run_model()`; the results go to
-  the results panel as usual (the run's name ends in "(MTK)"). The first
-  run of a session loads the model, which for a large model takes minutes
-  (ModelingToolkit simplifies and compiles it); the next runs take seconds.
+  **Code** shows the `.jl` files, with your unsaved changes.
+- **Edit it**: equations, values, initial values, units, descriptions and
+  limits in the inspector; new stocks, flows, auxiliaries and parameters with
+  the map's tools; deleting, renaming, connecting flows; the time settings
+  in the Model tab. You write the expressions as the code reads: Julia, with
+  ModelingToolkit's and PySD.jl's functions (`ifelse`,
+  `pysd_tick_time(_ticks, t)` …) and, in an array's equation, its indices
+  (`current[_i0]`). Problems lists the names the code doesn't know; the rest
+  ModelingToolkit reports when it builds the model.
+- What stays as the code has it, changed only by editing the `.jl` files:
+  dimensions, lookups and data (the code reads them with its own
+  functions), the units list, the files' components, and a variable's kind
+  (but an auxiliary into a flow). Copy and paste and XMILE export are off;
+  convert the model to PySD.jl for those.
+- **Run it**: **Run** runs the model's own `run_model()`, with your changes
+  even before you save them; the results go to the results panel as usual
+  (the run's name ends in "(MTK)"). The first run of a session loads the
+  model, which for a large model takes minutes (ModelingToolkit simplifies
+  and compiles it); the next runs take seconds. A change of the values of
+  `@parameters` only reuses the loaded model; any other change loads it
+  again.
   Running needs the packages the file loads (its first `using` line, such as
   ModelingToolkit and OrdinaryDiffEq) in the Julia environment PySDStudio
   runs in: when one is missing, the run says which, and how to add it:
@@ -251,10 +267,13 @@ The banner under the toolbar says it is a ModelingToolkit model.
 
   Sliders work for the parameters with limits. The code's constants (data
   read from files) are shown but can't be changed for a run.
-- **Arrange it** and **Save**: only the layout, to `<name>.studio.json` next
-  to the `.jl`.
+- **Save**: writes your changes into the `.jl` files, line by line: every
+  other line (comments, blank lines, code written by hand) stays as it was.
+  The layout goes to `<name>.studio.json` next to the `.jl`. **Save as…**
+  copies the model into another folder (its files, the data next to it and
+  the model it was translated from), with your changes, and goes on there.
 - **Convert to PySD.jl**: translates the `.mdl` or XMILE file next to it
-  again into a PySD.jl project you can edit. Without that file, Convert is off:
+  again into a PySD.jl project. Without that file, Convert is off:
   a ModelingToolkit model can't be converted from its code.
 
 ## Save as PySD.jl code

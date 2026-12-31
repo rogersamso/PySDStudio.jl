@@ -37,12 +37,25 @@ export interface Conversion {
   notes?: string[];
 }
 
-/** Whether the project is read-only (a Python PySD or ModelingToolkit model): only how it is drawn
- *  can change. */
-export const isReadOnly = (p: Project | null | undefined): boolean => p?.backend === "python" || p?.backend === "mtk";
+/** Whether the project is read-only (a Python PySD model): only how it is drawn can change. */
+export const isReadOnly = (p: Project | null | undefined): boolean => p?.backend === "python";
+
+/** Whether the project is a ModelingToolkit model: edited in its own code (design.md §8). */
+export const isMtk = (p: Project | null | undefined): boolean => p?.backend === "mtk";
+
+/** Whether the project is in the code of another of PySD's backends (Python, ModelingToolkit):
+ *  it converts to PySD.jl, and doesn't copy, paste or export to XMILE. */
+export const isTranslated = (p: Project | null | undefined): boolean => isReadOnly(p) || isMtk(p);
 
 /** Operations a read-only project accepts: they change how it is drawn, not the model. */
 export const VIEW_OPS: ReadonlySet<string> = new Set(["layout", "setLenses", "setStories"]);
+
+/** Operations a ModelingToolkit model takes besides those (the engine checks the rest of what they change). */
+export const MTK_OPS: ReadonlySet<string> = new Set(["updateVariable", "addVariable", "deleteVariable", "renameVariable",
+  "connectFlow", "disconnectFlow", "setTime"]);
+
+/** The tools that draw what a ModelingToolkit model can take. */
+export const MTK_TOOLS: ReadonlySet<string> = new Set(["select", "stock", "flow", "auxiliary", "parameter", "link"]);
 
 export interface ModelDoc {
   time: TimeSettings;

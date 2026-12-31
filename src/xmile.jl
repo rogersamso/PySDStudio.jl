@@ -1101,7 +1101,7 @@ foreach(n -> println(n["severity"], ": ", n["message"]), x.notes)
 ```
 """
 function export_xmile(project::AbstractDict)
-    is_readonly(project) && throw(ArgumentError("a read-only (Python PySD or ModelingToolkit) model can't be exported to XMILE: convert it to PySD.jl first"))
+    is_translated(project) && throw(ArgumentError("a Python PySD or ModelingToolkit model can't be exported to XMILE: convert it to PySD.jl first"))
     doc = project["doc"]
     st = _xstate(doc)
     w = _XWriter(IOBuffer(), 0)
@@ -1253,7 +1253,7 @@ end
 route!("POST", "/api/project/xmile") do req, params, s
     b = json_body(req)
     p = lock(() -> s.project, s.lock)
-    is_readonly(p) && throw(ApiError(409, "a read-only (Python PySD or ModelingToolkit) model can't be exported to XMILE: convert it to PySD.jl first"))
+    is_translated(p) && throw(ApiError(409, "a Python PySD or ModelingToolkit model can't be exported to XMILE: convert it to PySD.jl first"))
     save = get(b, "save", false) == true
     path = get(b, "path", nothing)
     path isa Union{Nothing,AbstractString} || throw(ApiError(400, "`path` is a file or folder path"))

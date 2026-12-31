@@ -44,8 +44,9 @@ see [From Python](https://rogersamso.github.io/PySDStudio.jl/dev/guide/getting-s
 - Run, plot, compare runs, parameter sliders, the last run drawn on the map,
   CSV/XLSX export
 - Import of .mdl and XMILE models with their diagram layout
-- Models translated by Python PySD (its Python output or its ModelingToolkit
-  backend) open read-only: map, lenses, runs and conversion to PySD.jl
+- Models translated by Python PySD open: its Python output read-only, its
+  ModelingToolkit backend's edited in their own code; map, lenses, runs and
+  conversion to PySD.jl
 - Deterministic DSL output: unchanged models save to the same bytes
 - Undo/redo for every edit
 

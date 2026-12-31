@@ -7,6 +7,7 @@ the engine and opens the browser. See docs/src/dev/design.md.
 module PySDStudio
 
 using PySD, DimensionalData, Unitful
+using JuliaSyntax: JuliaSyntax
 using HTTP, JSON3, Sockets, SHA, Random, Dates
 using ZipArchives: ZipReader, ZipWriter, zip_nentries, zip_name, zip_isdir, zip_uncompressed_size,
                    zip_readentry, zip_newfile, zip_commitfile
@@ -28,7 +29,8 @@ include("import.jl")       # .mdl/XMILE → project via PySD's translator
 include("sketch.jl")       # MDL sketch / XMILE views → layout
 include("runs.jl")         # runs queue, results, export
 include("pymodel.jl")      # Python PySD models (.py): read-only, run with Python PySD
-include("mtkmodel.jl")     # models of PySD's ModelingToolkit backend (.jl): read-only, run in Julia
+include("mtkmodel.jl")     # models of PySD's ModelingToolkit backend (.jl): read, run in Julia
+include("mtksource.jl")    # MTK models edited in their own code: source map, edits
 include("files.jl")        # uploads into a workspace, the project as a .zip
 include("xmile.jl")        # the project as an XMILE 1.0 file (export)
 # HTTP

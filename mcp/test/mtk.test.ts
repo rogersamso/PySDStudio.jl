@@ -1,5 +1,6 @@
-// A read-only ModelingToolkit model (design.md §8, "ModelingToolkit models") through the MCP tools:
-// open, summary, edit tools refused with the way out, code, check, runs, export, convert_model.
+// A ModelingToolkit model (design.md §8, "ModelingToolkit models", "Editing ModelingToolkit models")
+// through the MCP tools: open, summary, edits written into its code, those it can't take refused with
+// the way out, code, check, runs, no export, convert_model.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ChildProcess } from "node:child_process";
 import fs from "node:fs";
@@ -8,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectClient, startMock, stopMock } from "./helpers.js";
 import { readOnlyText } from "../src/tools.js";
-import { isReadOnly, modelSummary } from "../src/format.js";
+import { isMtk, isReadOnly, isTranslated, modelSummary } from "../src/format.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIX = path.resolve(here, "../../test/fixtures");
@@ -47,34 +48,39 @@ afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-describe("ModelingToolkit models (read-only)", () => {
-  it("open_model opens the .jl; get_model says it is read-only, how it runs and what it needs", async () => {
+describe("ModelingToolkit models", () => {
+  it("open_model opens the .jl; get_model says it is edited in its code, how it runs and what it needs", async () => {
     const r = await c.call("open_model", { path: path.join(dir, "with", "teacup.jl"), force: true });
     expect(r.isError).toBe(false);
-    expect(r.text).toMatch(/Read-only: a ModelingToolkit model/);
+    expect(r.text).toMatch(/A ModelingToolkit model .*edits are written into it/);
+    expect(r.text).not.toMatch(/Read-only/);
     expect(r.text).toMatch(/first run of a session loads the model/);
-    expect(r.text).toMatch(/convert_model makes it editable \(from .*teacup\.mdl\)/);
+    expect(r.text).toMatch(/convert_model makes a PySD\.jl project of it \(from .*teacup\.mdl\)/);
     expect(r.text).toMatch(/Packages it needs .*: ModelingToolkit, OrdinaryDiffEq/);
     expect((await c.call("get_code")).text).toMatch(/@named sys = System/);
-    expect((await c.call("check_model")).text).toMatch(/ModelingToolkit reports its problems when it is built/);
+    expect((await c.call("check_model")).isError).toBe(false);
   });
 
-  it("edit tools refuse, saying what to do", async () => {
+  it("edits its code takes go to the engine; the others refuse, saying what to do", async () => {
+    const u = await c.call("update_variable", { id: "room_temperature", equation: "60" });
+    expect(u.isError).toBe(false);
     for (const [name, args] of [
-      ["add_variable", { name: "x", kind: "parameter", value: "1" }],
-      ["update_variable", { id: "room_temperature", value: "60" }],
-      ["set_time", { stop: 10 }],
+      ["set_dimension", { name: "d", elements: ["a", "b"] }],
+      ["add_unit", { symbol: "cup" }],
       ["copy_variables", { ids: ["room_temperature"] }],
     ] as const) {
       const r = await c.call(name, args as Record<string, unknown>);
       expect(r.isError, name).toBe(true);
-      expect(r.text, name).toMatch(/is a ModelingToolkit model, open read-only/);
+      expect(r.text, name).toMatch(/is a ModelingToolkit model, edited in its own code/);
       expect(r.text, name).toMatch(/convert_model/);
     }
-    // a raw batch reaches the engine, which refuses it too
-    const r = await c.call("apply_ops", { ops: [{ op: "deleteVariable", id: "room_temperature" }] });
+    // a raw batch reaches the engine, which refuses what the code can't take
+    const r = await c.call("apply_ops", { ops: [{ op: "setDimension", dimension: { name: "d", elements: ["a"] } }] });
     expect(r.isError).toBe(true);
-    expect(r.text).toMatch(/HTTP 409.*ModelingToolkit model, opened read-only/s);
+    expect(r.text).toMatch(/HTTP 409.*not in a ModelingToolkit model/s);
+    const s = await c.call("save_model", {});
+    expect(s.isError).toBe(false);
+    expect(s.text).toMatch(/teacup\.jl/);
     const x = await c.call("export_xmile", { return_text: true });
     expect(x.isError).toBe(true);
     expect(x.text).toMatch(/is a ModelingToolkit model: convert_model first/);
@@ -95,20 +101,23 @@ describe("ModelingToolkit models (read-only)", () => {
 
     await c.call("open_model", { path: path.join(dir, "without", "teacup.jl"), force: true });
     expect((await c.call("get_model")).text).toMatch(/It can't be converted: the \.mdl\/XMILE it came from isn't next to it/);
-    const e = await c.call("add_stock", { name: "s", initial: "1" });
+    const e = await c.call("set_dimension", { name: "d", elements: ["a"] });
     expect(e.text).toMatch(/put the \.mdl or XMILE file it was translated from next to teacup\.jl/);
     const n = await c.call("convert_model", { force: true });
     expect(n.isError).toBe(true);
-    expect(n.text).toMatch(/can't be converted here/);
+    expect(n.text).toMatch(/put the \.mdl or XMILE file it was translated from next to teacup\.jl/);
   });
 
   it("readOnlyText and isReadOnly without file info", () => {
     expect(readOnlyText({ name: "m", backend: "mtk" } as never)).toMatch(/\(m\.jl\) is a ModelingToolkit model/);
-    expect(isReadOnly({ backend: "mtk" } as never)).toBe(true);
+    expect(isReadOnly({ backend: "mtk" } as never)).toBe(false);
+    expect(isMtk({ backend: "mtk" } as never)).toBe(true);
+    expect(isTranslated({ backend: "mtk" } as never)).toBe(true);
+    expect(isTranslated({ backend: "julia" } as never)).toBe(false);
     expect(isReadOnly({ backend: "python" } as never)).toBe(true);
     expect(isReadOnly({ backend: "julia" } as never)).toBe(false);
     expect(isReadOnly({} as never)).toBe(false);
     const p = JSON.parse(fs.readFileSync(path.join(FIX, "teacup.project.json"), "utf8"));
-    expect(modelSummary({ ...p, backend: "mtk" })).toMatch(/Read-only: a ModelingToolkit model \(a \.jl file\)/);
+    expect(modelSummary({ ...p, backend: "mtk" })).toMatch(/A ModelingToolkit model \(a \.jl file\)/);
   });
 });

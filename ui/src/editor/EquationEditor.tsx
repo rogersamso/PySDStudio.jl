@@ -11,6 +11,7 @@ import { linter, type Diagnostic as CmDiagnostic } from "@codemirror/lint";
 import { bracketMatching } from "@codemirror/language";
 import { api } from "../api/client";
 import { useProject, useReadOnly, whenSent } from "../store/project";
+import { isMtk } from "../doc/types";
 import { startRun } from "../results/actions";
 import { juliaLanguage, juliaHighlight, editorTheme } from "./julia";
 import { equationCompletions, refName, type EditorScope } from "./completions";
@@ -53,9 +54,11 @@ function latexTab(view: EditorView): boolean {
 
 export function EquationEditor(given: EquationEditorProps) {
   // a read-only model (Python PySD): every editor shows its text, none edits; its expressions are
-  // Python, so the engine's (Julia) name check is off too
+  // Python, so the engine's (Julia) name check is off too. A ModelingToolkit model's are its code's:
+  // the engine checks them with the model (Problems), not as DSL
   const readOnlyModel = useReadOnly();
-  const props = readOnlyModel ? { ...given, readOnly: true, lint: false } : given;
+  const mtk = useProject((s) => isMtk(s.project));
+  const props = readOnlyModel ? { ...given, readOnly: true, lint: false } : mtk ? { ...given, lint: false } : given;
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const committed = useRef(props.value);

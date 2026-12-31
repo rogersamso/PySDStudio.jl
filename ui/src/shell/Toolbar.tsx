@@ -2,6 +2,7 @@
 import { useEffect } from "react";
 import { useProject, useReadOnly } from "../store/project";
 import { useTool, type Tool } from "../canvas/tools";
+import { isMtk, MTK_TOOLS } from "../doc/types";
 import { Icon } from "./icons";
 import { useUi } from "./ui";
 import { installShortcuts } from "./shortcuts";
@@ -67,6 +68,10 @@ export function Toolbar() {
   // a read-only model (Python PySD): nothing that edits it
   const readOnly = useReadOnly();
   const roTip = " (not in a read-only model)";
+  // a ModelingToolkit model: edited in its code, but no copy and paste, no XMILE, only the tools of what its code takes
+  const mtk = useProject((s) => isMtk(s.project));
+  const noClip = readOnly || mtk;
+  const clipTip = readOnly ? roTip : mtk ? " (not in a ModelingToolkit model)" : "";
 
   useEffect(() => installShortcuts(), []);
   useEffect(() => installUnsavedGuard(), []);
@@ -89,29 +94,29 @@ export function Toolbar() {
         <Btn title="New model" short="New" onClick={() => confirmDiscard() && setDialog("new")}><Icon.New /></Btn>
         <Btn title="Open… (a project folder or its main .jl, or a Python PySD model .py)" short="Open" onClick={() => confirmDiscard() && setDialog("open")}><Icon.Open /></Btn>
         <Btn title="Import .mdl / XMILE…" short="Import" onClick={() => confirmDiscard() && setDialog("import")}><Icon.Import /></Btn>
-        <Btn title={readOnly ? `Save the layout (${MOD}S): a read-only model saves only how it is drawn` : `Save (${MOD}S)`} short="Save" onClick={() => void save()} disabled={!project} className={project?.dirty ? "attn" : ""}><Icon.Save /></Btn>
+        <Btn title={readOnly ? `Save the layout (${MOD}S): a read-only model saves only how it is drawn` : mtk ? `Save (${MOD}S): the changes into the model's code` : `Save (${MOD}S)`} short="Save" onClick={() => void save()} disabled={!project} className={project?.dirty ? "attn" : ""}><Icon.Save /></Btn>
         <Btn title={"Save as…" + (readOnly ? roTip : "")} onClick={() => setDialog("saveAs")} disabled={!project || readOnly} label="Save as" />
         <Btn title="Upload from this device… (a model, a project folder or .zip, data files)" short="Upload"
           onClick={() => useTransfer.getState().open("upload")}><Icon.Upload /></Btn>
         <Btn title="Download to this device… (the project as a .zip, run results)" short="Download"
           onClick={() => useTransfer.getState().open("download")} disabled={!project}><Icon.Download /></Btn>
-        <Btn title={"Export → XMILE… (for other system dynamics tools and Python PySD)" + (readOnly ? " (not for a Python PySD model: convert it first)" : "")}
-          short="Export" onClick={() => useXmile.getState().setOpen(true)} disabled={!project || readOnly}><Icon.Export /></Btn>
+        <Btn title={"Export → XMILE… (for other system dynamics tools and Python PySD)" + (readOnly || mtk ? ` (not for a ${mtk ? "ModelingToolkit" : "Python PySD"} model: convert it first)` : "")}
+          short="Export" onClick={() => useXmile.getState().setOpen(true)} disabled={!project || readOnly || mtk}><Icon.Export /></Btn>
       </div>
       <div className="tb-group">
         <Btn title={`Undo (${MOD}Z)`} short="Undo" onClick={() => void undo()} disabled={!project}><Icon.Undo /></Btn>
         <Btn title={`Redo (${MOD}Shift+Z / ${MOD}Y)`} short="Redo" onClick={() => void redo()} disabled={!project}><Icon.Redo /></Btn>
       </div>
       <div className="tb-group tb-edit" role="group" aria-label="Clipboard">
-        <Btn title={`Cut (${MOD}X)` + (readOnly ? roTip : "")} short="Cut" onClick={() => void cutSelection()} disabled={!project || !selected || readOnly}><Icon.Cut /></Btn>
-        <Btn title={`Copy (${MOD}C)` + (readOnly ? roTip : "")} short="Copy" onClick={() => void copySelection()} disabled={!project || !selected || readOnly}><Icon.Copy /></Btn>
-        <Btn title={`Paste (${MOD}V): in the middle of the view` + (readOnly ? roTip : "")} short="Paste" onClick={() => void pasteClipboard("centre")} disabled={!project || readOnly}><Icon.Paste /></Btn>
-        <Btn title={`Duplicate (${MOD}D)` + (readOnly ? roTip : "")} short="Dup" onClick={() => void duplicateSelection()} disabled={!project || !selected || readOnly}><Icon.Duplicate /></Btn>
+        <Btn title={`Cut (${MOD}X)` + clipTip} short="Cut" onClick={() => void cutSelection()} disabled={!project || !selected || noClip}><Icon.Cut /></Btn>
+        <Btn title={`Copy (${MOD}C)` + clipTip} short="Copy" onClick={() => void copySelection()} disabled={!project || !selected || noClip}><Icon.Copy /></Btn>
+        <Btn title={`Paste (${MOD}V): in the middle of the view` + clipTip} short="Paste" onClick={() => void pasteClipboard("centre")} disabled={!project || noClip}><Icon.Paste /></Btn>
+        <Btn title={`Duplicate (${MOD}D)` + clipTip} short="Dup" onClick={() => void duplicateSelection()} disabled={!project || !selected || noClip}><Icon.Duplicate /></Btn>
       </div>
       <div className="tb-group tb-tools" role="radiogroup" aria-label="Canvas tools">
         {TOOLS.map((t) => (
-          <Btn key={t.tool} title={`${t.label} (${t.key})` + (readOnly && t.tool !== "select" ? roTip : "")} short={t.short} active={tool === t.tool}
-            disabled={readOnly && t.tool !== "select"} onClick={() => setTool(t.tool)}>
+          <Btn key={t.tool} title={`${t.label} (${t.key})` + (readOnly && t.tool !== "select" ? roTip : mtk && !MTK_TOOLS.has(t.tool) ? " (not in a ModelingToolkit model)" : "")} short={t.short} active={tool === t.tool}
+            disabled={(readOnly && t.tool !== "select") || (mtk && !MTK_TOOLS.has(t.tool))} onClick={() => setTool(t.tool)}>
             <t.icon />
           </Btn>
         ))}
@@ -124,7 +129,7 @@ export function Toolbar() {
             {fullscreen ? <Icon.FullscreenExit /> : <Icon.Fullscreen />}
           </Btn>
         )}
-        <Btn title={readOnly ? "Show the model's Python code" : "Show the generated DSL code"} active={codeOpen} onClick={toggleCode} label="Code"><Icon.Code /></Btn>
+        <Btn title={readOnly ? "Show the model's Python code" : mtk ? "Show the model's code, with the unsaved changes" : "Show the generated DSL code"} active={codeOpen} onClick={toggleCode} label="Code"><Icon.Code /></Btn>
       </div>
       <div className="tb-group tb-run"><RunButton showError={focus} /></div>
       {dialog && <FileDialog mode={dialog} onClose={() => setDialog(null)} />}

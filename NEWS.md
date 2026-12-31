@@ -44,10 +44,13 @@ started from Julia with `studio()`.
   values with sliders, and replay the last run on the map. Export results to
   CSV or XLSX.
 - Import `.mdl` and XMILE models with their diagram layout.
-- Open models translated by Python PySD read-only: its Python code (`.py`,
+- Open models translated by Python PySD: its Python code (`.py`, read-only,
   run with Python PySD) or its ModelingToolkit code (`.jl`, run with the
   model's own `run_model()`), with the map, lenses and equations, and convert
-  them to PySD.jl.
+  them to PySD.jl. A ModelingToolkit model is edited in its own code:
+  equations, values, units, limits, new and deleted variables, renames,
+  flows and the time settings are written into the `.jl` files, and every
+  other line stays as it was.
 - Dimensions whose elements are all elements of another one are shown as its
   subranges, except numbered ones; a subrange set or removed in the Dims tab
   is kept in the layout file.
