@@ -1,6 +1,7 @@
 import { ExportMenu } from "./ExportMenu";
 import { useProject } from "../store/project";
-import { deleteRun, runLabel } from "./actions";
+import { cancelRun, deleteRun, runLabel } from "./actions";
+import { RunProgress } from "./RunProgress";
 import { useResults } from "./state";
 
 export function RunsList({ active }: { active: string | null }) {
@@ -26,7 +27,13 @@ export function RunsList({ active }: { active: string | null }) {
             <button className="res-chip" title="Keep this run (the next slider change will not replace it)"
               onClick={(e) => { e.stopPropagation(); dispatch({ type: "keep", id: r.id }); }}>keep</button>
           )}
-          <span className="res-secs">{r.seconds != null ? `${r.seconds.toFixed(1)}s` : r.status === "error" ? "error" : "…"}</span>
+          {r.status === "queued" || r.status === "running" ? <RunProgress r={r} /> : (
+            <span className="res-secs">{r.status === "cancelled" ? "cancelled" : r.seconds != null ? `${r.seconds.toFixed(1)}s` : r.status === "error" ? "error" : "…"}</span>
+          )}
+          {(r.status === "queued" || r.status === "running") && !r.cancelling && (
+            <button className="res-x res-stop" aria-label="cancel run" title="Cancel the run"
+              onClick={(e) => { e.stopPropagation(); void cancelRun(r.id); }}>■</button>
+          )}
           {r.status === "done" && <ExportMenu run={r} />}
           <button className="res-x" aria-label="delete run" title="Delete run"
             onClick={(e) => { e.stopPropagation(); void deleteRun(r.id); }}>×</button>

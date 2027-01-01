@@ -178,6 +178,18 @@ describe("VariablePicker", () => {
     rerender(<VariablePicker shown={["teacup_temperature", "cup_volume"]} labelsOf={labelsOf} />);
     fireEvent.click(screen.getByText("small"));
     expect(useResults.getState().elements["cup_volume|0"]).toBeUndefined();
+    // every element of a dimension at once: none, then one chip back, then all
+    const dim = screen.getByText("small").closest(".res-dim") as HTMLElement;
+    expect((within(dim).getByLabelText(/^all of /) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(dim).getByLabelText(/^none of /));
+    expect(useResults.getState().elements["cup_volume|0"]).toEqual([]);
+    rerender(<VariablePicker shown={["teacup_temperature", "cup_volume"]} labelsOf={labelsOf} />);
+    expect((within(dim).getByLabelText(/^none of /) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByText("large"));
+    expect(useResults.getState().elements["cup_volume|0"]).toEqual(["large"]);
+    rerender(<VariablePicker shown={["teacup_temperature", "cup_volume"]} labelsOf={labelsOf} />);
+    fireEvent.click(within(dim).getByLabelText(/^all of /));
+    expect(useResults.getState().elements["cup_volume|0"]).toBeUndefined();
   });
 
   it("caps a long list and says how many more there are", () => {
@@ -369,6 +381,33 @@ describe("ResultsPanel", () => {
     expect(useResults.getState().height).toBe(400);
     fireEvent.click(screen.getByTitle("Collapse results"));
     expect(screen.getByTestId("results-panel").className).toContain("closed");
+  });
+
+  it("widens and narrows its side columns by dragging their edges", () => {
+    seed("teacup");
+    useProject.setState({ runs: [run("1")] });
+    render(<ResultsPanel />);
+    const body = screen.getByTestId("results-panel").querySelector(".res-body") as HTMLElement;
+    Object.defineProperty(body, "clientWidth", { value: 1000 });
+    const right = screen.getByTestId("res-resize-right");
+    const left = screen.getByTestId("res-resize-left");
+    right.setPointerCapture = left.setPointerCapture = () => {};
+    fireEvent.pointerDown(right, { clientX: 700, pointerId: 1 });
+    fireEvent.pointerMove(right, { clientX: 550, pointerId: 1 });      // to the left: wider
+    fireEvent.pointerUp(right, { pointerId: 1 });
+    expect(useResults.getState().rightWidth).toBe(420);
+    expect(body.style.gridTemplateColumns).toBe("250px minmax(0px, 1fr) 420px");
+    // the plot keeps 240 px: 1000 - 250 - 240 at most
+    fireEvent.pointerDown(right, { clientX: 550, pointerId: 1 });
+    fireEvent.pointerMove(right, { clientX: 0, pointerId: 1 });
+    fireEvent.pointerUp(right, { pointerId: 1 });
+    expect(useResults.getState().rightWidth).toBe(510);
+    fireEvent.pointerDown(left, { clientX: 250, pointerId: 2 });
+    fireEvent.pointerMove(left, { clientX: 200, pointerId: 2 });       // to the left: narrower
+    fireEvent.pointerUp(left, { pointerId: 2 });
+    expect(useResults.getState().leftWidth).toBe(200);
+    fireEvent.doubleClick(right);
+    expect(useResults.getState().rightWidth).toBe(270);
   });
 
   it("a deleted active run falls back to the newest; a failed read is shown", async () => {

@@ -2,6 +2,29 @@
 
 What changes for you in each release of PySDStudio. The newest release comes first.
 
+## Unreleased
+
+### Added
+
+- A run says how far it has got, on the Run button and in its row of the
+  results panel: building the model, preparing its first step (where the
+  first run of a large model spends most of its time, while Julia compiles
+  it), then the share of the simulation time done, with a bar, and the time
+  since it started. Needs PySD.jl 0.14.13.
+- Cancel a run with ■, next to Run or on its row: a waiting run at once, a
+  running one at its next step.
+- The runs list and the variables column of the results panel can be made
+  wider or narrower by dragging their edges (double-click: back to the
+  default).
+- **all** and **none** on each dimension of an array in the variables list
+  turn all its elements on or off at once.
+
+### Changed
+
+- The light theme has more contrast, in every palette: a light grey map
+  behind lighter modules, off-white panels with white fields, darker
+  borders, grey text and links.
+
 ## 0.1.0 (January 2027)
 
 The first release. PySDStudio is a stock-and-flow editor for

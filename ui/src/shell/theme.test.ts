@@ -80,8 +80,10 @@ describe("theme", () => {
     }
     for (const v of light) expect(defaults.has(v), v).toBe(true);
     for (const v of dark) expect(darkDefaults.has(v), v).toBe(true);
-    // the dark ones also set what the light ones leave to the dark default (panels, tanks, valves)
-    expect(dark.filter((v) => !light.includes(v)).sort()).toEqual(["input-bg", "panel", "tank-bg", "valve-bg"]);
+    // the dark ones also set what the light ones leave to the dark default (fields, tanks, valves);
+    // the light ones tint their panels off-white
+    expect(dark.filter((v) => !light.includes(v)).sort()).toEqual(["input-bg", "tank-bg", "valve-bg"]);
+    expect(light).toContain("panel");
   });
 });
 

@@ -290,13 +290,19 @@ export interface OpsAnswer { version: number; applied: Op[]; patch: Patch; resul
 
 export interface FunctionInfo { name: string; signature: string; doc: string; aka?: string; category: string }
 
-export type RunStatus = "queued" | "running" | "done" | "error" | "deleted";   // "deleted": only in run events
+export type RunStatus = "queued" | "running" | "done" | "error" | "cancelled" | "deleted";   // "deleted": only in run events
 export interface RunRecord {
   id: string; name: string; status: RunStatus; createdAt: string;
   params: Record<string, number | number[]>; error?: string; seconds?: number;
   times?: number;       // done: how many saved times
   elements?: number;    // done: values per saved time (every element of every name with values)
   backend?: "julia" | "python" | "mtk";   // who ran it: PySD.jl, Python PySD (a Python model), or a ModelingToolkit model's run_model
+  // running: how far it has got
+  startedAt?: string;   // when it started (UTC, ISO)
+  phase?: "building" | "starting" | "stepping";   // PySD.jl models: building the model, its first step (mostly compiling), the steps
+  progress?: number;    // stepping: the fraction of the time span done, 0–1
+  at?: number;          // stepping: the time reached
+  cancelling?: boolean; // asked to stop, not stopped yet
 }
 export interface RunVariables { variables: { id: string; dims: string[]; elements: string[] }[] }
 export interface Series { time: number[]; series: Record<string, Record<string, number[]>> }

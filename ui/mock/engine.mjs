@@ -286,11 +286,12 @@ function fakeRun(body) {
   emit("run", { type: "run", run: publicRun(run) });
   const t0 = Date.now();
   setTimeout(() => {
-    if (!runs.includes(run)) return;
+    if (!runs.includes(run) || run.status === "cancelled") return;
     run.status = "running";
+    Object.assign(run, { startedAt: new Date().toISOString(), phase: "stepping", progress: 0.5, at: doc.time.start });
     emit("run", { type: "run", run: publicRun(run) });
     setTimeout(() => {
-      if (!runs.includes(run)) return;
+      if (!runs.includes(run) || run.status === "cancelled") return;
       try {
         computeRun(run, body, doc); run.status = "done";
         run.times = run.time.length;
@@ -631,6 +632,15 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": fmt === "csv" ? "text/csv" : "application/octet-stream",
         "Content-Disposition": `attachment; filename="${project.name}-${r.name.replace(/[^\w.-]+/g, "_")}.${fmt}"` });
       return res.end(fmt === "csv" && url.searchParams.get("layout") === "long" ? exportLongCsv(r) : exportCsv(r));
+    }
+    const cx = /^\/api\/runs\/([^/]+)\/cancel$/.exec(p);
+    if (cx && req.method === "POST") {
+      // (the mock stops a running run at once, as the engine does a queued one)
+      const r = runs.find((y) => y.id === cx[1]); if (!r) return send(res, 404, { error: "no run" });
+      if (r.status !== "queued" && r.status !== "running") return send(res, 409, { error: `run ${r.id} is ${r.status}: nothing to cancel` });
+      r.status = "cancelled"; r.seconds = 0;
+      emit("run", { type: "run", run: publicRun(r) });
+      return send(res, 200, { status: "cancelled" });
     }
     const m = /^\/api\/runs\/([^/]+)(\/series)?$/.exec(p);
     if (m) {

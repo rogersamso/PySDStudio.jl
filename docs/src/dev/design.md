@@ -490,11 +490,12 @@ can't send headers). JSON in and out. Errors: `{error: string, details?: any}` w
 | POST `/api/check` | `{units?: boolean}` | `{ok, diagnostics: {[id]: Diagnostic[]}, global: Diagnostic[]}` (builds the Model) |
 | POST `/api/expr/deps` | `{expr, component?}` | `{deps: string[], unknown: string[], error?}` |
 | GET `/api/functions` | | `[{name, signature, doc, aka?, category}]` (`aka`: the name in other SD tools, e.g. "IF THEN ELSE") for autocompletion |
-| POST `/api/runs` | `{name?, params?: {[id]: number \| number[]}, inputs?: {[name]: {file, sheet}}, time?: Partial<TimeSettings>}` | `{id}` (async; `run` events: queued/running/done/error) |
-| GET `/api/runs` | | `[{id, name, status, createdAt, params, error?, seconds?, times?, elements?}]` (done: saved times, values per time) |
+| POST `/api/runs` | `{name?, params?: {[id]: number \| number[]}, inputs?: {[name]: {file, sheet}}, time?: Partial<TimeSettings>}` | `{id}` (async; `run` events: queued/running/done/error/cancelled, and while running how far it has got) |
+| GET `/api/runs` | | `[{id, name, status, createdAt, params, error?, seconds?, times?, elements?, startedAt?, phase?, progress?, at?, cancelling?}]` (done: saved times, values per time; running: `phase` building/starting/stepping, PySD.jl models only, `progress` 0–1 and `at` the time reached while stepping) |
 | GET `/api/runs/:id` | | run record + `{variables: [{id, dims, elements}]}` |
 | POST `/api/runs/:id/series` | `{ids: string[]}` | `{time: number[], series: {[id]: {[elementLabel]: number[]}}}` (scalar: key `""`) |
-| DELETE `/api/runs/:id` | | `{ok}` (emits a `run` event with status `"deleted"`) |
+| POST `/api/runs/:id/cancel` | | `{status}`: `"cancelled"` (a queued run) or `"running"` (it stops at its next progress call, a PySD.jl model; a Python or ModelingToolkit model's run ends and its results are dropped); 409 if it has ended |
+| DELETE `/api/runs/:id` | | `{ok}` (emits a `run` event with status `"deleted"`; a running run stops as when cancelled) |
 | GET `/api/runs/:id/export?format=csv\|xlsx&layout=wide\|long` | | file; CSV `wide` (default: a column per element) or `long` (`variable, element, <one column per dimension>, time, value`) |
 | GET `/api/fs/list?path=` | | `{path, parent, entries: [{name, dir}]}` (the file dialogs; any readable folder, `parent` null at a root; 403 if it can't be read) |
 | GET `/api/files/info` | | `{workspace, limit, extensions}` (where uploads go, the largest file in bytes, the types taken) |

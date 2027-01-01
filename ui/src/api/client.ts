@@ -86,6 +86,8 @@ export const api = {
   runInfo: (id: string) => call<RunRecord & RunVariables>("GET", `/api/runs/${id}`),
   series: (id: string, ids: string[]) => call<Series>("POST", `/api/runs/${id}/series`, { ids }),
   deleteRun: (id: string) => call<{ ok: boolean }>("DELETE", `/api/runs/${id}`),
+  /** Stop a queued or running run: "cancelled" at once (queued), "running" until it stops. */
+  cancelRun: (id: string) => call<{ status: "cancelled" | "running" }>("POST", `/api/runs/${id}/cancel`),
   exportUrl: (id: string, format: "csv" | "xlsx", layout?: "wide" | "long") =>
     `/api/runs/${id}/export?format=${format}${layout ? `&layout=${layout}` : ""}&token=${encodeURIComponent(token())}`,
   filesInfo: () => call<FilesInfo>("GET", "/api/files/info"),

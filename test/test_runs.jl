@@ -9,9 +9,11 @@ call(s, method, path, body = nothing) = begin
     h(HTTP.Request(method, path, [], body === nothing ? "" : JSON3.write(body)), params, s)
 end
 
-# the run events of `id` until it is done or failed
-function wait_run(ch, id; timeout = 300)
-    seen = String[]
+# the run events of `id` until it is done, failed or cancelled (or `until` is
+# true of one): the statuses one after the other (a status once), the run's
+# last record, and all of its records
+function wait_run(ch, id; timeout = 300, until = _ -> false)
+    seen, evs = String[], Any[]
     t0 = time()
     while time() - t0 < timeout
         isready(ch) || (sleep(0.05); continue)
@@ -20,8 +22,9 @@ function wait_run(ch, id; timeout = 300)
         ev = JSON3.read(json)
         ev.type == "run" || continue
         ev.run.id == id || continue
-        push!(seen, ev.run.status)
-        ev.run.status in ("done", "error") && return seen, ev.run
+        isempty(seen) || last(seen) != ev.run.status ? push!(seen, ev.run.status) : nothing
+        push!(evs, ev.run)
+        (ev.run.status in ("done", "error", "cancelled") || until(ev.run)) && return seen, ev.run, evs
     end
     error("run $id didn't finish")
 end
@@ -62,8 +65,14 @@ end
 
     @testset "a run: events, record, variables" begin
         id = call(s, "POST", "/api/runs", Dict("name" => "base"))["id"]
-        seen, rec = wait_run(ch, id)
+        seen, rec, evs = wait_run(ch, id)
         @test seen == ["queued", "running", "done"]
+        # how far it has got: building, starting (compiling), stepping with the fraction done
+        phases = [get(r, :phase, nothing) for r in evs if r.status == "running"]
+        @test phases[1:2] == ["building", "starting"] && "stepping" in phases
+        st1 = first(r for r in evs if get(r, :phase, nothing) == "stepping")
+        @test st1.progress == 0 && st1.at == 0
+        @test evs[2].startedAt isa String
         @test rec.name == "base" && rec.seconds >= 0
         @test rec.times == 5 && rec.elements == S.result_elements(S._runs_get_results(s, id)[2]) > 6
         r = call(s, "GET", "/api/runs/$id")
@@ -196,6 +205,37 @@ end
         @test length(list) == S.MAX_RUNS
         @test list[end]["id"] == ids[end]
         @test length(S.runstore(s).results) <= S.MAX_RUNS
+    end
+
+    @testset "cancel: a queued run at once, a running one at its next progress call" begin
+        long = Dict("time" => Dict("dt" => 1e-7))          # 4e7 steps: far longer than the test
+        a = call(s, "POST", "/api/runs", long)["id"]
+        b = call(s, "POST", "/api/runs", long)["id"]
+        @test call(s, "POST", "/api/runs/$b/cancel") == Dict("status" => "cancelled")
+        _, rec, _ = wait_run(ch, a; until = r -> get(r, :phase, nothing) == "stepping")
+        @test rec.status == "running" && 0 <= rec.progress < 1
+        @test call(s, "POST", "/api/runs/$a/cancel") == Dict("status" => "running")
+        t0 = time()
+        seen, rec, evs = wait_run(ch, a; timeout = 60)
+        @test rec.status == "cancelled" && time() - t0 < 30
+        @test any(r -> get(r, :cancelling, false) == true, evs)
+        byid = Dict(r["id"] => r for r in call(s, "GET", "/api/runs"))
+        @test byid[b]["status"] == "cancelled" && byid[b]["seconds"] == 0
+        e = try call(s, "POST", "/api/runs/$a/cancel") catch e; e end
+        @test e isa S.ApiError && e.status == 409
+        @test isempty(S.runstore(s).cancelled) && !haskey(S.runstore(s).results, a)
+        # deleting a running run stops it too: the next one starts
+        c = call(s, "POST", "/api/runs", long)["id"]
+        wait_run(ch, c; until = r -> get(r, :phase, nothing) == "stepping")
+        call(s, "DELETE", "/api/runs/$c")
+        d = call(s, "POST", "/api/runs")["id"]
+        _, rec, _ = wait_run(ch, d; timeout = 60)
+        @test rec.status == "done"
+        # at most every PROGRESS_EVERY seconds, but the end always
+        p = S.RunProgress(s, S.runstore(s), "none")
+        p(0.1, 1.0); t1 = p.last
+        p(0.2, 2.0); @test p.last == t1
+        p(1.0, 10.0); @test p.last >= t1
     end
 
     @testset "another model clears the runs; the same one opened again keeps them" begin

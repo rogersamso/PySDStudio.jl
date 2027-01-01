@@ -5,7 +5,8 @@
 import { useCallback, useEffect } from "react";
 import { useProject } from "../store/project";
 import { inModal } from "../shell/shortcuts";
-import { startRun } from "./actions";
+import { cancelRun, startRun } from "./actions";
+import { buttonText } from "./progressText";
 import { runButtonState, useResults } from "./state";
 
 const keyOwners: object[] = [];
@@ -39,8 +40,15 @@ export function RunButton({ compact = false, showError = true }: { compact?: boo
       <button className="run-button" onClick={run} disabled={!hasProject} title="Run the model (Ctrl+Enter)"
         aria-busy={busy} data-testid="run-button">
         {busy ? <span className="run-spinner" aria-label="running" /> : <span className="run-icon" aria-hidden>▶</span>}
-        {!compact && <span>{busy ? "Running…" : "Run"}</span>}
+        {!compact && <span>{busy ? buttonText(runs) : "Run"}</span>}
       </button>
+      {busy && (() => {
+        const going = [...runs].reverse().find((r) => (r.status === "running" || r.status === "queued") && !r.cancelling);
+        return going && (
+          <button className="run-stop" onClick={() => void cancelRun(going.id)} title={`Cancel ${going.name}`}
+            aria-label="cancel run" data-testid="run-cancel">■</button>
+        );
+      })()}
       {error && showError && (
         <div className="run-error" role="alert" data-testid="run-error">
           <div className="run-error-head">

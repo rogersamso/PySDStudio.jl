@@ -39,6 +39,17 @@ export async function sliderRun(specs: SliderSpec[]): Promise<void> {
   }
 }
 
+/** Stop a queued or running run. */
+export async function cancelRun(id: string): Promise<void> {
+  try {
+    await api.cancelRun(id);
+  } catch (e) {
+    // (it ended meanwhile: nothing to stop)
+    if (!/nothing to cancel|no run|404|409/i.test((e as Error).message))
+      useProject.getState().setError(`Could not cancel the run: ${(e as Error).message}`);
+  }
+}
+
 /** Call on every runs change: finish pending slider replacements. */
 export function settleReplacements(): void {
   const runs = useProject.getState().runs;
@@ -48,7 +59,7 @@ export function settleReplacements(): void {
     if (r.status === "done" || r.status === "error") {
       pendingReplace.delete(nid);
       if (!useResults.getState().kept.includes(old)) void deleteRun(old);
-    }
+    } else if (r.status === "cancelled") pendingReplace.delete(nid);    // (the old run stays)
   }
 }
 

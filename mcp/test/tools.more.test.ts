@@ -5,10 +5,11 @@ import type { ChildProcess } from "node:child_process";
 import { connectClient, startMock, stopMock } from "./helpers.js";
 
 let mock: ChildProcess;
+let mockUrl: string;
 let c: Awaited<ReturnType<typeof connectClient>>;
 
 beforeAll(async () => {
-  ({ child: mock } = await startMock().then(async (m) => { c = await connectClient(m.url); return m; }));
+  ({ child: mock, url: mockUrl } = await startMock().then(async (m) => { c = await connectClient(m.url); return m; }));
 });
 afterAll(async () => { await c?.close(); stopMock(mock); });
 
@@ -102,6 +103,22 @@ describe("runs", () => {
     const json = JSON.parse(r.text.split("\n").at(-1)!);
     expect(Object.keys(json.series.cup_volume ?? {}).every((k) => k.includes("small"))).toBe(true);
     expect((await c.call("list_runs")).text).toMatch(/done/);
+  });
+
+  it("a run cancelled in the editor while run_model waits is reported as cancelled", async () => {
+    const waiting = c.call("run_model");
+    const headers = { Authorization: "Bearer test" };
+    let id: string | undefined;
+    for (let i = 0; i < 100 && !id; i++) {
+      const runs = await (await fetch(`${mockUrl}/api/runs`, { headers })).json() as { id: string; status: string }[];
+      id = runs.find((r) => r.status === "queued" || r.status === "running")?.id;
+      if (!id) await new Promise((res) => setTimeout(res, 5));
+    }
+    expect(id).toBeDefined();
+    expect((await fetch(`${mockUrl}/api/runs/${id}/cancel`, { method: "POST", headers })).status).toBe(200);
+    const r = await waiting;
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/was cancelled/);
   });
 
   it("a run that fails reports the error; the runs list shows it", async () => {

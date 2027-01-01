@@ -24,7 +24,9 @@
 .res-tabs button[aria-selected="true"] { background: var(--accent); color: white; }
 .res-tabs.small { margin: 6px 8px; align-self: flex-start; }
 
-.res-body { flex: 1; display: grid; grid-template-columns: 250px 1fr 270px; grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.res-body { position: relative; flex: 1; display: grid; grid-template-columns: 250px 1fr 270px; grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.res-col-resize { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; z-index: 2; touch-action: none; }
+.res-col-resize:hover { background: color-mix(in srgb, var(--accent) 25%, transparent); }
 .res-col { min-height: 0; min-width: 0; overflow: auto; }
 .res-left { border-right: 1px solid var(--line); }
 .res-right { border-left: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
@@ -51,6 +53,13 @@
 .res-status { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
 .res-status.done { background: var(--run-ok); }
 .res-status.error { background: var(--error); }
+.res-status.cancelled { background: none; border: 2px solid var(--muted); }
+.res-progress { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.res-bar { position: relative; width: 48px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--fg) 12%, transparent); overflow: hidden; flex: none; }
+.res-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--accent); transition: width 0.2s linear; }
+.res-stop { font-size: 9px; }
+.run-stop { margin-left: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 5px; padding: 2px 7px; font-size: 10px; cursor: pointer; }
+.run-stop:hover { border-color: var(--error); color: var(--error); }
 .res-status.queued, .res-status.running { background: none; border: 2px solid var(--accent); border-top-color: transparent; animation: res-spin 0.8s linear infinite; }
 .res-x { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 2px; }
 .res-x:hover { color: var(--error); }
@@ -70,6 +79,8 @@
 .res-elements { padding: 2px 8px 4px 34px; display: flex; flex-direction: column; gap: 3px; }
 .res-dim { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
 .res-dim-name { color: var(--muted); font-size: 11px; margin-right: 3px; }
+.res-dim-all { border: none; background: none; padding: 0 2px; font: inherit; font-size: 11px; color: var(--accent); cursor: pointer; text-decoration: underline; }
+.res-dim-all:disabled { color: var(--muted); cursor: default; text-decoration: none; }
 
 /* sliders */
 .res-sliders { padding: 0 10px 8px; display: flex; flex-direction: column; gap: 8px; overflow: auto; flex: 1; min-height: 0; }
