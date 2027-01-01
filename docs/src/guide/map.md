@@ -89,8 +89,34 @@ The Link tool is a quick way to write that dependency:
 A new flow's equation is `0`, so after a link it reads `0 + birth_rate`:
 select it and type the full equation.
 
+## Change the shape of arrows and pipes
+
 To bend an arrow, click it to select it and drag the small round handle
 that appears.
+
+An arrow can also go round things through points of its own:
+
+1. Click the arrow to select it.
+2. Double-click the arrow where it should pass. A filled dot appears there.
+3. Drag the dot to where you want it. Double-click the arrow again to add
+   more dots.
+
+To remove a dot, double-click it. When the last dot is gone, the arrow is a
+simple curve again with its round handle. The dots are kept relative to the
+two variables, so when you move either of them, or lay the map out again,
+the arrow keeps its shape, only stretched and turned.
+
+A pipe's shape can be changed too. Click the pipe to select its flow: every
+straight stretch without the valve on it shows a small bar. Drag a bar to
+move that stretch across; the stretches next to it get longer or shorter to
+follow. A stretch that goes into a stock slides along the stock's side and
+stops at its corner. To move the stretch with the valve on it, drag the
+valve (Alt+drag slides the valve along its pipe instead). When you move a
+stock or the valve on its own afterwards, the pipe is drawn again from
+scratch.
+
+Arrows can also be bent and given dots in a [lens](modules.md), and the
+map shows the same shape. Pipes can only be reshaped on the map.
 
 ## Draw a region
 
@@ -209,6 +235,37 @@ moved; Ctrl+Z shows the diagram exactly as it was drawn.
 ![An imported diagram as drawn: names overlap](../assets/guide/tidy-overlaps-before.png)
 
 ![The same diagram after Tidy overlaps](../assets/guide/tidy-overlaps-after.png)
+
+### Parameters: show, fade, hide or tuck them
+
+Parameters (constants such as `birth_rate = 0.03`) often fill a map with
+small pills and arrows. The Parameters button above the map changes how
+they are drawn:
+
+- **Show**: drawn like everything else (the default).
+- **Fade**: drawn faintly, their arrows too, so the stocks and flows stand
+  out.
+- **Hide**: not drawn at all, with their arrows. A parameter you select (in
+  the Inspector, with Find, or in the Problems tab) is still drawn. The
+  Inspector of a variable lists the parameters it uses, with their values,
+  under Uses: click one to select it.
+
+This choice belongs to your browser, not to the model: it isn't saved in
+the model's files, and it stays the same when you open another model. The
+button says "Parameters (faded)" or "Parameters (hidden)" so you don't
+forget it is on.
+
+**Tuck beside their users** moves each parameter close beside the variable
+that uses it, on the side away from that variable's other arrows and clear
+of the other symbols. It moves:
+
+- with a region selected: the parameters of that region;
+- with variables selected: the selected parameters and the ones the
+  selected variables use;
+- with nothing selected: every parameter.
+
+A parameter that nothing in its own region uses stays where it is. Ctrl+Z
+undoes the tucking in one step.
 
 ## Rename a variable
 
@@ -418,8 +475,10 @@ The map works with fingers alone (a tablet with no keyboard and no mouse):
 | Tap (Stock, Auxiliary, Parameter, Lookup, Initial, Data tool) | Add one there |
 | Drag (Flow, Link or Region tool) | Draw, as with the mouse |
 | Tap a link, then drag its handle | Bend the link |
+| Tap a link, then double-tap it | Add a point the link passes through (double-tap a point to remove it) |
+| Tap a pipe, then drag one of its bars | Move that stretch of the pipe |
 
-Pills, valves, clouds, pipes, links, ports and the bend handle have larger
+Pills, valves, clouds, pipes, links, ports and the handles of arrows have larger
 touch targets when the screen is a touch screen, and the overview map is
 smaller to leave room. Long-press works only with the Select tool, so it
 never gets in the way of drawing.

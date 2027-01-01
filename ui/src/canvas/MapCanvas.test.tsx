@@ -24,7 +24,7 @@ let hit: (x: number, y: number) => Element | null = () => null;
 beforeEach(() => {
   vi.resetAllMocks();
   useTool.setState({ tool: "select" });
-  useCanvas.setState({ editing: null, placed: {}, searchOpen: false, timeIndex: null, flyTo: null, camera: null, tidyAfterImport: false });
+  useCanvas.setState({ editing: null, placed: {}, searchOpen: false, timeIndex: null, flyTo: null, camera: null, tidyAfterImport: false, params: "shown" });
   document.elementFromPoint = (x: number, y: number) => hit(x, y);
   hit = () => null;
   clearSeriesCache();
@@ -506,6 +506,93 @@ describe("MapCanvas links and menus", () => {
     pointer(window, "pointerup", { clientX: 200, clientY: 300 });
     await vi.waitFor(() => expect(calls.length).toBe(1));
     expect(calls[0][0]).toMatchObject({ op: "layout", set: { links: { "room_temperature->heat_loss_to_room": {} } } });
+  });
+
+  it("a selected link: double-click adds a point it passes through; double-click a point removes it", async () => {
+    const { container } = await renderMap("teacup");
+    const key = "room_temperature->heat_loss_to_room";
+    const sel = () => container.querySelector(`.react-flow__edge[data-id="link:${key}"]`)!;
+    fireEvent.click(sel());
+    await vi.waitFor(() => expect(container.querySelector(".sf-bend-handle")).toBeTruthy());
+    fireEvent.doubleClick(sel().querySelector(".react-flow__edge-interaction")!, { clientX: 300, clientY: 200 });
+    await vi.waitFor(() => expect(calls.length).toBe(1));
+    const set = (calls[0][0] as Extract<Op, { op: "layout" }>).set.links![key]!;
+    expect(set.via).toHaveLength(1);
+    expect(typeof set.via![0].t).toBe("number");
+    // the layout saved: the bend handle gives way to the point's handle
+    const p = useProject.getState().project!;
+    act(() => useProject.getState().load({ ...p, layout: { ...p.layout, links: { ...p.layout.links, [key]: { bend: 0.18, via: [{ t: 0.5, n: 0.2 }, { t: 0.8, n: 0.1 }] } } } }));
+    await vi.waitFor(() => expect(container.querySelector(".sf-bend-handle")).toBeNull());
+    fireEvent.click(sel());
+    const handles = await vi.waitFor(() => { const h = screen.getAllByTestId("link-via-handle"); expect(h).toHaveLength(2); return h; });
+    expect(container.querySelector(".sf-bend-handle")).toBeNull();
+    // drag the first point
+    (handles[0] as unknown as { setPointerCapture: () => void }).setPointerCapture = () => {};
+    pointer(handles[0], "pointerdown", { clientX: 10, clientY: 10 });
+    pointer(window, "pointermove", { clientX: 120, clientY: 90 });
+    pointer(window, "pointerup", { clientX: 120, clientY: 90 });
+    await vi.waitFor(() => expect(calls.length).toBe(2));
+    const moved = (calls[1][0] as Extract<Op, { op: "layout" }>).set.links![key]!.via!;
+    expect(moved).toHaveLength(2);
+    expect(moved[1]).toEqual({ t: 0.8, n: 0.1 });
+    expect(moved[0]).not.toEqual({ t: 0.5, n: 0.2 });
+    await act(async () => {});                 // the send settled (the store still has the two points)
+    fireEvent.doubleClick(screen.getAllByTestId("link-via-handle")[1]);
+    await vi.waitFor(() => expect(calls.length).toBe(3));
+    expect((calls[2][0] as Extract<Op, { op: "layout" }>).set.links![key]).toEqual({ bend: 0.18, via: [{ t: 0.5, n: 0.2 }] });
+  });
+
+  it("a selected pipe: drag one of its segments across", async () => {
+    const { container } = await renderMap("teacup");
+    const p = useProject.getState().project!;
+    const route = [{ x: 420, y: 250 }, { x: 500, y: 250 }, { x: 500, y: 230 }, { x: 830, y: 230 }];   // (tanks measure 120×60 here)
+    act(() => {
+      useProject.getState().load({ ...p, layout: { ...p.layout, flows: { heat_loss_to_room: { points: route } } } });
+      useProject.getState().select(["heat_loss_to_room"]);
+    });
+    const hs = await vi.waitFor(() => { const h = screen.getAllByTestId("pipe-segment-handle"); expect(h).toHaveLength(2); return h; });
+    expect(hs[0].getAttribute("class")).toContain("move-y");
+    expect(hs[1].getAttribute("class")).toContain("move-x");
+    (hs[0] as unknown as { setPointerCapture: () => void }).setPointerCapture = () => {};
+    pointer(hs[0], "pointerdown", { clientX: 10, clientY: 10 });
+    pointer(window, "pointermove", { clientX: 10, clientY: 2000 });
+    pointer(window, "pointerup", { clientX: 10, clientY: 2000 });
+    await vi.waitFor(() => expect(calls.length).toBe(1));
+    const pts = (calls[0][0] as Extract<Op, { op: "layout" }>).set.flows!.heat_loss_to_room!.points;
+    // the first stretch moved down to the tank's bottom corner (less 4), the rest kept
+    expect(pts[0]).toEqual({ x: 420, y: 256 });
+    expect(pts[1]).toEqual({ x: 500, y: 256 });
+    expect(pts.slice(2)).toEqual(route.slice(2));
+    void container;
+  });
+
+  it("Parameters: show, fade or hide them; tuck them beside their users", async () => {
+    const { getByText, node } = await renderMap("teacup");
+    const open = () => { fireEvent.click(getByText(/^Parameters/)); return within(screen.getByRole("menu", { name: "Parameters" })); };
+    const m = open();
+    expect(m.getAllByRole("menuitemradio").map((b) => [b.textContent, b.getAttribute("aria-checked")]))
+      .toEqual([["● Show", "true"], ["○ Fade", "false"], ["○ Hide", "false"]]);
+    fireEvent.click(m.getByText("○ Fade"));
+    await vi.waitFor(() => expect(node("room_temperature").querySelector(".ghost")).toBeTruthy());
+    expect(getByText("Parameters (faded)")).toBeTruthy();
+    fireEvent.click(open().getByText("○ Hide"));
+    await vi.waitFor(() => expect(node("room_temperature")).toBeNull());
+    expect(node("cooling_effect")).toBeTruthy();
+    expect(localStorage.getItem("pysdstudio-params")).toBe("hidden");
+    // a selected parameter is drawn
+    act(() => useProject.getState().select(["room_temperature"]));
+    await vi.waitFor(() => expect(node("room_temperature")).toBeTruthy());
+    act(() => useProject.getState().select([]));
+    fireEvent.click(open().getByText("Tuck all beside their users"));
+    await vi.waitFor(() => expect(calls.length).toBe(1));
+    const op = calls[0][0] as Extract<Op, { op: "layout" }>;
+    expect(op.auto).toBeUndefined();
+    expect(Object.keys(op.set.nodes!).sort()).toEqual(["characteristic_time", "room_temperature"]);
+    await screen.findByText(/Tucked 2 parameters/);
+    // for a selected variable: the parameters it uses
+    act(() => useProject.getState().select(["heat_loss_to_room"]));
+    expect(open().getByText("Tuck 2 beside their users")).toBeTruthy();
+    localStorage.removeItem("pysdstudio-params");
   });
 
   it("a press elsewhere closes a node's menu", async () => {

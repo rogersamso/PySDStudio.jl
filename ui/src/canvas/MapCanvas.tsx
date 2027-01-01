@@ -21,6 +21,7 @@ import { Navigator } from "./Navigator";
 import { useCanvasKeys } from "./keys";
 import { autoLayoutScope, layoutScopeOf, type LayoutScope } from "./tidy";
 import { scopeOf, tidyOverlaps, type OverlapScope } from "./tidyOverlaps";
+import { tuckParameters, tuckScope } from "./params";
 import { perf } from "./perf";
 import { BUNDLE_ZOOM, descendants, FULL_ZOOM, isModule } from "./hierarchy";
 import { fmt, useRunViewSync } from "./runView";
@@ -137,6 +138,7 @@ function MapInner() {
   // intermediate zoom: links between regions bundled, one thick line per pair (?nobundle: never)
   const bundle = useViewportStore((s) => s.transform[2] >= FULL_ZOOM && s.transform[2] < BUNDLE_ZOOM) && !DEBUG.has("nobundle");
   const motion = useCanvas((s) => s.motion);
+  const paramView = useCanvas((s) => s.params);
   // the minimap: the user's switch, and hidden while the whole model is in view (it would only cover it)
   const minimapOn = useCanvas((s) => s.minimap);
   const bounds = useMemo(() => (project && scene ? modelBounds(project, scene.regionBoxes.values(), pos) : null), [project, scene, pos]);
@@ -188,11 +190,11 @@ function MapInner() {
     const t0 = performance.now();
     const r = builder.current.build({
       project, vars, pos, selection: selSet, level: null, expanded, scene, withRegions: true,
-      regionVisible: visibleRegions ? (k) => visibleRegions.has(k) : undefined, bundle,
+      regionVisible: visibleRegions ? (k) => visibleRegions.has(k) : undefined, bundle, params: paramView,
     });
     perf.record("build", performance.now() - t0, r.nodes.length + r.edges.length);
     return r;
-  }, [project, vars, pos, scene, selSet, expanded, visibleRegions, bundle]);
+  }, [project, vars, pos, scene, selSet, expanded, visibleRegions, bundle, paramView]);
 
   const [nodes, setNodes] = useState<MapNode[]>([]);
   const lastBuilt = useRef(new Map<string, MapNode>());   // the builder's nodes last time (it reuses unchanged ones)
@@ -708,6 +710,31 @@ function MapInner() {
     if (scope && "ids" in scope) items.push({ label: `Selection (${scope.ids.length} variables)`, onSelect: () => layoutAndFit(scope) });
     setMenu({ at: { x: b.left - r.left, y: b.top - r.top - 8 }, title: "Auto layout", items });
   };
+  const paramMenu = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const el = wrapper.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect(), b = e.currentTarget.getBoundingClientRect();
+    const set = useCanvas.getState().setParams;
+    const s = useProject.getState();
+    const ids = builder.current.scene ? tuckScope(s.selection, s.vars, builder.current.scene.regionOfVar) : undefined;
+    const tuck = () => {
+      const st = useProject.getState();
+      if (!st.project) return;
+      const nodesSet = tuckParameters(st.project, st.vars, pos, ids);
+      const n = Object.keys(nodesSet).length;
+      if (!n) { say("No parameter to tuck: each one needs a variable in its own region that uses it"); return; }
+      void st.send([{ op: "layout", set: { nodes: nodesSet } }])
+        .then(() => say(`Tucked ${n} parameter${n === 1 ? "" : "s"} beside the variables that use them (Ctrl+Z undoes)`));
+    };
+    const items: MenuItem[] = [
+      { label: "Show", checked: paramView === "shown", onSelect: () => set("shown") },
+      { label: "Fade", hint: "Parameters and their arrows drawn faintly", checked: paramView === "faded", onSelect: () => set("faded") },
+      { label: "Hide", hint: "Parameters and their arrows not drawn (a selected one still is); the inspector lists the ones a variable uses", checked: paramView === "hidden", onSelect: () => set("hidden") },
+      { label: ids === undefined ? "Tuck all beside their users" : `Tuck ${ids.length} beside their users`,
+        hint: "Move each parameter close beside the variable that uses it (Ctrl+Z undoes)", onSelect: tuck },
+    ];
+    setMenu({ at: { x: b.left - r.left, y: b.top - r.top - 8 }, title: "Parameters", items });
+  };
   const tidyApart = () => {
     const s = useProject.getState();
     const scope = scopeOf(s.selection, s.vars);
@@ -777,6 +804,8 @@ function MapInner() {
         <button className={"sf-motion" + (motion ? "" : " off")} onClick={() => useCanvas.getState().setMotion(!motion)}
           title={motion ? "Flows are animated: click to stop" : "Animate the flows"} aria-pressed={motion}>≋</button>
         <button onClick={autoMenu} aria-haspopup="menu" title="Lay out the whole map, the selected region or the selection again (Ctrl+Z undoes)">Auto layout</button>
+        <button className={"sf-params-btn" + (paramView === "shown" ? "" : " " + paramView)} onClick={paramMenu} aria-haspopup="menu"
+          title="Show, fade or hide the parameters, or tuck them beside the variables that use them">Parameters{paramView === "shown" ? "" : paramView === "faded" ? " (faded)" : " (hidden)"}</button>
         <button onClick={tidyApart} title="Move the overlapping variables of the selection, or of the selected region, apart: as little as possible, keeping the layout">Tidy overlaps</button>
       </div>
       {runData && runData.time.length > 1 && !collapsed && <TimeBar time={runData.time} />}

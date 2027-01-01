@@ -8,6 +8,7 @@ import {
   type FlowEnds,
 } from "./model";
 import { buildHierarchy, isModule, type Hierarchy } from "./hierarchy";
+import { isParameter, type ParamView } from "./params";
 import { bounds, CLOUD, DEFAULT_BEND, directionAt, nodeSize, pipeRoute, type Rect } from "./geometry";
 
 export const REGION_PAD = 28;
@@ -159,12 +160,16 @@ export interface BuildOptions {
   regionVisible?: (key: string) => boolean;
   /** node data scope (lens views) */
   scope?: string;
-  /** lens views keep links read-only for bends (positions are not the map's) */
+  /** false: links can't be bent or reshaped (bends and via points are relative to the two ends, so
+   *  they can be edited in a lens view as well as on the map) */
   editableBends?: boolean;
   /** intermediate zoom: information links between regions drawn as one thick bundle per pair of
    *  regions or modules (the two sides' outermost distinct regions, see bundleEnds), with how many
    *  links it stands for; links of the selected variables stay drawn one by one */
   bundle?: boolean;
+  /** parameters: faded (drawn like ghosts, their links too) or hidden (with their links; a selected
+   *  one is still drawn) */
+  params?: ParamView;
 }
 
 /** The pair of regions a link from region `a` to region `b` is bundled between: their ancestors just
@@ -247,7 +252,9 @@ export class SceneBuilder {
       return leaf;
     };
     const rv = o.regionVisible;
-    const included = (id: string) => (!o.only || o.only.has(id)) && !!pos(id) &&
+    const paramHidden = (id: string) => o.params === "hidden" && !selection.has(id) && isParameter(vars.get(id));
+    const paramFaded = (id: string) => o.params === "faded" && isParameter(vars.get(id));
+    const included = (id: string) => (!o.only || o.only.has(id)) && !!pos(id) && !paramHidden(id) &&
       (!rv || rv(scene.regionOfVar.get(id) ?? ""));
     const nodes: MapNode[] = [];
     const edges: MapEdge[] = [];
@@ -333,7 +340,7 @@ export class SceneBuilder {
       const type = v.kind === "stock" ? "stock" : v.kind === "flow" ? "flow" : "var";
       const data: VarNode["data"] = { v };
       if (o.scope) data.scope = o.scope;
-      if (o.ghost?.(v.id)) data.ghost = true;
+      if (o.ghost?.(v.id) || paramFaded(v.id)) data.ghost = true;
       if (v.kind === "flow") data.angle = valveAngle(v.id, scene, vars, pos, L);
       const n: VarNode = {
         id: v.id, type, position: { x: xy.x, y: xy.y }, selected: selection.has(v.id), data,
@@ -365,7 +372,7 @@ export class SceneBuilder {
       const dst = e.sink && included(e.sink) ? e.sink : cloudNodeId(f, "sink");
       const pe: PipeEdge = {
         id: `pipe:${f}`, type: "pipe", source: src, target: dst, selected: selection.has(f),
-        data: { flow: f, points: o.only ? undefined : L.flows[f]?.points }, zIndex: 0,
+        data: { flow: f, points: o.only ? undefined : L.flows[f]?.points, ...(o.only ? {} : { editable: true }) }, zIndex: 0,
       };
       edges.push(this.reuseEdge(pe));
     }
@@ -399,15 +406,19 @@ export class SceneBuilder {
       if (!o.bundle && !included(v.id)) continue;
       for (const l of infoLinksInto(v, vars)) {
         if (o.withRegions && isConnection(l.from, l.to)) continue;
+        if (paramHidden(l.from)) continue;
         // (every link counts, drawn or not: a bundle stands for them all, whatever is in view)
         const pair = bundleOf(l.from, l.to);
         if (pair) { bundled.push(pair); continue; }
         if (!included(v.id) || !included(l.from)) continue;
         const key = linkKey(l.from, l.to);
+        const via = L.links[key]?.via;
         const le: LinkEdge = {
           id: `link:${key}`, type: "link", source: l.from, target: l.to,
           data: {
-            key, bend: L.links[key]?.bend ?? defaultBend(l.from, l.to, vars), ghost: !!(o.ghost?.(l.from) || o.ghost?.(l.to)),
+            key, bend: L.links[key]?.bend ?? defaultBend(l.from, l.to, vars),
+            ...(via?.length ? { via } : {}),
+            ghost: !!(o.ghost?.(l.from) || o.ghost?.(l.to) || paramFaded(l.from)),
             editable: o.editableBends !== false,
             cross: o.withRegions && scene.regionOfVar.get(l.from) !== scene.regionOfVar.get(l.to),
             hl: selection.has(l.from) || selection.has(l.to),

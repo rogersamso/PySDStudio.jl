@@ -2,7 +2,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { menuPosition, type Pt } from "./touch";
 
-export interface MenuItem { label: string; onSelect: () => void; danger?: boolean; hint?: string }
+/** `checked`: one of a set of choices, the current one (true) or not (false) */
+export interface MenuItem { label: string; onSelect: () => void; danger?: boolean; hint?: string; checked?: boolean }
 
 export interface MenuState { at: Pt; title: string; items: MenuItem[] }
 
@@ -31,8 +32,9 @@ export function NodeMenu({ menu, onClose }: { menu: MenuState; onClose: () => vo
       onContextMenu={(e) => e.preventDefault()}>
       <div className="sf-node-menu-title">{menu.title}</div>
       {menu.items.map((it) => (
-        <button key={it.label} role="menuitem" className={it.danger ? "danger" : undefined} title={it.hint}
-          onClick={() => { onClose(); it.onSelect(); }}>{it.label}</button>
+        <button key={it.label} role={it.checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={it.checked}
+          className={it.danger ? "danger" : undefined} title={it.hint}
+          onClick={() => { onClose(); it.onSelect(); }}>{it.checked === undefined ? "" : it.checked ? "● " : "○ "}{it.label}</button>
       ))}
     </div>
   );

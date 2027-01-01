@@ -171,7 +171,12 @@ export interface NodeLayout extends Point {
   labelPos?: "top" | "bottom" | "left" | "right" | "center";
 }
 export interface FlowLayout { points: Point[] }
-export interface LinkLayout { bend: number }
+/** A point a link passes through, relative to its two ends: `t` along the line from the source's
+ *  centre to the target's (0 = source, 1 = target), `n` to its left, both as fractions of that
+ *  line's length. The link keeps its shape when either end moves. */
+export interface Via { t: number; n: number }
+/** `via`: points the link passes through, in order (then `bend` is not used). */
+export interface LinkLayout { bend: number; via?: Via[] }
 export interface Region extends Point {
   w: number; h: number; title: string; collapsed?: boolean; color?: string;
   /** key of the enclosing region: a module region "group:<path>" (nested modules nest too) */

@@ -121,7 +121,8 @@ mymodel/
   (`<component>_<name>`). The layout is one `stock_flow` `<view>`: stocks
   top-left + `width`/`height` (as the import's reader reads them), flows with
   `<pts>` from source to sink, auxiliaries at their centre, `<connector>`s
-  from `deps` (not a stock's flows) with `angle` = chord + 2·atan(bend), the
+  from `deps` (not a stock's flows) with `angle` = chord + 2·atan(bend) (a
+  link with `via` points: the arc through its middle point), the
   regions as `<group>`s; everything shifted to start at (40, 40).
 - Names: the variable's `title` when it is the same name (`Teacup
   Temperature`), else its name; spaces as `_` in equations, quotes when
@@ -307,7 +308,10 @@ interface Layout {
 interface Point { x: number; y: number }
 interface NodeLayout extends Point { w?: number; h?: number; region?: string; labelPos?: "top"|"bottom"|"left"|"right"|"center" }
 interface FlowLayout { points: Point[] }   // pipe polyline (valve at the middle); ends attach to stocks/clouds
-interface LinkLayout { bend: number }      // -1..1
+interface LinkLayout { bend: number; via?: Via[] }  // bend -1..1; via: points it passes through, in order
+interface Via { t: number; n: number }     // relative to the link's ends: t along the line from the source's
+                                           // centre to the target's (0..1), n to its left, both in that
+                                           // line's lengths; the link is a smooth curve through them
 interface Region extends Point { w: number; h: number; title: string; collapsed?: boolean; color?: string; parent?: string }
 ```
 
