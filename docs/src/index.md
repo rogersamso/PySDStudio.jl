@@ -8,9 +8,10 @@ can read, diff, version and run without the editor.
 
 ![PySDStudio: the teacup model after a run, with the stock filled to its current level, the flow drawn as a ribbon, the inspector on the right and the results below](assets/hero.png)
 
-!!! note "Early development"
-    PySDStudio is under active development. The first release is planned
-    for January 2027.
+!!! note "A young project"
+    PySDStudio 0.1.0, the first release, came out in January 2027. It is
+    still young: its interfaces may change between 0.x releases (see the
+    [news](https://github.com/rogersamso/PySDStudio.jl/blob/main/NEWS.md)).
 
 ## Quickstart
 
