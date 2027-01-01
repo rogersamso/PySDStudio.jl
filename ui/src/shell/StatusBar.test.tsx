@@ -102,7 +102,12 @@ describe("StatusBar", () => {
     fireEvent.change(m, { target: { value: "slate" } });
     expect(document.documentElement.dataset.palette).toBe("slate");
     expect(m.value).toBe("slate");
-    act(() => useTheme.getState().setPalette("plum"));
+    // a theme of one's own comes last, under its name
+    act(() => useTheme.getState().setCustom({ name: "Mine", light: {}, dark: {}, problems: [] }));
+    expect([...m.options].at(-1)!.textContent).toBe("Mine");
+    fireEvent.change(m, { target: { value: "custom" } });
+    expect(document.documentElement.dataset.palette).toBe("custom");
+    act(() => { useTheme.getState().setCustom(null); useTheme.getState().setPalette("plum"); });
   });
 
   it("counts variables, the selection, the tool and diagnostics; opens the diagnostics tab", () => {

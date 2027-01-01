@@ -16,6 +16,7 @@ const GUIDE = [
     "Import and export" => "guide/import-export.md",
     "AI assistants" => "guide/ai-assistants.md",
     "Keyboard shortcuts" => "guide/shortcuts.md",
+    "Your own colours" => "guide/themes.md",
 ]
 const guide = filter(GUIDE) do (title, file)
     isfile(joinpath(@__DIR__, "src", file)) && return true

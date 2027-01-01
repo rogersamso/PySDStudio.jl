@@ -34,6 +34,7 @@ include("mtksource.jl")    # MTK models edited in their own code: source map, ed
 include("files.jl")        # uploads into a workspace, the project as a .zip
 include("xmile.jl")        # the project as an XMILE 1.0 file (export)
 include("mtkexport.jl")    # the project as ModelingToolkit code (export, PySD.jl's write_mtk)
+include("theme.jl")        # a theme of one's own: a TOML file of colours
 # HTTP
 include("server.jl")       # routes, auth, SSE, static UI; studio()
 include("assets.jl")       # where the built UI and the MCP server come from (release artifact)

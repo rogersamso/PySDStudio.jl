@@ -15,6 +15,7 @@ import { StatusBar } from "./shell/StatusBar";
 import { ConversionNotice, ReadOnlyBanner } from "./shell/ReadOnlyBanner";
 import { installLayout, useLayout } from "./shell/layout";
 import { installModelSwitch } from "./shell/modelSwitch";
+import { loadCustomTheme } from "./shell/theme";
 import "./index.css";
 
 export default function App() {
@@ -27,6 +28,7 @@ export default function App() {
   const sideHidden = focus || sideCollapsed;
   useEffect(() => installLayout(), []);
   useEffect(() => installModelSwitch(), []);
+  useEffect(() => { void loadCustomTheme(); }, []);
   // the map measures its box with a ResizeObserver; a resize event also tells anything that
   // only listens to the window (plots) that the space changed
   useEffect(() => {

@@ -18,6 +18,10 @@ What changes for you in each release of PySDStudio. The newest release comes fir
   default).
 - **all** and **none** on each dimension of an array in the variables list
   turn all its elements on or off at once.
+- Colours of your own: a `theme.toml` in `~/.pysdstudio`, or
+  `studio(theme = "…")`, with a `[light]` and a `[dark]` table of colours,
+  shows in the colours menu under its own name. See
+  [Your own colours](https://rogersamso.github.io/PySDStudio.jl/dev/guide/themes/).
 
 ### Changed
 

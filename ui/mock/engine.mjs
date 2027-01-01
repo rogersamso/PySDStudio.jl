@@ -621,6 +621,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { path: dir, entries });
     }
     if (p === "/api/functions") return send(res, 200, FUNCTIONS);
+    if (p === "/api/theme") return send(res, 200, { theme: null });
     if (p === "/api/runs" && req.method === "POST") return send(res, 200, { id: fakeRun(json) });
     if (p === "/api/runs") return send(res, 200, runs.map((r) => ({ ...r, time: undefined, data: undefined })));
     const x = /^\/api\/runs\/([^/]+)\/export$/.exec(p);

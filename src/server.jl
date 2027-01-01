@@ -387,7 +387,9 @@ so the first run of your model is quicker. Files uploaded from the browser (a ta
 this engine) go into `workspace` (default `~/.pysdstudio/uploads`), each upload in a folder of
 its own; `upload_limit` is the largest file accepted, in bytes (default 100 MiB). In a script (`wait`) it serves until interrupted; in the REPL it
 returns the server ([`stop_studio`](@ref) stops it). The web interface comes from
-[`find_ui`](@ref): an installed release downloads it on its first start.
+[`find_ui`](@ref): an installed release downloads it on its first start. `theme` is a TOML file
+of colours shown as a palette of its own (default `~/.pysdstudio/theme.toml`, when there is one;
+see [`read_theme`](@ref)).
 
 ```julia
 using PySDStudio
@@ -398,11 +400,14 @@ function studio(; port::Integer = 8765, open::Bool = true, path = nothing, host:
                 wait::Bool = !isinteractive(), token::AbstractString = randstring(RandomDevice(), 40),
                 warmup::Bool = true, workspace::AbstractString = default_workspace(),
                 upload_limit::Integer = DEFAULT_UPLOAD_LIMIT,
-                info_file::Union{Nothing,AbstractString} = joinpath(homedir(), ".pysdstudio", "server.json"))
+                info_file::Union{Nothing,AbstractString} = joinpath(homedir(), ".pysdstudio", "server.json"),
+                theme::Union{Nothing,AbstractString} = nothing)
     _advise_threads()
     _advise_packages()
     s = session()
     s.token = token
+    theme === nothing ? delete!(s.cache, "theme") : (s.cache["theme"] = abspath(expanduser(theme)))
+    _advise_theme(theme_file(s))
     configure_files!(s; workspace, upload_limit)
     if path !== nothing
         set_project!(s, open_project(expanduser(path)))

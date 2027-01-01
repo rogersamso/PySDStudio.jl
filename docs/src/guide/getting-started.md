@@ -28,7 +28,8 @@ The **colours** menu next to it picks the palette, in light and dark alike:
 (green stocks, amber flows) or *Slate* (graphite and sky blue, quiet for
 papers and slides). The browser remembers it too. The colours of the kinds
 of variables (parameters, lookups, data), of errors and of the plotted
-lines are the same in every palette.
+lines are the same in every palette. You can also add colours of your own:
+see [Your own colours](themes.md).
 
 ## Install
 
@@ -60,7 +61,7 @@ dimensions for arrays):
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.12")
+Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.13")
 Pkg.add(url = "https://github.com/rogersamso/PySDStudio.jl", rev = "v0.1.0")
 Pkg.add(["Unitful", "DimensionalData"])
 ```
@@ -70,7 +71,7 @@ with arrays), in the editor as without it, so those two must be in the same
 Julia environment. `studio()` warns, with the command that adds them, when
 they aren't.
 
-`rev = "v0.14.12"` and `rev = "v0.1.0"` pick the releases; leave them out
+`rev = "v0.14.13"` and `rev = "v0.1.0"` pick the releases; leave them out
 for the newest development versions, which may be less stable.
 
 The first `using PySDStudio` takes a few minutes: Julia compiles the
@@ -202,7 +203,7 @@ Then, once, in Python:
 import juliapkg
 
 juliapkg.add("PySD", "d7e3e0f0-7a2b-4e3a-9c1d-5a6b8c9d0e1f",
-             url="https://github.com/SDXorg/PySD.jl", rev="v0.14.12")
+             url="https://github.com/SDXorg/PySD.jl", rev="v0.14.13")
 juliapkg.add("PySDStudio", "c6231aea-900a-465d-be3c-1ae463784080",
              url="https://github.com/rogersamso/PySDStudio.jl", rev="v0.1.0")
 juliapkg.add("Unitful", "1986cc42-f94f-5a68-af5c-568840ba703d")
