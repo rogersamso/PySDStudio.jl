@@ -345,6 +345,32 @@ function _advise_threads(advice = thread_advice())
     return true
 end
 
+"""
+    MODEL_PACKAGES
+
+The packages a PySD.jl model's files load besides PySD (`using PySD, Unitful`,
+`using DimensionalData: Dim`; the engine loads every model with them): they
+must be in the Julia environment the editor runs in, as PySD.jl is.
+"""
+const MODEL_PACKAGES = ("Unitful", "DimensionalData")
+
+"""
+    missing_model_packages(find = Base.find_package) -> Vector{String}
+
+The [`MODEL_PACKAGES`](@ref) the active Julia environment can't load: installed
+only as dependencies of PySD.jl, a package can't be loaded by name.
+"""
+missing_model_packages(find = Base.find_package) = String[p for p in MODEL_PACKAGES if find(p) === nothing]
+
+# warn at the start, with the command that adds them: without them no model opens, builds or runs
+function _advise_packages(missing = missing_model_packages())
+    isempty(missing) && return false
+    @warn "Models load $(join(missing, " and ")), which this Julia environment can't load: models won't " *
+          "open, build or run. Add $(length(missing) == 1 ? "it" : "them") to the environment: " *
+          "using Pkg; Pkg.add([$(join(repr.(missing), ", "))])"
+    return true
+end
+
 # ---------------------------------------------------------------------------
 # starting
 
@@ -374,6 +400,7 @@ function studio(; port::Integer = 8765, open::Bool = true, path = nothing, host:
                 upload_limit::Integer = DEFAULT_UPLOAD_LIMIT,
                 info_file::Union{Nothing,AbstractString} = joinpath(homedir(), ".pysdstudio", "server.json"))
     _advise_threads()
+    _advise_packages()
     s = session()
     s.token = token
     configure_files!(s; workspace, upload_limit)

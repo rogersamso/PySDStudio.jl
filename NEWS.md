@@ -14,9 +14,10 @@ started from Julia with `studio()`.
   ready-built editor is downloaded once, on the first `studio()`, and checked
   against the checksum recorded in the release. No Node.js, no npm.
 - PySD.jl and PySDStudio are installed from GitHub until they are in Julia's
-  General registry (see the
+  General registry, with Unitful and DimensionalData, which every model
+  loads: `studio()` warns, with the command, when they are missing. See the
   [Getting started](https://rogersamso.github.io/PySDStudio.jl/dev/guide/getting-started/)
-  guide).
+  guide.
 - Importing `.mdl` and XMILE models needs Python with PySD 3.15 or later.
 - From Python, juliapkg installs Julia and both packages, and starts the editor
   as its own program (see
