@@ -75,3 +75,6 @@ started from Julia with `studio()`.
 ### Known limitations
 
 - One model is open at a time in an editor.
+- On Julia 1.11, opening a model prints `WARNING: using PySD.Model in module
+  StudioModel conflicts with an existing identifier`. It is harmless, and
+  Julia 1.12 doesn't print it.
