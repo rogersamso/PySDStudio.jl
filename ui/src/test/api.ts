@@ -41,6 +41,8 @@ export const api = {
   runInfo: vi.fn(async (_id: string): Promise<never> => { throw new Error("not set"); }),
   series: vi.fn(async (_id: string, _ids: string[]) => ({ time: [] as number[], series: {} })),
   deleteRun: vi.fn(async (_id: string) => ({ ok: true })),
+  cancelRun: vi.fn(async (_id: string) => ({ status: "running" as const })),
+  theme: vi.fn(async () => ({ theme: null })),
   exportUrl: (id: string, format: string, layout?: string) =>
     `/api/runs/${id}/export?format=${format}${layout ? `&layout=${layout}` : ""}&token=t`,
   filesInfo: vi.fn(async () => ({ workspace: "/home/u/.pysdstudio/uploads", limit: 100 * 2 ** 20,

@@ -219,7 +219,7 @@ step says who does it.
    ```julia
    using Pkg
    Pkg.activate(temp = true)
-   Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.12")
+   Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.13")
    Pkg.add(url = "https://github.com/rogersamso/PySDStudio.jl", rev = "v0.1.0")
    Pkg.add(["Unitful", "DimensionalData"])
    using PySDStudio

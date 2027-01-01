@@ -50,6 +50,8 @@ async function upload<T>(path: string, body: Blob): Promise<T> {
 /** What an upload answers: the batch (one folder of the workspace per upload), the files written in it. */
 export interface UploadAnswer { batch: string | null; folder: string; files: string[]; skipped: string[] }
 export interface FilesInfo { workspace: string; limit: number; extensions: string[] }
+/** A theme of one's own (studio(theme = …), ~/.pysdstudio/theme.toml): colours by CSS variable name. */
+export interface CustomTheme { name: string; light: Record<string, string>; dark: Record<string, string>; problems: string[] }
 /** A note of an XMILE export: what couldn't be written (warning), or how something was written (info). */
 export interface XmileNote { severity: "warning" | "info"; message: string; variable?: string }
 /** What an XMILE export answers: the file's text (a download) or where it was written (saved). */
@@ -86,9 +88,12 @@ export const api = {
   runInfo: (id: string) => call<RunRecord & RunVariables>("GET", `/api/runs/${id}`),
   series: (id: string, ids: string[]) => call<Series>("POST", `/api/runs/${id}/series`, { ids }),
   deleteRun: (id: string) => call<{ ok: boolean }>("DELETE", `/api/runs/${id}`),
+  /** Stop a queued or running run: "cancelled" at once (queued), "running" until it stops. */
+  cancelRun: (id: string) => call<{ status: "cancelled" | "running" }>("POST", `/api/runs/${id}/cancel`),
   exportUrl: (id: string, format: "csv" | "xlsx", layout?: "wide" | "long") =>
     `/api/runs/${id}/export?format=${format}${layout ? `&layout=${layout}` : ""}&token=${encodeURIComponent(token())}`,
   filesInfo: () => call<FilesInfo>("GET", "/api/files/info"),
+  theme: () => call<{ theme: CustomTheme | null; error?: string }>("GET", "/api/theme"),
   /** Upload one file (`name`: its path in a folder upload) into `batch` (a new one when absent), or a
    *  data file into the open project's folder (`into: "project"`, an uploaded project only). */
   upload: (file: Blob, name: string, opts: { batch?: string; into?: "project" } = {}) =>

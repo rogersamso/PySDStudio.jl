@@ -17,6 +17,14 @@ PySDStudio.stop_studio
 PySDStudio.warmup
 ```
 
+## Your own colours
+
+A theme file of one's own (see [Your own colours](../guide/themes.md)).
+
+```@docs
+PySDStudio.read_theme
+```
+
 ## The web interface and the MCP server
 
 Where the built web interface and the MCP server come from: a source

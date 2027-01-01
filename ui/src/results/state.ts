@@ -6,6 +6,8 @@ import type { RunRecord } from "../doc/types";
 export interface ResultsState {
   open: boolean;
   height: number;
+  leftWidth: number;                        // the runs list's width, px (dragged)
+  rightWidth: number;                       // the variables and sliders column's width, px (dragged)
   view: "plot" | "table";
   side: "variables" | "sliders";
   localNames: Record<string, string>;       // run id → name typed here
@@ -24,6 +26,7 @@ export interface ResultsState {
 
 export type Action =
   | { type: "toggleOpen" } | { type: "setHeight"; height: number }
+  | { type: "setWidth"; side: "left" | "right"; width: number | null }   // null: back to the default
   | { type: "setView"; view: ResultsState["view"] } | { type: "setSide"; side: ResultsState["side"] }
   | { type: "rename"; id: string; name: string }
   | { type: "toggleCompare"; id: string }
@@ -41,8 +44,11 @@ export type Action =
   | { type: "dismissError"; id: string }
   | { type: "modelChanged" };
 
+/** The side columns' limits when dragged, px (the plot keeps the rest). */
+export const MIN_SIDE = 150, MAX_SIDE = 900;
+
 export const initialResults: ResultsState = {
-  open: true, height: 300, view: "plot", side: "variables", localNames: {}, compare: [], followSelection: true, followOff: false,
+  open: true, height: 300, leftWidth: 250, rightWidth: 270, view: "plot", side: "variables", localNames: {}, compare: [], followSelection: true, followOff: false,
   picked: [], elements: {}, sliderValues: {}, live: true, sliderRun: null, kept: [], myRuns: [], dismissedError: null,
 };
 
@@ -50,6 +56,11 @@ export function reduce(s: ResultsState, a: Action): ResultsState {
   switch (a.type) {
     case "toggleOpen": return { ...s, open: !s.open };
     case "setHeight": return { ...s, height: Math.max(140, Math.min(900, Math.round(a.height))) };
+    case "setWidth": {
+      const key = a.side === "left" ? "leftWidth" : "rightWidth";
+      const width = a.width === null ? initialResults[key] : Math.max(MIN_SIDE, Math.min(MAX_SIDE, Math.round(a.width)));
+      return { ...s, [key]: width };
+    }
     case "setView": return { ...s, view: a.view };
     case "setSide": return { ...s, side: a.side };
     case "rename": {

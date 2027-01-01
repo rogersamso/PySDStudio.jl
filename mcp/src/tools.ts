@@ -765,10 +765,11 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
       let r: RunRecord;
       for (;;) {
         r = await engine.get<RunRecord>(`/api/runs/${id}`);
-        if (r.status === "done" || r.status === "error") break;
+        if (r.status === "done" || r.status === "error" || r.status === "cancelled") break;
         if (Date.now() > deadline) return fail(`Run ${id} is still ${r.status} after ${a.timeout_seconds ?? 120}s. Check later with list_runs / get_results.`);
         await new Promise((res) => setTimeout(res, pollMs));
       }
+      if (r.status === "cancelled") return fail(`Run ${id} was cancelled (in the editor) before it finished.`);
       if (r.status === "error") {
         return fail(`Run ${id} failed:\n${r.error ?? "(no message)"}\n\nFix the equation or name it points to (get_variable, check_model), then run again.`);
       }

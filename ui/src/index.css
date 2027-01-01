@@ -1,17 +1,17 @@
 /* Global styles and theme (light/dark). Owned by the shell; other parts use the variables. */
 :root {
-  --bg: #fdfbfb; --fg: #2a1a24; --muted: #7a6873; --line: #eadde3; --line-2: #f3e9ee; --panel: #ffffff; --panel-2: #fbf6f8;
-  --input-bg: #ffffff; --hover: #f8eef3; --accent: #8e3b6b; --accent-hover: #a2477d; --accent-soft: rgba(142, 59, 107, 0.13); --accent-fg: #ffffff;
+  --bg: #f1ebeb; --fg: #2a1a24; --muted: #594c54; --line: #d5bac6; --line-2: #e2d6dc; --panel: #f8f5f6; --panel-2: #f1e9ec;
+  --input-bg: #ffffff; --hover: #efe5ea; --accent: #8e3b6b; --accent-hover: #a2477d; --accent-soft: rgba(142, 59, 107, 0.13); --accent-fg: #ffffff;
   --stock: #7d2e5e; --flow: #f4a28c; --error: #d14b57; --warn: #b8781a; --ok: #3f8f6e; --info: #8e3b6b;
   --shadow: 0 6px 24px rgba(80, 30, 60, 0.12), 0 1px 3px rgba(80, 30, 60, 0.08);
   --hl-keyword: #8e3b6b; --hl-number: #2f7d6a; --hl-string: #b5542f; --hl-comment: #9a8a93; --hl-operator: #6a5662;
   --hl-atom: #b0548a; --hl-builtin: #5a52b8; --hl-def: #2a1a24;
   /* the map ("ribbons", plum & peach) */
-  --canvas-bg: #fdfbfb; --island: #fbf0f3; --module: #fbf2f5; --island-title: #8e3b6b; --island-sel: rgba(142, 59, 107, 0.35);
-  --tank-bg: #ffffff; --tank-border: #7d2e5e; --tank-name: #3d1530; --tank-a: #b0548a; --tank-b: #7d2e5e; --tank-line: #e7c9da;
+  --canvas-bg: #f1ebeb; --island: #f9f2f4; --module: #f9f4f6; --island-title: #8e3b6b; --island-sel: rgba(142, 59, 107, 0.35);
+  --tank-bg: #ffffff; --tank-border: #7d2e5e; --tank-name: #3d1530; --tank-a: #b0548a; --tank-b: #7d2e5e; --tank-line: #dcacc7;
   --ribbon-a: #f4a28c; --ribbon-b: #f8c6a8; --ribbon-dash: rgba(255, 255, 255, 0.95);
   --valve-bg: #ffffff; --valve-border: #f8c6a8; --valve-fg: #7a3b2e;
-  --cloud: #f4b79f; --link: #c7b8c2; --link-hl: #8e3b6b;
+  --cloud: #f4b79f; --link: #a18799; --link-hl: #8e3b6b;
   --mini-module: rgba(142, 59, 107, 0.07); --mini-module-line: rgba(142, 59, 107, 0.7);
   --mini-region: rgba(142, 59, 107, 0.2); --mini-region-line: rgba(142, 59, 107, 0.45);
   --glow: 0 0 0 3px rgba(142, 59, 107, 0.22), 0 0 16px rgba(142, 59, 107, 0.32);

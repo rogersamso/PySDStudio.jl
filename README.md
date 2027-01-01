@@ -13,7 +13,7 @@ SD tools can be imported with their diagrams.
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.12")          # not registered yet
+Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.13")          # not registered yet
 Pkg.add(url = "https://github.com/rogersamso/PySDStudio.jl", rev = "v0.1.0")
 Pkg.add(["Unitful", "DimensionalData"])                                          # models load them
 ```

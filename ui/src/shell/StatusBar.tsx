@@ -22,6 +22,7 @@ export function StatusBar() {
   const autosave = useUi((s) => s.autosave);
   const theme = useTheme((s) => s.choice);
   const palette = useTheme((s) => s.palette);
+  const custom = useTheme((s) => s.custom);
   useEffect(() => followSystemTheme(), []);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {                    // keep "saved 10 s ago" current
@@ -70,6 +71,7 @@ export function StatusBar() {
       <select className="sb-palette" aria-label="colours" title="Colours of the editor and the map"
         value={palette} onChange={(e) => useTheme.getState().setPalette(e.target.value as Palette)}>
         {PALETTES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+        {custom && <option value="custom">{custom.name}</option>}
       </select>
       <button className={"sb-diag" + (errors ? " has-err" : warnings ? " has-warn" : "")} onClick={() => setSideTab("diagnostics")}
         title="Show diagnostics">

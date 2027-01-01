@@ -84,6 +84,13 @@ describe("results reducer", () => {
   it("clamps the panel height", () => {
     expect(apply({ type: "setHeight", height: 20 }).height).toBe(140);
     expect(apply({ type: "setHeight", height: 5000 }).height).toBe(900);
+    // the side columns: dragged within limits, back to the default with null
+    expect(apply({ type: "setWidth", side: "right", width: 420.4 }).rightWidth).toBe(420);
+    expect(apply({ type: "setWidth", side: "right", width: 20 }).rightWidth).toBe(150);
+    expect(apply({ type: "setWidth", side: "left", width: 5000 }).leftWidth).toBe(900);
+    const wide = apply({ type: "setWidth", side: "left", width: 400 });
+    expect(wide.rightWidth).toBe(270);
+    expect(reduce(wide, { type: "setWidth", side: "left", width: null }).leftWidth).toBe(250);
   });
 });
 

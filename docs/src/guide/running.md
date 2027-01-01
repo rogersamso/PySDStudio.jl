@@ -29,8 +29,23 @@ Python PySD's digit for digit).
 Click **Run** (in the toolbar or at the top of the results panel), or press
 **Ctrl+Enter** (Cmd+Enter on a Mac). In an equation or a field of the side
 panel, Ctrl+Enter first saves what you typed, and the run includes it. It
-does nothing while a file dialog (Open, Import, Save as, New) is open. The
-button shows "Running…" until the run ends.
+does nothing while a file dialog (Open, Import, Save as, New) is open.
+
+While a model runs, the Run button and the run's row in the results panel
+say how far it has got:
+
+- **Building…**: the model is being built from its equations;
+- **Preparing…**: Julia is preparing the first step. The first run of a
+  model in a session spends most of its time here, compiling the model;
+- **34%**, with a bar: the share of the simulation time done (point at the
+  row to see the time reached).
+
+Each row also shows the time since the run started. The **■** button next
+to Run, or on the run's row, cancels it. A run that is waiting for another
+one to finish is cancelled at once. A running one stops at its next step,
+or straight after Preparing if it is still there. A model opened from
+Python or ModelingToolkit code can't be stopped halfway: its run goes on
+in the background and its results are dropped.
 
 The first run builds the model and compiles its equations: a second for a
 small model, about a minute for one of 2,000 variables, a few minutes for
@@ -51,7 +66,9 @@ The panel at the bottom of the window has three columns:
 - on the right, the **variables** to show, or the **sliders**.
 
 Click "▾ Results" to fold the panel away, and drag its top edge to make it
-taller or shorter.
+taller or shorter. Drag the edges between the columns to make the runs
+list or the variables column wider or narrower; double-click an edge to
+set it back.
 
 The panel shows the newest finished run as soon as it ends, including runs
 started from another browser tab or by an AI assistant. Click another
@@ -66,8 +83,9 @@ stocks.
 
 Tick variables in the list to choose them yourself (this turns "follow
 canvas" off); type in "Search variables…" to find them. For an array, the
-element buttons under its name choose which elements to plot. Lookups
-can't be plotted.
+element buttons under its name choose which elements to plot, one
+dimension per row; **all** and **none** at the start of a row turn every
+element of that dimension on or off at once. Lookups can't be plotted.
 
 ### Read the plot
 

@@ -71,6 +71,9 @@ export function emptyMessage(hasRun: boolean, hasVars: boolean, reading: boolean
   return "Nothing to plot for this run.";
 }
 
+/** The plot's least width while a side column is dragged wider, px. */
+const MIN_PLOT = 240;
+
 export function ResultsPanel() {
   const project = useProject((s) => s.project);
   const vars = useProject((s) => s.vars);
@@ -78,7 +81,7 @@ export function ResultsPanel() {
   const activeRun = useProject((s) => s.activeRun);
   const setActiveRun = useProject((s) => s.setActiveRun);
   const st = useResults();
-  const { open, height, view, side, compare, elements, localNames, dispatch } = st;
+  const { open, height, leftWidth, rightWidth, view, side, compare, elements, localNames, dispatch } = st;
 
   // follow the newest finished run (ours, the MCP's or another tab's)
   const newest = newestDone(runs);
@@ -126,6 +129,29 @@ export function ResultsPanel() {
     if (drag.current) dispatch({ type: "setHeight", height: drag.current.h + drag.current.y - e.clientY });
   };
 
+  // the side columns: drag their inner edge (double-click: the default width)
+  // (the plot keeps at least MIN_PLOT px of the panel's width)
+  const side_ = useRef<{ side: "left" | "right"; x: number; w: number; max: number } | null>(null);
+  const onSideDown = (which: "left" | "right") => (e: React.PointerEvent) => {
+    const body = (e.currentTarget as HTMLElement).parentElement?.clientWidth ?? 0;
+    const other = which === "left" ? rightWidth : leftWidth;
+    side_.current = { side: which, x: e.clientX, w: which === "left" ? leftWidth : rightWidth,
+                      max: body > 0 ? body - other - MIN_PLOT : Infinity };
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+  const onSideMove = (e: React.PointerEvent) => {
+    const d = side_.current;
+    if (d) dispatch({ type: "setWidth", side: d.side,
+                      width: Math.min(d.max, d.w + (d.side === "left" ? 1 : -1) * (e.clientX - d.x)) });
+  };
+  const sideHandle = (which: "left" | "right") => (
+    <div className={`res-col-resize ${which}`} style={which === "left" ? { left: leftWidth - 4 } : { right: rightWidth - 4 }}
+      onPointerDown={onSideDown(which)} onPointerMove={onSideMove} onPointerUp={() => (side_.current = null)}
+      onDoubleClick={() => dispatch({ type: "setWidth", side: which, width: null })}
+      role="separator" aria-orientation="vertical" aria-label={which === "left" ? "resize runs" : "resize variables"}
+      title="Drag to resize (double-click: default width)" data-testid={`res-resize-${which}`} />
+  );
+
   const activeRec = runs.find((r) => r.id === active);
   return (
     <div className={`results ${open ? "open" : "closed"}`} style={open ? { height } : undefined} data-testid="results-panel">
@@ -145,7 +171,9 @@ export function ResultsPanel() {
         )}
       </div>
       {open && (
-        <div className="res-body">
+        <div className="res-body" style={{ gridTemplateColumns: `${leftWidth}px minmax(0, 1fr) ${rightWidth}px` }}>
+          {sideHandle("left")}
+          {sideHandle("right")}
           <section className="res-col res-left"><RunsList active={active} /></section>
           <section className="res-col res-main">
             {note && <div className="res-note res-plot-note" role="status">{note}</div>}

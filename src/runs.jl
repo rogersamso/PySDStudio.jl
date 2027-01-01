@@ -7,12 +7,28 @@
 # done | error, and `deleted` when it is deleted. A run builds the project as it was when the run was asked for
 # (`build_model`, cached by the code's hash, so an unchanged model is built
 # once), then `run_model`. The last `MAX_RUNS` runs are kept.
+#
+# A running run says how far it has got in its record: `phase` "building"
+# (build_model), "starting" (run_model until its first step: mostly Julia
+# compiling the model, the first time) and "stepping", with `progress` (the
+# fraction of the time span done) and `at` (the time reached), from PySD.jl's
+# progress (`run_model(…; progress = f)`), at most every PROGRESS_EVERY
+# seconds. `startedAt` is when it started. A queued run can be
+# cancelled at once; a running run of a PySD.jl model stops at its next
+# progress call (status "cancelled"); a run of a Python or ModelingToolkit
+# model finishes, and its results are dropped.
 
 using XLSX: XLSX
 using Tables: Tables
 
 "How many runs a session keeps (the oldest finished ones go first)."
 const MAX_RUNS = 50
+
+"The least time between two progress events of a run, in seconds."
+const PROGRESS_EVERY = 0.25
+
+"A run stopped by `cancel_run!`."
+struct RunCancelled <: Exception end
 
 """
     RunStore
@@ -29,9 +45,13 @@ mutable struct RunStore
     worker::Union{Nothing,Task}
     lock::ReentrantLock
     counter::Int
+    cancelled::Set{String}      # ids of runs asked to stop
 end
 RunStore() = RunStore(Dict{String,Any}[], Dict{String,Any}(), Dict{String,Any}(), Channel{String}(Inf),
-                      nothing, ReentrantLock(), 0)
+                      nothing, ReentrantLock(), 0, Set{String}())
+
+_runs_cancelled(st::RunStore, id) = lock(() -> id in st.cancelled, st.lock)
+_runs_now() = Dates.format(Dates.now(Dates.UTC), dateformat"yyyy-mm-ddTHH:MM:SS") * "Z"
 
 """
     runstore(s::Session) -> RunStore
@@ -87,7 +107,7 @@ function submit_run(s; name = nothing, params = Dict{String,Any}(), inputs = Dic
         label = py ? "Run $(st.counter) (Python)" : mtk ? "Run $(st.counter) (MTK)" : "Run $(st.counter)"
         r = Dict{String,Any}("id" => id, "name" => something(name, label),
                              "status" => "queued", "backend" => py ? "python" : mtk ? "mtk" : "julia",
-                             "createdAt" => Dates.format(Dates.now(Dates.UTC), dateformat"yyyy-mm-ddTHH:MM:SS") * "Z",
+                             "createdAt" => _runs_now(),
                              "params" => params)
         push!(st.records, r)
         st.jobs[id] = py ? () -> _runs_execute_python(s, st, id, project, params, time) :
@@ -142,44 +162,81 @@ function _runs_ensure_worker!(st::RunStore)
     end
 end
 
+"""
+    RunProgress(s, st, id)
+
+What a run of a PySD.jl model gives `run_model` as `progress`:
+`(fraction, t)` about every 1% of the steps become `run` events (`phase`
+"stepping", `progress`, `at`), at most every `PROGRESS_EVERY` seconds; once the
+run is cancelled it throws `RunCancelled` there, which stops the run.
+"""
+mutable struct RunProgress
+    s::Any
+    st::RunStore
+    id::String
+    last::Float64       # time() of the last event (0: none yet)
+end
+RunProgress(s, st, id) = RunProgress(s, st, id, 0.0)
+
+function (p::RunProgress)(fraction, t)
+    _runs_cancelled(p.st, p.id) && throw(RunCancelled())
+    (fraction < 1 && time() - p.last < PROGRESS_EVERY) && return nothing
+    p.last = time()
+    _runs_set_status!(p.s, p.st, p.id, "running"; phase = "stepping", progress = round(fraction; digits = 4), at = t)
+    return nothing
+end
+
 function _runs_execute(s, st::RunStore, id, project, params, ins)
-    _runs_set_status!(s, st, id, "running")
+    _runs_set_status!(s, st, id, "running"; phase = "building", startedAt = _runs_now())
     t0 = time()
     try
         m = build_model(project)
         p = _runs_model_params(m, params)
         inputs = (; (k => PySD.excel(f, sh) for (k, (f, sh)) in ins)...)
-        r = Base.invokelatest(run_model, m; params = p, inputs)
+        _runs_cancelled(st, id) && throw(RunCancelled())
+        _runs_set_status!(s, st, id, "running"; phase = "starting")
+        r = Base.invokelatest(run_model, m; params = p, inputs, progress = RunProgress(s, st, id))
         secs = round(time() - t0; digits = 3)
         lock(st.lock) do
             _runs_record(st, id) === nothing || (st.results[id] = r)
         end
         _runs_set_status!(s, st, id, "done"; seconds = secs, times = length(r.time), elements = result_elements(r))
     catch e
-        msg = sprint(showerror, e)
-        length(msg) > 4000 && (msg = msg[1:prevind(msg, 4000)] * " …")
-        _runs_set_status!(s, st, id, "error"; error = msg, seconds = round(time() - t0; digits = 3))
+        if e isa RunCancelled
+            _runs_set_status!(s, st, id, "cancelled"; seconds = round(time() - t0; digits = 3))
+        else
+            msg = sprint(showerror, e)
+            length(msg) > 4000 && (msg = msg[1:prevind(msg, 4000)] * " …")
+            _runs_set_status!(s, st, id, "error"; error = msg, seconds = round(time() - t0; digits = 3))
+        end
     end
+    lock(() -> delete!(st.cancelled, id), st.lock)
     _runs_trim!(st)
 end
 
 # a run of a Python model, with Python PySD (pymodel.jl)
 function _runs_execute_python(s, st::RunStore, id, project, params, time; run = run_python)
-    _runs_set_status!(s, st, id, "running")
+    _runs_set_status!(s, st, id, "running"; startedAt = _runs_now())
     t0 = Base.time()
     try
         r = run(project, params, time)
+        _runs_cancelled(st, id) && throw(RunCancelled())      # (it ran to its end: dropped)
         secs = round(Base.time() - t0; digits = 3)
         lock(st.lock) do
             _runs_record(st, id) === nothing || (st.results[id] = r)
         end
         _runs_set_status!(s, st, id, "done"; seconds = secs, times = length(r.time), elements = result_elements(r))
     catch e
-        msg = e isa PythonModelError ? e.msg * (e.details === nothing ? "" : "\n" * string(e.details)) :
-              e isa MtkModelError ? e.msg : sprint(showerror, e)
-        length(msg) > 4000 && (msg = msg[1:prevind(msg, 4000)] * " …")
-        _runs_set_status!(s, st, id, "error"; error = msg, seconds = round(Base.time() - t0; digits = 3))
+        if e isa RunCancelled
+            _runs_set_status!(s, st, id, "cancelled"; seconds = round(Base.time() - t0; digits = 3))
+        else
+            msg = e isa PythonModelError ? e.msg * (e.details === nothing ? "" : "\n" * string(e.details)) :
+                  e isa MtkModelError ? e.msg : sprint(showerror, e)
+            length(msg) > 4000 && (msg = msg[1:prevind(msg, 4000)] * " …")
+            _runs_set_status!(s, st, id, "error"; error = msg, seconds = round(Base.time() - t0; digits = 3))
+        end
     end
+    lock(() -> delete!(st.cancelled, id), st.lock)
     _runs_trim!(st)
 end
 
@@ -208,7 +265,7 @@ _runs_unflat(v::Vector{Float64}, sz::Tuple) =
 function _runs_trim!(st::RunStore)
     lock(st.lock) do
         while length(st.records) > MAX_RUNS
-            i = findfirst(r -> r["status"] in ("done", "error"), st.records)
+            i = findfirst(r -> r["status"] in ("done", "error", "cancelled"), st.records)
             i === nothing && break
             delete!(st.results, st.records[i]["id"])
             deleteat!(st.records, i)
@@ -483,9 +540,41 @@ route!("POST", "/api/runs/:id/series") do req, params, s
     run_series(r, ids)
 end
 
+"""
+    cancel_run!(s, id) -> status
+
+Stop run `id`: a queued one at once (status "cancelled"); a running one of a
+PySD.jl model at its next progress call (then "cancelled"; meanwhile its
+record has `cancelling = true`); a running one of a Python or ModelingToolkit
+model when it ends, its results dropped. Returns the status then.
+"""
+function cancel_run!(s, id)
+    st, rec = _runs_get_run(s, id)
+    status = lock(st.lock) do
+        r = rec["status"]
+        r in ("queued", "running") || throw(ApiError(409, "run $id is $r: nothing to cancel"))
+        push!(st.cancelled, id)
+        r == "queued" && delete!(st.jobs, id)     # it won't start
+        r
+    end
+    if status == "queued"
+        lock(() -> delete!(st.cancelled, id), st.lock)
+        _runs_set_status!(s, st, id, "cancelled"; seconds = 0.0)
+        _runs_trim!(st)
+        return "cancelled"
+    end
+    _runs_set_status!(s, st, id, "running"; cancelling = true)
+    return "running"
+end
+
+route!("POST", "/api/runs/:id/cancel") do req, params, s
+    Dict("status" => cancel_run!(s, params["id"]))
+end
+
 route!("DELETE", "/api/runs/:id") do req, params, s
     st, rec = _runs_get_run(s, params["id"])
     gone = lock(st.lock) do
+        rec["status"] == "running" && push!(st.cancelled, params["id"])   # it stops where it can
         filter!(r -> r["id"] != params["id"], st.records)
         delete!(st.results, params["id"])
         delete!(st.jobs, params["id"])      # a queued run won't start
@@ -493,7 +582,7 @@ route!("DELETE", "/api/runs/:id") do req, params, s
         g["status"] = "deleted"
         g
     end
-    # (a running run finishes, but its results are dropped: it has no record)
+    # (a running run stops at its next progress call, or finishes; its results are dropped: it has no record)
     emit!(s, "run", Dict("type" => "run", "run" => gone))
     Dict("ok" => true)
 end
@@ -510,6 +599,7 @@ function clear_runs!(s)
     st = runstore(s)
     gone = lock(st.lock) do
         g = [(r = _runs_public(rec); r["status"] = "deleted"; r) for rec in st.records]
+        foreach(r -> r["status"] == "running" && push!(st.cancelled, r["id"]), st.records)   # they stop where they can
         empty!(st.records)
         empty!(st.results)
         empty!(st.jobs)

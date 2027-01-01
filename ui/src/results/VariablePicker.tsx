@@ -76,6 +76,10 @@ function ElementPicker({ v, labels, elements, set }: {
         return (
           <div key={dim} className="res-dim">
             <span className="res-dim-name">{dim}</span>
+            <button className="res-dim-all" disabled={!chosen} title={`Show every element of ${dim}`}
+              aria-label={`all of ${dim}`} onClick={() => set(key, null)}>all</button>
+            <button className="res-dim-all" disabled={!!chosen && chosen.length === 0} title={`Hide every element of ${dim}`}
+              aria-label={`none of ${dim}`} onClick={() => set(key, [])}>none</button>
             {all.map((e) => {
               const on = !chosen || chosen.includes(e);
               return (
