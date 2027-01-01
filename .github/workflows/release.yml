@@ -80,7 +80,9 @@ jobs:
           want=$(grep "pysdstudio-assets-$VERSION.tar.gz" build/release/SHA256SUMS | cut -d' ' -f1)
           curl -fsSL --retry 5 --retry-delay 5 "$ASSET_URL" -o /tmp/assets.tar.gz
           echo "$want  /tmp/assets.tar.gz" | sha256sum -c -
-      - name: Open the pull request that binds Artifacts.toml
+      # the pull request: opened here when the repository lets GitHub Actions create pull requests
+      # (Settings → Actions → General), else by hand from the branch (the notice says where)
+      - name: Push the branch that binds Artifacts.toml, and open its pull request
         run: |
           branch="release/assets-v$VERSION"
           git config user.name "github-actions[bot]"
@@ -90,4 +92,5 @@ jobs:
           git commit -m "Release $VERSION: bind the release assets"
           git push origin "$branch"
           gh pr create --base main --head "$branch" --title "Release $VERSION: bind the release assets" \
-            --body "Points Artifacts.toml at the assets of release $TAG (web UI and MCP server, $ASSET_URL). Merge, then register the merge commit (docs/src/dev/release.md). CI doesn't start by itself on a pull request opened by a workflow: run CI from the Actions tab on this branch, or close and reopen the pull request."
+            --body "Points Artifacts.toml at the assets of release $TAG (web UI and MCP server, $ASSET_URL). Merge, then register the merge commit (docs/src/dev/release.md). CI doesn't start by itself on a pull request opened by a workflow: run CI from the Actions tab on this branch, or close and reopen the pull request." \
+            || echo "::notice::GitHub Actions may not open pull requests here: open it by hand, https://github.com/$GITHUB_REPOSITORY/compare/main...$branch (title: Release $VERSION: bind the release assets)"

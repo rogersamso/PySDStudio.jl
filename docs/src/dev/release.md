@@ -153,8 +153,11 @@ tag `assets-vX.Y.Z`. Never on ordinary pushes or pull requests. It:
    the tarball, the MCP server alone with its licences file, and
    `SHA256SUMS`, then downloads the
    tarball again and checks its SHA-256;
-5. pushes the branch `release/assets-vX.Y.Z` and opens the pull request
-   "Release X.Y.Z: bind the release assets" with the new `Artifacts.toml`.
+5. pushes the branch `release/assets-vX.Y.Z` with the new `Artifacts.toml`,
+   and opens the pull request "Release X.Y.Z: bind the release assets". When
+   the repository doesn't let GitHub Actions create pull requests (Settings →
+   Actions → General, as here for 0.1.0), the run still succeeds and a notice
+   gives the link to open it by hand.
 
 Why two tags: `Artifacts.toml` must be in the commit that becomes the
 release, and must point to a tarball that can already be downloaded (assets
@@ -194,8 +197,10 @@ step says who does it.
    Don't merge anything else until step 6.
 4. **Build the assets**: Actions → Release assets → Run workflow → version
    `0.1.0`. (Or `git tag assets-v0.1.0 && git push origin assets-v0.1.0`.)
-5. **Merge the workflow's pull request** "Release 0.1.0: bind the release
-   assets" once CI passes on it (see above: start CI by hand).
+5. **Merge the pull request** "Release 0.1.0: bind the release assets" once
+   CI passes on it. Opened by the workflow, start its CI by hand (see above);
+   opened by hand from the branch (the workflow's notice), CI starts by
+   itself.
 6. **Tag the package release** on that merge commit, and publish its GitHub
    release with the notes from NEWS.md:
 

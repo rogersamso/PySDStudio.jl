@@ -31,8 +31,7 @@ makedocs(;
     repo = Remotes.GitHub("rogersamso", "PySDStudio.jl"),
     format = Documenter.HTML(;
         prettyurls = get(ENV, "CI", nothing) == "true",
-        # switch to /stable after the first release
-        canonical = "https://rogersamso.github.io/PySDStudio.jl/dev",
+        canonical = "https://rogersamso.github.io/PySDStudio.jl/stable",
         edit_link = "main",
         size_threshold_ignore = ["dev/design.md"],
     ),

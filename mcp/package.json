@@ -1,6 +1,6 @@
 {
   "name": "pysdstudio-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1-dev",
   "description": "MCP server for PySDStudio: lets Claude or Codex build and run stock-and-flow models in the open app",
   "main": "dist/index.js",
   "scripts": {

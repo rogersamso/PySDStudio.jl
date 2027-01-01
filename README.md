@@ -1,6 +1,6 @@
 # PySDStudio.jl
 
-[![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://rogersamso.github.io/PySDStudio.jl/dev/)
+[![Docs](https://img.shields.io/badge/docs-stable-blue.svg)](https://rogersamso.github.io/PySDStudio.jl/stable/) [![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://rogersamso.github.io/PySDStudio.jl/dev/)
 
 PySDStudio is a stock-and-flow editor for [PySD.jl](https://github.com/SDXorg/PySD.jl)
 system dynamics models. Draw stocks, flows and variables on one map, write
@@ -22,7 +22,7 @@ You need Julia 1.11 or later, nothing else: the first `studio()` downloads the
 ready-built editor once. (A source checkout builds it with Node.js instead:
 `cd ui && npm ci && npm run build`.) Importing .mdl/XMILE models also needs
 Python PySD 3.15+; the MCP server needs Node.js 20+. See
-[Getting started](https://rogersamso.github.io/PySDStudio.jl/dev/guide/getting-started/).
+[Getting started](https://rogersamso.github.io/PySDStudio.jl/stable/guide/getting-started/).
 
 Start Julia with threads (`julia -t auto`; on Julia 1.11 `julia -t auto,1`),
 so that runs and exports don't freeze the editor, then:
@@ -33,7 +33,7 @@ studio()                                      # opens the editor in your browser
 ```
 
 From Python, juliapkg installs Julia and both packages and starts the editor:
-see [From Python](https://rogersamso.github.io/PySDStudio.jl/dev/guide/getting-started/#From-Python).
+see [From Python](https://rogersamso.github.io/PySDStudio.jl/stable/guide/getting-started/#From-Python).
 
 ## Features
 
@@ -57,13 +57,14 @@ edit and run the model you have open, live on the map.
 
 ## Documentation
 
-The documentation site is at https://rogersamso.github.io/PySDStudio.jl/dev/:
-the [user guide](https://rogersamso.github.io/PySDStudio.jl/dev/guide/getting-started/),
+The documentation site is at https://rogersamso.github.io/PySDStudio.jl/stable/ (the latest release; `/dev/` follows `main`):
+the [user guide](https://rogersamso.github.io/PySDStudio.jl/stable/guide/getting-started/),
 the Julia API and developer notes (design, UI development). Its sources are in
 [docs/src](docs/src).
 
-**Status: early development.** The first release, 0.1.0, is planned for January 2027;
-see [NEWS.md](NEWS.md).
+**Status:** the first release, 0.1.0, came out in January 2027; PySDStudio is
+still young, and its interfaces may change between 0.x releases. See
+[NEWS.md](NEWS.md).
 
 Licence: MIT. The models in `test/models` come from the
 [SDXorg test-models](https://github.com/SDXorg/test-models) (MIT).
