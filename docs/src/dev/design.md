@@ -850,10 +850,10 @@ regenerated. `src/mtksource.jl`.
 Any PySD.jl model can be written as ModelingToolkit code by PySD.jl's
 `write_mtk(model, folder)`, in the layout of Python PySD's ModelingToolkit
 backend, so it opens here as an MTK model and runs on its own (`julia
-model.jl`). Studio offers it as Export → ModelingToolkit…: the DSL project
-stays the one edited; the MTK folder is a product, written again on each
-export. PySD.jl checks that a written model gives the same results as the
-DSL model (its test models).
+model.jl`); PySD.jl 0.14.11 has it. PySD.jl checks that a written model
+gives the same results as the DSL model (its test models). Planned, not built
+yet: Studio offers it as Export → ModelingToolkit…, the DSL project stays the
+one edited and the MTK folder is a product, written again on each export.
 
 ### Python → DSL converter
 
