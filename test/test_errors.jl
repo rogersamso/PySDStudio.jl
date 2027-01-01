@@ -169,8 +169,8 @@ end
     @test P.missing_model_packages(_ -> "somewhere") == String[]
     @test P.missing_model_packages(_ -> nothing) == ["Unitful", "DimensionalData"]
     @test P.missing_model_packages(p -> p == "Unitful" ? nothing : "x") == ["Unitful"]
-    @test_logs (:warn, r"load Unitful and DimensionalData.*Pkg.add\(\["Unitful", "DimensionalData"\]\)") @test P._advise_packages(["Unitful", "DimensionalData"])
-    @test_logs (:warn, r"Add it to the environment: using Pkg; Pkg.add\(\["DimensionalData"\]\)") P._advise_packages(["DimensionalData"])
+    @test_logs (:warn, r"load Unitful and DimensionalData.*Pkg.add\(\[\"Unitful\", \"DimensionalData\"\]\)") @test P._advise_packages(["Unitful", "DimensionalData"])
+    @test_logs (:warn, r"Add it to the environment: using Pkg; Pkg.add\(\[\"DimensionalData\"\]\)") P._advise_packages(["DimensionalData"])
     @test_logs @test !P._advise_packages(String[])
     @test P._advise_packages() == !isempty(P.missing_model_packages())
 end
