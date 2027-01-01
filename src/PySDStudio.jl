@@ -33,6 +33,7 @@ include("mtkmodel.jl")     # models of PySD's ModelingToolkit backend (.jl): rea
 include("mtksource.jl")    # MTK models edited in their own code: source map, edits
 include("files.jl")        # uploads into a workspace, the project as a .zip
 include("xmile.jl")        # the project as an XMILE 1.0 file (export)
+include("mtkexport.jl")    # the project as ModelingToolkit code (export, PySD.jl's write_mtk)
 # HTTP
 include("server.jl")       # routes, auth, SSE, static UI; studio()
 include("assets.jl")       # where the built UI and the MCP server come from (release artifact)

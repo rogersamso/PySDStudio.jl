@@ -28,6 +28,7 @@ const DSL = joinpath(FIXTURES, "dsl")
     end
     include("test_mtkmodel.jl")      # (after test_pymodel.jl: its helpers)
     include("test_mtkedit.jl")       # (after test_mtkmodel.jl: its fixtures and stand-in)
+    include("test_mtkexport.jl")     # (after test_mtkmodel.jl: have_mtk)
     # the corpus round trip needs Python PySD with the Julia translator (PYSDSTUDIO_PYTHON)
     if haskey(ENV, "PYSDSTUDIO_PYTHON")
         include("test_roundtrip_corpus.jl")

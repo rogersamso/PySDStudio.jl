@@ -13,7 +13,7 @@ SD tools can be imported with their diagrams.
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.10")          # not registered yet
+Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.11")          # not registered yet
 Pkg.add(url = "https://github.com/rogersamso/PySDStudio.jl", rev = "v0.1.0")
 ```
 
@@ -43,7 +43,8 @@ see [From Python](https://rogersamso.github.io/PySDStudio.jl/dev/guide/getting-s
 - Lenses (causes, uses, paths, filters) and stories, without moving the map
 - Run, plot, compare runs, parameter sliders, the last run drawn on the map,
   CSV/XLSX export
-- Import of .mdl and XMILE models with their diagram layout
+- Import of .mdl and XMILE models with their diagram layout; export to XMILE,
+  and to ModelingToolkit code (written by PySD.jl)
 - Models translated by Python PySD open: its Python output read-only, its
   ModelingToolkit backend's edited in their own code; map, lenses, runs and
   conversion to PySD.jl

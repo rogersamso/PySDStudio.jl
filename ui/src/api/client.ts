@@ -54,6 +54,8 @@ export interface FilesInfo { workspace: string; limit: number; extensions: strin
 export interface XmileNote { severity: "warning" | "info"; message: string; variable?: string }
 /** What an XMILE export answers: the file's text (a download) or where it was written (saved). */
 export interface XmileAnswer { name: string; xmile?: string; file?: string; notes: XmileNote[]; warnings: number }
+/** What a ModelingToolkit export answers: the code (a download) or the file it was written to (saved). */
+export interface MtkAnswer { name: string; code?: string; file?: string }
 
 export const api = {
   health: () => call<{ ok: boolean; version: string; pysd: string }>("GET", "/api/health"),
@@ -97,6 +99,10 @@ export const api = {
   /** The project as an XMILE 1.0 file: its text (`save` false), or written next to the project or at `path`. */
   exportXmile: (opts: { save?: boolean; path?: string } = {}) =>
     call<XmileAnswer>("POST", "/api/project/xmile", opts),
+  /** The project as ModelingToolkit code (PySD.jl's write_mtk): its text (`save` false), or written into
+   *  `<name>_mtk/` next to the project or into the folder `path`. */
+  exportMtk: (opts: { save?: boolean; path?: string } = {}) =>
+    call<MtkAnswer>("POST", "/api/project/mtk", opts),
   /** The project as a .zip (a link: the token goes in the query). */
   projectZipUrl: () => `/api/project/export?token=${encodeURIComponent(token())}`,
   listDir: (path?: string) =>

@@ -52,6 +52,8 @@ export const api = {
   projectZipUrl: () => "/api/project/export?token=t",
   exportXmile: vi.fn(async (_opts: { save?: boolean; path?: string } = {}) =>
     ({ name: "model.xmile", xmile: "<xmile/>", notes: [] as { severity: "warning" | "info"; message: string; variable?: string }[], warnings: 0 })),
+  exportMtk: vi.fn(async (_opts: { save?: boolean; path?: string } = {}) =>
+    ({ name: "model.jl", code: "# Model model\n" } as { name: string; code?: string; file?: string })),
   listDir: vi.fn(async (path?: string) => ({ path: path || "/home/u", entries: [] as { name: string; dir: boolean }[] })),
 };
 

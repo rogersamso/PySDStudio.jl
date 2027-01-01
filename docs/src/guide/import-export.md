@@ -281,7 +281,8 @@ The banner under the toolbar says it is a ModelingToolkit model.
 **Save** and **Save as…** write the model as PySD.jl DSL code (see
 [Getting started](getting-started.md) for the files). There is nothing to
 export for PySD.jl: the saved project *is* a PySD.jl model. For other
-tools, export it to XMILE (below).
+tools, export it to XMILE; to run it as ModelingToolkit code, export it to
+ModelingToolkit (both below).
 
 To see the code before saving, click **Code** in the toolbar.
 
@@ -379,6 +380,37 @@ p = PySDStudio.read_project("teacup")
 x = PySDStudio.export_xmile(p)      # x.xml: the file's text; x.notes: warnings and notes
 write("teacup.xmile", x.xml)
 ```
+
+## Export to ModelingToolkit
+
+**Export → ModelingToolkit…** writes the open model as
+[ModelingToolkit](https://docs.sciml.ai/ModelingToolkit/stable/) code: one
+`.jl` file, in the same layout as the models PySD translates to
+ModelingToolkit. It builds the model as a ModelingToolkit system and runs on
+its own, with the same results as the model here. PySD.jl writes it (its
+`write_mtk`), and checks that its test models give the same results both ways.
+
+1. Click **MTK** (next to **Export**) in the toolbar.
+2. Click **Download `<model>.jl`** to save the file on the device your browser
+   runs on, or **Save next to the project** to write it into the folder
+   `<model>_mtk` next to the project (the model needs a folder: save it first).
+3. After saving, **Open the ModelingToolkit model** opens it here, where it
+   can be edited in its own code ([Open a ModelingToolkit model](#Open-a-ModelingToolkit-model)).
+
+Unsaved changes are included. The model you export stays the one to edit:
+the ModelingToolkit file is written again, replaced, on each export. The
+button is off for a Python PySD model (convert it first) and for a
+ModelingToolkit model.
+
+Running the file needs ModelingToolkit, OrdinaryDiffEq,
+OrdinaryDiffEqLowOrderRK and NCDatasets in the Julia environment (as for
+[Open a ModelingToolkit model](#Open-a-ModelingToolkit-model)).
+
+What PySD.jl can't write as ModelingToolkit code yet is refused, with a
+message saying what: random draws (`random_uniform` and the others),
+`previous`, the `vector_` and `allocate_` functions, and the inverse of an
+expression that isn't a variable of its own (write `ia ~ I - m` and
+`inverse ~ inv(ia)` rather than `inverse ~ inv(I - m)`).
 
 ## Run a saved model without the editor
 

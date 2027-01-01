@@ -689,6 +689,28 @@ export function createServer(engine: Engine, opts: ServerOptions = {}): McpServe
       return text(lines.join("\n"));
     }, { readOnlyHint: false });
 
+  tool("export_mtk", "Export the open model as ModelingToolkit code, written by PySD.jl (write_mtk) in the layout of " +
+    "PySD's ModelingToolkit backend: one <name>.jl file that builds the model as a ModelingToolkit System and runs on its " +
+    "own (run_model()), with the same results. Written into <folder>/<name>_mtk/ next to the project unless `path` (a " +
+    "folder) is given; `return_text` gives the code instead of writing it. The project stays the one edited: export again " +
+    "after changing it. Open the written .jl with open_model to edit it as a ModelingToolkit model. Says what PySD.jl " +
+    "can't write as ModelingToolkit code yet (random draws, previous, the vector_ and allocate_ functions).",
+    {
+      path: z.string().optional().describe("Absolute path of the folder to write <name>.jl into."),
+      return_text: z.boolean().optional().describe("Return the code instead of writing a file."),
+    },
+    async ({ path, return_text }) => {
+      const cur = await project();
+      if (isTranslated(cur)) return fail(cur.backend === "mtk" ? `"${cur.name}" is a ModelingToolkit model already.` :
+        `"${cur.name}" is a Python PySD model: convert_model first, then export it.`);
+      if (!return_text && !path && !cur.path) return fail(`"${cur.name}" isn't saved yet: give a \`path\`, save_model first, or pass return_text: true.`);
+      const body = return_text ? {} : path ? { path } : { save: true };
+      const r = await engine.post<{ name: string; code?: string; file?: string }>("/api/project/mtk", body);
+      if (return_text && r.code != null) return text(`${r.name}:\n\n${r.code}`);
+      return text(`Wrote ${r.file}. Open it with open_model to edit it as a ModelingToolkit model; running it needs ` +
+        "ModelingToolkit, OrdinaryDiffEq, OrdinaryDiffEqLowOrderRK and NCDatasets in the Julia environment.");
+    }, { readOnlyHint: false });
+
   tool("convert_model", "Convert the open read-only model (Python PySD or ModelingToolkit) to an editable PySD.jl " +
     "project and open it: translates the .mdl/XMILE file it came from again (same name, next to the .py or .jl), as " +
     "import_model does. Without that file, a Python model's Python code is converted itself, and the variables it " +
