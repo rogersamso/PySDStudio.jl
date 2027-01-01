@@ -1,0 +1,7 @@
+[pysdstudio_assets]
+git-tree-sha1 = "28390bb3b3c16189321dda39242efd0674444207"
+lazy = true
+
+    [[pysdstudio_assets.download]]
+    sha256 = "aa02e4c6c6974f5d3ec7ec1e902543a973eb2c7e3ed426e656625941e2e629e0"
+    url = "https://github.com/rogersamso/PySDStudio.jl/releases/download/assets-v0.1.0/pysdstudio-assets-0.1.0.tar.gz"
