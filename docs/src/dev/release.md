@@ -214,8 +214,9 @@ step says who does it.
    ```julia
    using Pkg
    Pkg.activate(temp = true)
-   Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.11")
+   Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.12")
    Pkg.add(url = "https://github.com/rogersamso/PySDStudio.jl", rev = "v0.1.0")
+   Pkg.add(["Unitful", "DimensionalData"])
    using PySDStudio
    studio()                    # downloads the assets, opens the editor
    PySDStudio.mcp_config()     # the MCP server's path is in ~/.julia/artifacts

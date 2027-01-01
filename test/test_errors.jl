@@ -165,6 +165,16 @@ end
     @test P.json_body(HTTP.Request("POST", "/", [], UInt8[])) == Dict{String,Any}()
 end
 
+@testset "the packages models load: a warning with the command" begin
+    @test P.missing_model_packages(_ -> "somewhere") == String[]
+    @test P.missing_model_packages(_ -> nothing) == ["Unitful", "DimensionalData"]
+    @test P.missing_model_packages(p -> p == "Unitful" ? nothing : "x") == ["Unitful"]
+    @test_logs (:warn, r"load Unitful and DimensionalData.*Pkg.add\(\["Unitful", "DimensionalData"\]\)") @test P._advise_packages(["Unitful", "DimensionalData"])
+    @test_logs (:warn, r"Add it to the environment: using Pkg; Pkg.add\(\["DimensionalData"\]\)") P._advise_packages(["DimensionalData"])
+    @test_logs @test !P._advise_packages(String[])
+    @test P._advise_packages() == !isempty(P.missing_model_packages())
+end
+
 @testset "threads: advice once, offloaded work" begin
     @test P.thread_advice(1, 0)[1] === :warn && occursin("julia -t auto", P.thread_advice(1, 0)[2])
     @test P.thread_advice(4, 0)[1] === :info && occursin("-t auto,1", P.thread_advice(4, 0)[2])

@@ -6,7 +6,7 @@ PySDStudio = "c6231aea-900a-465d-be3c-1ae463784080"
 # PySD.jl isn't registered yet: it comes from its URL, at this tag (within the
 # PySD compat bound of ../Project.toml)
 [sources]
-PySD = {url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.11"}
+PySD = {url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.12"}
 PySDStudio = {path = ".."}
 
 [compat]

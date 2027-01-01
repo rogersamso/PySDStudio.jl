@@ -55,15 +55,22 @@ there.
 
 PySDStudio and PySD.jl, the library that runs the models, are not in
 Julia's General registry yet, so you install both from GitHub. PySD.jl
-comes first:
+comes first, then two packages every model loads (units, and named
+dimensions for arrays):
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.11")
+Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.12")
 Pkg.add(url = "https://github.com/rogersamso/PySDStudio.jl", rev = "v0.1.0")
+Pkg.add(["Unitful", "DimensionalData"])
 ```
 
-`rev = "v0.14.11"` and `rev = "v0.1.0"` pick the releases; leave them out
+A model's files start with `using PySD, Unitful` (and `using DimensionalData`
+with arrays), in the editor as without it, so those two must be in the same
+Julia environment. `studio()` warns, with the command that adds them, when
+they aren't.
+
+`rev = "v0.14.12"` and `rev = "v0.1.0"` pick the releases; leave them out
 for the newest development versions, which may be less stable.
 
 The first `using PySDStudio` takes a few minutes: Julia compiles the
@@ -75,7 +82,7 @@ Once both packages are registered, this becomes:
 
 ```julia
 using Pkg
-Pkg.add("PySDStudio")
+Pkg.add(["PySDStudio", "Unitful", "DimensionalData"])
 ```
 
 ### 3. The first start
@@ -98,8 +105,9 @@ Pkg.update()        # a registered PySDStudio, or one added without `rev`
 Pkg.add(url = "https://github.com/rogersamso/PySDStudio.jl", rev = "v0.2.0")   # another release
 ```
 
-A new release downloads its own web page on its first start. Update PySD.jl
-with `git pull` in `~/.julia/dev/PySD`, or as its README says.
+A new release downloads its own web page on its first start. PySD.jl updates
+the same way: `Pkg.update()` for one added without `rev`, or `Pkg.add(url =
+"https://github.com/SDXorg/PySD.jl", rev = "v0.14.13")` for another release.
 
 ### From a source checkout (developers)
 
@@ -194,14 +202,16 @@ Then, once, in Python:
 import juliapkg
 
 juliapkg.add("PySD", "d7e3e0f0-7a2b-4e3a-9c1d-5a6b8c9d0e1f",
-             url="https://github.com/SDXorg/PySD.jl", rev="v0.14.11")
+             url="https://github.com/SDXorg/PySD.jl", rev="v0.14.12")
 juliapkg.add("PySDStudio", "c6231aea-900a-465d-be3c-1ae463784080",
              url="https://github.com/rogersamso/PySDStudio.jl", rev="v0.1.0")
+juliapkg.add("Unitful", "1986cc42-f94f-5a68-af5c-568840ba703d")
+juliapkg.add("DimensionalData", "0703355e-b756-11e9-17c0-8b28908087d0")
 juliapkg.resolve()
 ```
 
 `juliapkg.resolve()` downloads Julia if your computer doesn't have a
-recent enough one, and installs the two packages into the Python
+recent enough one, and installs the four packages into the Python
 environment's own Julia environment. The first time takes several minutes:
 Julia compiles the packages.
 

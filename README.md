@@ -13,8 +13,9 @@ SD tools can be imported with their diagrams.
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.11")          # not registered yet
+Pkg.add(url = "https://github.com/SDXorg/PySD.jl", rev = "v0.14.12")          # not registered yet
 Pkg.add(url = "https://github.com/rogersamso/PySDStudio.jl", rev = "v0.1.0")
+Pkg.add(["Unitful", "DimensionalData"])                                          # models load them
 ```
 
 You need Julia 1.11 or later, nothing else: the first `studio()` downloads the
