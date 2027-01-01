@@ -13,6 +13,8 @@ import { FileDialog } from "./FileDialog";
 import { TransferDialog } from "./TransferDialog";
 import { XmileDialog } from "./XmileDialog";
 import { useXmile } from "./xmile";
+import { MtkExportDialog } from "./MtkExportDialog";
+import { useMtkExport } from "./mtkExport";
 import { installDropUpload, useTransfer } from "./transfer";
 import { CodeView } from "./CodeView";
 import { RunButton } from "../results/RunButton";
@@ -102,6 +104,8 @@ export function Toolbar() {
           onClick={() => useTransfer.getState().open("download")} disabled={!project}><Icon.Download /></Btn>
         <Btn title={"Export → XMILE… (for other system dynamics tools and Python PySD)" + (readOnly || mtk ? ` (not for a ${mtk ? "ModelingToolkit" : "Python PySD"} model: convert it first)` : "")}
           short="Export" onClick={() => useXmile.getState().setOpen(true)} disabled={!project || readOnly || mtk}><Icon.Export /></Btn>
+        <Btn title={"Export → ModelingToolkit… (the model as ModelingToolkit code, written by PySD.jl)" + (readOnly || mtk ? (mtk ? " (it is a ModelingToolkit model already)" : " (not for a Python PySD model: convert it first)") : "")}
+          short="MTK" onClick={() => useMtkExport.getState().setOpen(true)} disabled={!project || readOnly || mtk}><Icon.Export /></Btn>
       </div>
       <div className="tb-group">
         <Btn title={`Undo (${MOD}Z)`} short="Undo" onClick={() => void undo()} disabled={!project}><Icon.Undo /></Btn>
@@ -136,6 +140,7 @@ export function Toolbar() {
       {codeOpen && <CodeView onClose={toggleCode} />}
       <TransferDialog />
       <XmileDialog />
+      <MtkExportDialog />
     </div>
   );
 }

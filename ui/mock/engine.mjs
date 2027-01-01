@@ -486,6 +486,24 @@ const server = http.createServer(async (req, res) => {
       }
       return send(res, 200, { ...ans, xmile: x.xml });
     }
+    if (p === "/api/project/mtk") {
+      if (isPython()) return send(res, 409, { error: "a Python PySD model can't be exported to ModelingToolkit: convert it to PySD.jl first" });
+      if (isMtk()) return send(res, 409, { error: "this is a ModelingToolkit model already" });
+      const bad = project.doc.variables.find((v) => /\bprevious\(/.test(v.equation ?? ""));
+      if (bad) return send(res, 409, { error: "can't be written as ModelingToolkit code: `previous` isn't written as ModelingToolkit code yet" });
+      const name = /^[A-Za-z_][A-Za-z0-9_]*$/.test(project.name) ? project.name : "model";
+      const code = [`# Model ${name}`, "# Written by PySD.jl mock (write_mtk) as ModelingToolkit code", "",
+        ...project.doc.variables.map((v) => `# ${v.name} ~ ${v.equation ?? ""}`), ""].join("\n");
+      if (json.save || json.path) {
+        if (!json.path && !project.path) return send(res, 409, { error: "the model isn't saved yet: save it first, give a folder, or download the file" });
+        const folder = json.path ?? path.join(project.path, `${project.name}_mtk`);
+        fs.mkdirSync(folder, { recursive: true });
+        const file = path.join(folder, `${name}.jl`);
+        fs.writeFileSync(file, code);
+        return send(res, 200, { name: `${name}.jl`, file });
+      }
+      return send(res, 200, { name: `${name}.jl`, code });
+    }
     if (p === "/api/health") return send(res, 200, { ok: true, version: "mock", pysd: "mock" });
     if (p === "/api/project") return send(res, 200, project);
     if (p === "/api/events") {

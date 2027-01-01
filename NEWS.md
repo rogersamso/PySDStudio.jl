@@ -57,6 +57,10 @@ started from Julia with `studio()`.
 - Export a model to XMILE 1.0 (Export → XMILE…, or the MCP tool
   `export_xmile`) for other system dynamics tools and Python PySD, with its
   diagram. What XMILE can't say is listed, and marked in the file.
+- Export a model as ModelingToolkit code (Export → ModelingToolkit…, or the
+  MCP tool `export_mtk`), written by PySD.jl in the layout of PySD's
+  ModelingToolkit backend: a `.jl` file that runs on its own with the same
+  results. Download it, or save it next to the project and open it here.
 - Models are saved as plain PySD.jl code. An unchanged model saves to the same
   bytes, so project folders work well with git. A model written by hand keeps
   its comments, blank lines and order when the editor saves it.

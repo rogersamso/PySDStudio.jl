@@ -26,7 +26,7 @@ env:
   # PySD.jl isn't registered yet: it is added from its URL at this tag. Keep the tag within the
   # PySD compat bound of Project.toml (docs/Project.toml pins the docs' own).
   PYSD_URL: https://github.com/SDXorg/PySD.jl
-  PYSD_REF: v0.14.10
+  PYSD_REF: v0.14.11
   # Python PySD with the Julia builder, for the import tests and the corpus round trip (Linux)
   PYSD_PYTHON_SPEC: "pysd>=3.15"
 
