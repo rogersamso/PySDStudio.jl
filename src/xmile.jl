@@ -966,6 +966,23 @@ end
 # ---------------------------------------------------------------------------
 # the diagram: one stock-and-flow view
 
+
+# The connector's take-off angle from the chord (degrees): an arc with the link's bend; a link
+# through points of its own (`via`, relative to its ends: design.md §3.3) is drawn as the arc through
+# its middle point (XMILE connectors are arcs).
+function _xtakeoff(a, b, bend, via)
+    (via isa AbstractVector && !isempty(via) && via[cld(length(via), 2)] isa AbstractDict) || return 2 * atand(bend)
+    v = via[cld(length(via), 2)]
+    t, n = Float64(get(v, "t", 0.5)), Float64(get(v, "n", 0))
+    dx, dy = b[1] - a[1], b[2] - a[2]
+    px, py = a[1] + dx * t - dy * n, a[2] + dy * t + dx * n
+    u, w = (a[1] - px, a[2] - py), (b[1] - px, b[2] - py)
+    nu, nw = hypot(u...), hypot(w...)
+    (nu == 0 || nw == 0 || n == 0) && return 0.0
+    inscribed = acosd(clamp((u[1] * w[1] + u[2] * w[2]) / (nu * nw), -1.0, 1.0))
+    return sign(n) * (180 - inscribed)
+end
+
 function _xwrite_view(w, st, project)
     layout = get(project, "layout", Dict())
     nodes = get(layout, "nodes", Dict())
@@ -1041,7 +1058,7 @@ function _xwrite_view(w, st, project)
             chord = atand(-(b[2] - a[2]), b[1] - a[1])
             l = get(links, "$d->$id", nothing)
             bend = l isa AbstractDict ? Float64(get(l, "bend", 0)) : 0.0
-            angle = mod(chord + 2 * atand(bend), 360)
+            angle = mod(chord + _xtakeoff(a, b, bend, l isa AbstractDict ? get(l, "via", nothing) : nothing), 360)
             uid += 1
             _xopen(w, "connector", ("uid" => string(uid), "angle" => _xnum(round(angle; digits = 2))))
             _xtext(w, "from", xmile_ident(st.names[d]))

@@ -112,6 +112,9 @@ only Ctrl+S and the dialog's own keys work.
 | Double-click a variable | Rename it |
 | Double-click a card | Zoom to that module or component |
 | Click a link, then drag its handle | Bend the link |
+| Click a link, then double-click it | Add a point the link passes through |
+| Double-click a link's point | Remove that point |
+| Click a pipe, then drag one of its bars | Move that stretch of the pipe across |
 | Click a port | Select that input or output variable |
 | Click (Stock, Auxiliary, Parameter, Lookup tool) | Add one there |
 | Drag (Flow tool) | Draw a flow from a stock or cloud to a stock or cloud |

@@ -1,11 +1,12 @@
 /// <reference types="node" />
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import fs from "node:fs";
 import path from "node:path";
 import type { Op, Project } from "../doc/types";
 import { useProject } from "../store/project";
 import { deleteOps } from "../canvas/keys";
+import { useCanvas } from "../canvas/state";
 import { Inspector } from "./Inspector";
 
 const fixture = (name: string): Project =>
@@ -84,5 +85,24 @@ describe("Inspector comments", () => {
     fireEvent.blur(rate);
     expect(send.mock.calls[2][0]).toEqual([{ op: "updateVariable", id: "teacup_temperature",
       set: { equationComments: { "teacup_temperature(t₀)": "# hot from the pot", teacup_temperature: "# Newton's law of cooling" } } }]);
+  });
+});
+
+describe("Inspector: the parameters a variable uses", () => {
+  afterEach(() => { cleanup(); useCanvas.setState({ params: "shown" }); });
+
+  it("listed with their values when parameters are faded or hidden on the map; a click selects one", () => {
+    useProject.getState().load(fixture("teacup.project.json"));
+    useProject.getState().select(["heat_loss_to_room"]);
+    useCanvas.setState({ params: "shown" });
+    const { rerender } = render(<Inspector />);
+    expect(screen.queryByText(/on the map\)/)).toBeNull();
+    act(() => useCanvas.setState({ params: "hidden" }));
+    rerender(<Inspector />);
+    const list = screen.getByText("Parameters (hidden on the map)").nextElementSibling as HTMLElement;
+    expect([...list.querySelectorAll("button")].map((b) => b.textContent).sort())
+      .toEqual(["characteristic_time = 10", "room_temperature = 70"]);
+    fireEvent.click(within(list).getByText("room_temperature = 70"));
+    expect(useProject.getState().selection).toEqual(["room_temperature"]);
   });
 });

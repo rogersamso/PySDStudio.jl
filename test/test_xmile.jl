@@ -376,6 +376,17 @@ _xx_child(n, tag) = (i = findfirst(c -> _xx_tag(c) == tag, _xx_kids(n)); i === n
         @test rep.unmatched == String[]
         @test Set(keys(l2["nodes"])) == Set(keys(lay["nodes"]))
         @test l2["links"]["characteristic_time->heat_loss_to_room"]["bend"] ≈ 0.4 atol = 1e-3
+        # a link through a point of its own: exported as the arc through it (its middle point, when
+        # several); off the chord's middle by a tenth of it, that is the arc of bend 0.2 (sagitta /
+        # half the chord)
+        @test P._xtakeoff((0, 0), (100, 0), 0.4, nothing) ≈ 2 * atand(0.4)
+        @test P._xtakeoff((0, 0), (100, 0), 0.0, Any[Dict("t" => 0.5, "n" => 0.1)]) ≈ 2 * atand(0.2) atol = 1e-9
+        @test P._xtakeoff((0, 0), (100, 0), 0.0, Any[Dict("t" => 0.2, "n" => 0.0), Dict("t" => 0.5, "n" => -0.1), Dict("t" => 0.8, "n" => 0.0)]) ≈ -2 * atand(0.2) atol = 1e-9
+        @test P._xtakeoff((0, 0), (100, 0), 0.0, Any[Dict("t" => 0.5, "n" => 0.0)]) == 0
+        p["layout"]["links"]["characteristic_time->heat_loss_to_room"] = Dict("bend" => 0.0, "via" => Any[Dict("t" => 0.5, "n" => 0.1)])
+        vb = only(P.parse_xmile_views(P.export_xmile(p).xml))
+        bends2 = Dict((P.normalize_name(l[1]), P.normalize_name(l[2])) => l[3] for l in vb.links)
+        @test bends2[(P.normalize_name(x.names["characteristic_time"]), P.normalize_name(x.names["heat_loss_to_room"]))] ≈ 0.2 atol = 1e-3
         # regions are groups in the view; a flow without points gets a pipe from its stock
         delete!(p["layout"]["flows"], "heat_loss_to_room")
         p["layout"]["regions"]["teacup_view"] = Dict("x" => 0, "y" => 0, "w" => 400, "h" => 300, "title" => "Teacup")

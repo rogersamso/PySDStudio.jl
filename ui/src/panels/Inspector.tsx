@@ -16,6 +16,8 @@ import { KIND_ICON, Icon } from "../shell/icons";
 import { isIdentifier } from "./lib/util";
 import { refName } from "../editor/completions";
 import { deleteOps } from "../canvas/keys";
+import { useCanvas } from "../canvas/state";
+import { isParameter } from "../canvas/params";
 import { commentText, equationKeys, withComment } from "./lib/comments";
 
 const KIND_GROUPS: VarKind[][] = [["auxiliary", "flow", "initial"], ["parameter", "lookup", "data"], ["stock"]];
@@ -203,6 +205,7 @@ function VariableInspector({ v }: { v: Variable }) {
             <button key={d} className={"chip var" + (vars.has(d) ? "" : " missing")} onClick={() => vars.has(d) && select([d])}>{vars.get(d) ? refName(vars.get(d)!, v.component) : d}</button>
           ))}
         </div>
+        <ParamsUsed v={v} />
         <UsedBy v={v} />
       </Section>
     </div>
@@ -235,6 +238,27 @@ function CommentsSection({ v, named, upd }: { v: Variable; named: boolean; upd: 
         </Field>
       ))}
     </Section>
+  );
+}
+
+/** With parameters faded or hidden on the map: the ones this variable uses, with their values
+ *  (click one to select it: a selected parameter is drawn even when they are hidden). */
+function ParamsUsed({ v }: { v: Variable }) {
+  const vars = useProject((s) => s.vars);
+  const select = useProject((s) => s.select);
+  const view = useCanvas((s) => s.params);
+  if (view === "shown") return null;
+  const ps = (v.deps ?? []).map((d) => vars.get(d)).filter((w): w is Variable => isParameter(w));
+  if (!ps.length) return null;
+  return (
+    <>
+      <div className="muted small used-by">Parameters ({view} on the map)</div>
+      <div className="chips params-used">{ps.map((w) => (
+        <button key={w.id} className="chip var" onClick={() => select([w.id])} title={w.unit ? `in ${w.unit}` : undefined}>
+          {refName(w, v.component)}{w.value !== undefined && w.value !== "" ? ` = ${w.value}` : ""}
+        </button>
+      ))}</div>
+    </>
   );
 }
 

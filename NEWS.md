@@ -22,6 +22,17 @@ What changes for you in each release of PySDStudio. The newest release comes fir
   `studio(theme = "…")`, with a `[light]` and a `[dark]` table of colours,
   shows in the colours menu under its own name. See
   [Your own colours](https://rogersamso.github.io/PySDStudio.jl/dev/guide/themes/).
+- Parameters on the map can be faded or hidden, with their arrows (the
+  Parameters button above the map). A selected one is still drawn, and a
+  variable's inspector lists the parameters it uses, with their values.
+  **Tuck beside their users** moves each parameter close beside the variable
+  that uses it.
+- Arrows can pass through points of their own: select one and double-click
+  it to add a point, drag the points, double-click one to remove it. The
+  shape follows when the variables move. Arrows can also be bent and
+  reshaped in lens views.
+- A pipe's straight stretches can be moved across: select the flow and drag
+  the bars on its pipe.
 
 ### Changed
 

@@ -133,6 +133,10 @@
 .sf-link.cross .sf-link-path { stroke-dasharray: 5 5; }
 .sf-link.hl, .react-flow__edge:hover .sf-link.cross { opacity: 1; }
 .sf-bend-handle { fill: var(--panel); stroke: var(--link-hl); stroke-width: 2; cursor: grab; pointer-events: all; }
+.sf-via-handle { fill: var(--link-hl); stroke: var(--panel); stroke-width: 2; cursor: grab; pointer-events: all; }
+.sf-seg-handle { fill: var(--panel); stroke: var(--accent); stroke-width: 2; pointer-events: all; }
+.sf-seg-handle.move-y { cursor: ns-resize; }
+.sf-seg-handle.move-x { cursor: ew-resize; }
 
 /* regions: soft islands; modules are larger islands with a title band, a deeper tint per depth */
 .react-flow__node.sf-region-node:not(.collapsed) { pointer-events: none !important; }
@@ -323,7 +327,7 @@
   .sf-pill::before, .sf-valve-pill::before { content: ""; position: absolute; inset: -9px -6px; }
   .sf-cloud::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
   .sf-cloud { position: relative; }
-  .sf-bend-handle { r: 12px; stroke-width: 3; }
+  .sf-bend-handle, .sf-via-handle { r: 12px; stroke-width: 3; }
   .sf-link .react-flow__edge-interaction { stroke-width: 28px; }
   .sf-ribbon .react-flow__edge-interaction { stroke-width: 30px; }
   .sf-port { padding: 8px 0; }

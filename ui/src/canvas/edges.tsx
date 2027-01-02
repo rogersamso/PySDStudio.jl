@@ -3,16 +3,19 @@ import { memo, useState } from "react";
 import { RIBBON_DEFAULT, useRunView } from "./runView";
 import { portPoint } from "./build";
 import { useInternalNode, useReactFlow, type Edge, type EdgeProps, type InternalNode } from "@xyflow/react";
-import type { Point } from "../doc/types";
+import type { Point, Via } from "../doc/types";
 import { useProject } from "../store/project";
 import { countRender } from "./perf";
 import {
   bendFromPoint, linkGeometry, pipeRoute, polylinePath, type Rect,
 } from "./geometry";
+import { linkThrough, moveSegment, segmentHandles, toVia, viaIndex, type SegmentHandle } from "./reshape";
 
-export interface PipeData extends Record<string, unknown> { flow: string; points?: Point[] }
+/** `editable`: the pipe's segments can be moved (on the map, not in lenses) */
+export interface PipeData extends Record<string, unknown> { flow: string; points?: Point[]; editable?: boolean }
 export interface LinkData extends Record<string, unknown> {
   key: string; bend: number; ghost?: boolean; editable?: boolean;
+  via?: Via[];       // points it passes through (then bend is not used)
   cross?: boolean;   // between two regions: drawn faint unless highlighted
   hl?: boolean;      // an end is selected
 }
@@ -45,8 +48,31 @@ export const PipeEdgeView = memo(function PipeEdgeView({ id, source, target, dat
   const valve = rectOf(useInternalNode(data!.flow));
   const view = useRunView((st) => st.flows.get(data!.flow));
   const [gid] = useState(() => `sf-rib-${++gradSeq}`);
+  const [drag, setDrag] = useState<Point[] | null>(null);
+  const { screenToFlowPosition } = useReactFlow();
   if (!s || !t || !valve || !s.w || !t.w) return null;
-  const pts = pipeRoute(s, valve, t, data!.points);
+  const pts = drag ?? pipeRoute(s, valve, t, data!.points);
+  // move a segment across: the pipe's other segments stretch to follow it
+  const onSegDown = (h: SegmentHandle) => (e: React.PointerEvent) => {
+    e.stopPropagation();
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    const from = pts;
+    let last: Point[] | null = null;
+    const move = (ev: PointerEvent) => {
+      const q = screenToFlowPosition({ x: ev.clientX, y: ev.clientY });
+      const next = moveSegment(from, h, Math.round(q[h.axis]), s, t, valve);
+      if (next) { last = next; setDrag(next); }
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      if (!last) { setDrag(null); return; }
+      const points = last.map((q) => ({ x: Math.round(q.x), y: Math.round(q.y) }));
+      useProject.getState().send([{ op: "layout", set: { flows: { [data!.flow]: { points } } } }]).finally(() => setDrag(null));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
   const d = polylinePath(pts);
   const w = view ? view.width : RIBBON_DEFAULT;
   const a = pts[0], z = pts[pts.length - 1];
@@ -64,6 +90,13 @@ export const PipeEdgeView = memo(function PipeEdgeView({ id, source, target, dat
       <path id={id} className="sf-ribbon-body" d={d} stroke={`url(#${gid})`} style={{ strokeWidth: w }} />
       {!still && <path className={"sf-ribbon-dash" + (reverse ? " reverse" : "")} d={d} style={{ strokeWidth: Math.max(2, w / 6) }} />}
       <path className="react-flow__edge-interaction" d={d} strokeWidth={Math.max(16, w + 6)} fill="none" strokeOpacity={0} />
+      {selected && data!.editable && segmentHandles(pts, valve).map((h) => (
+        <rect key={h.index} className={"sf-seg-handle nodrag nopan " + (h.axis === "y" ? "move-y" : "move-x")} data-testid="pipe-segment-handle"
+          x={h.at.x - (h.axis === "y" ? 9 : 4)} y={h.at.y - (h.axis === "y" ? 4 : 9)} width={h.axis === "y" ? 18 : 8} height={h.axis === "y" ? 8 : 18}
+          rx={3} onPointerDown={onSegDown(h)}>
+          <title>Drag to move this stretch of the pipe</title>
+        </rect>
+      ))}
     </g>
   );
 });
@@ -74,23 +107,32 @@ function arrowHead(tip: Point, ang: number, len: number, half: number): string {
   return `M${tip.x},${tip.y} L${bx + nx},${by + ny} L${bx - nx},${by - ny} Z`;
 }
 
-/** A curved info arrow; select it to get a handle that changes its bend. */
+/** A curved info arrow. Selected: a handle changes its bend; double-click the arrow to add a point it
+ *  passes through (drag the points, double-click one to remove it). */
 export const LinkEdgeView = memo(function LinkEdgeView({ source, target, data, selected }: EdgeProps<LinkEdge>) {
   countRender("LinkEdgeView");
   const s = rectOf(useInternalNode(source));
   const t = rectOf(useInternalNode(target));
   const [drag, setDrag] = useState<number | null>(null);
+  const [dragVia, setDragVia] = useState<Via[] | null>(null);
   const { screenToFlowPosition } = useReactFlow();
   if (!s || !t || !s.w || !t.w) return null;
   const bend = drag ?? data!.bend;
-  const g = linkGeometry(s, t, bend);
+  const via = dragVia ?? data!.via;
+  const through = via?.length ? linkThrough(s, t, via) : null;
+  const g = through ?? linkGeometry(s, t, bend);
   const head = arrowHead(g.end, g.angle, 7.5, 3.8);
+  const editable = selected && data!.editable !== false;
+  const flowAt = (ev: { clientX: number; clientY: number }) => screenToFlowPosition({ x: ev.clientX, y: ev.clientY });
+  const saveVia = (next: Via[]) => useProject.getState()
+    .send([{ op: "layout", set: { links: { [data!.key]: next.length ? { bend: data!.bend, via: next } : { bend: data!.bend } } } }])
+    .finally(() => setDragVia(null));
   const onDown = (e: React.PointerEvent) => {
     e.stopPropagation();
-    (e.target as Element).setPointerCapture(e.pointerId);
+    (e.target as Element).setPointerCapture?.(e.pointerId);
     let last = bend;
     const move = (ev: PointerEvent) => {
-      last = bendFromPoint(s, t, screenToFlowPosition({ x: ev.clientX, y: ev.clientY }));
+      last = bendFromPoint(s, t, flowAt(ev));
       if (Math.abs(last) < 0.03) last = 0;
       setDrag(last);
     };
@@ -103,14 +145,53 @@ export const LinkEdgeView = memo(function LinkEdgeView({ source, target, data, s
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   };
+  const onViaDown = (i: number) => (e: React.PointerEvent) => {
+    e.stopPropagation();
+    if (e.detail > 1) return;                               // the second click of a double-click
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    const from = via ?? [];
+    let last: Via[] | null = null;
+    const move = (ev: PointerEvent) => {
+      last = from.map((v, j) => (j === i ? toVia(s, t, flowAt(ev)) : v));
+      setDragVia(last);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      if (last) void saveVia(last);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const removeVia = (i: number) => (e: React.MouseEvent) => {
+    e.stopPropagation();
+    void saveVia((via ?? []).filter((_, j) => j !== i));
+  };
+  const addVia = (e: React.MouseEvent) => {
+    if (!editable) return;
+    e.stopPropagation();
+    const q = flowAt(e);
+    const cur = via ?? [];
+    const pts = through?.points ?? [];
+    const i = cur.length ? viaIndex(g.start, pts, g.end, q) : 0;
+    void saveVia([...cur.slice(0, i), toVia(s, t, q), ...cur.slice(i)]);
+  };
   return (
     <g className={"sf-link" + (selected ? " selected" : "") + (data!.ghost ? " ghost" : "") + (data!.cross ? " cross" : "") + (data!.hl ? " hl" : "")}>
       <path className="sf-link-path" d={g.path} />
       <path className="sf-link-head" d={head} />
-      <path className="react-flow__edge-interaction" d={g.path} strokeWidth={12} fill="none" strokeOpacity={0} />
-      {selected && data!.editable !== false && (
-        <circle className="sf-bend-handle nodrag nopan" cx={g.handle.x} cy={g.handle.y} r={5} onPointerDown={onDown} />
+      <path className="react-flow__edge-interaction" d={g.path} strokeWidth={12} fill="none" strokeOpacity={0} onDoubleClick={addVia} />
+      {editable && !via?.length && (
+        <circle className="sf-bend-handle nodrag nopan" cx={g.handle.x} cy={g.handle.y} r={5} onPointerDown={onDown}>
+          <title>Drag to bend the arrow; double-click the arrow to add a point it passes through</title>
+        </circle>
       )}
+      {editable && through?.points.map((q, i) => (
+        <circle key={i} className="sf-via-handle nodrag nopan" data-testid="link-via-handle" cx={q.x} cy={q.y} r={5}
+          onPointerDown={onViaDown(i)} onDoubleClick={removeVia(i)}>
+          <title>Drag to move this point; double-click it to remove it</title>
+        </circle>
+      ))}
     </g>
   );
 });
